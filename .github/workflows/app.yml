@@ -1,0 +1,86 @@
+name: App
+
+# macOS runners use ten times the Actions minutes of Linux on a private repo,
+# so the app is built on pull requests that touch it, and on request.
+on:
+  pull_request:
+    paths:
+      - "App/**"
+      - "Sources/**"
+      - "Package.swift"
+      - ".github/workflows/app.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: app-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Build the app (macOS and iOS)
+    runs-on: macos-15
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - name: Generate the Xcode project
+        run: |
+          brew install xcodegen
+          cd App && xcodegen generate
+      - name: Build for macOS
+        run: |
+          set -o pipefail
+          xcodebuild -project App/Plans.xcodeproj -scheme PlansMac -destination 'generic/platform=macOS' \
+            CODE_SIGNING_ALLOWED=NO build 2>&1 | tee app-macos.log
+      - name: Build for iPhone and iPad (simulator)
+        if: always()
+        run: |
+          set -o pipefail
+          xcodebuild -project App/Plans.xcodeproj -scheme PlansiOS -destination 'generic/platform=iOS Simulator' \
+            CODE_SIGNING_ALLOWED=NO build 2>&1 | tee app-ios.log
+      - name: Keep the logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: app-logs
+          path: "*.log"
+          if-no-files-found: ignore
+
+  report:
+    name: Report on the pull request
+    needs: build
+    if: always() && github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    permissions:
+      pull-requests: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: app-logs
+          path: logs
+        continue-on-error: true
+      - name: Comment with the result
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+          RESULT: ${{ needs.build.result }}
+          SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          {
+            echo "### App CI: ${RESULT}"
+            echo "Commit \`${SHA}\`"
+            for f in logs/app-macos.log logs/app-ios.log; do
+              [ -f "$f" ] || continue
+              echo ""
+              echo "**$(basename "$f")**"
+              echo '```'
+              grep -E "error:|\*\* BUILD" "$f" | sort -u | head -120 | cut -c1-500 || true
+              echo "--- warnings in our sources ---"
+              grep -E "warning:" "$f" | grep -E "/(App|Sources)/" | sort -u | head -40 | cut -c1-400 || true
+              echo '```'
+            done
+          } > body.md
+          head -c 60000 body.md > comment.md
+          gh pr comment "$PR" --repo "$GITHUB_REPOSITORY" --body-file comment.md

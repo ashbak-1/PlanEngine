@@ -1,0 +1,132 @@
+// Plans: a SwiftUI app for Microsoft Project XML plans, built on PlanKit.
+// Copyright (c) 2026 Ashley Baksa. MIT licence; see LICENSE.
+
+import SwiftUI
+import PlanKit
+
+extension WallTime {
+    /// The wall-clock time on this device now.
+    static var now: WallTime {
+        let parts = Calendar.current.dateComponents([.year, .month, .day, .hour, .minute], from: Date())
+        return WallTime(year: parts.year ?? 2026, month: parts.month ?? 1, day: parts.day ?? 1,
+                        hour: parts.hour ?? 0, minute: parts.minute ?? 0)
+    }
+}
+
+extension TimeZone {
+    /// Plan dates have no time zone, so the app shows and picks them in UTC (SPEC 2.1).
+    static let utc = TimeZone(identifier: "UTC")!
+}
+
+enum Format {
+    static let months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
+
+    /// "Mon 2 Mar 26"
+    static func date(_ time: WallTime) -> String {
+        let d = time.ymd
+        return "\(time.weekday.shortName) \(d.day) \(months[d.month - 1]) \(String(format: "%02d", d.year % 100))"
+    }
+
+    /// "Mon 2 Mar 26 08:00"
+    static func dateTime(_ time: WallTime) -> String {
+        "\(date(time)) \(String(format: "%02d:%02d", time.hour, time.minute))"
+    }
+
+    /// Working minutes as days of the plan, for example "3 days".
+    static func days(_ minutes: Int, _ project: Project) -> String {
+        PlanDuration(minutes: minutes, unit: .days).formatted(project.unitSizes)
+    }
+
+    static func percent(_ units: Double) -> String {
+        "\(Int((units * 100).rounded()))%"
+    }
+}
+
+/// Picks a plan date. The picker runs in UTC so the wall-clock reading is what is stored.
+struct WallTimePicker: View {
+    let title: String
+    let time: WallTime
+    var components: DatePickerComponents = [.date, .hourAndMinute]
+    let onChange: (WallTime) -> Void
+
+    var body: some View {
+        DatePicker(title, selection: Binding(get: { time.utcDate }, set: { onChange(WallTime(utcDate: $0)) }),
+                   displayedComponents: components)
+            .environment(\.timeZone, .utc)
+    }
+}
+
+/// A text field that hands its text over when editing ends (Return or leaving
+/// the field), not on every keystroke. `commit` returns false to reject the text.
+struct CommitField: View {
+    let title: String
+    let value: String
+    let commit: (String) -> Bool
+
+    @State private var text = ""
+    @FocusState private var focused: Bool
+
+    init(title: String, value: String, commit: @escaping (String) -> Bool) {
+        self.title = title
+        self.value = value
+        self.commit = commit
+    }
+
+    var body: some View {
+        TextField(title, text: $text)
+            .focused($focused)
+            .onAppear { text = value }
+            .onChange(of: value) { _, newValue in
+                if !focused { text = newValue }
+            }
+            .onChange(of: focused) { _, isFocused in
+                if !isFocused { save() }
+            }
+            .onSubmit { save() }
+            .onDisappear { save() }
+    }
+
+    private func save() {
+        guard text != value else { return }
+        if !commit(text) { text = value }
+    }
+}
+
+/// Shown above a plan that is scheduled from its finish date (SPEC 6.1).
+struct ReadOnlyBanner: View {
+    var body: some View {
+        Label("This plan is scheduled from its finish date. This version shows it read-only.",
+              systemImage: "lock.fill")
+            .font(.callout)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(8)
+            .background(Color.yellow.opacity(0.25))
+    }
+}
+
+enum Zoom: String, CaseIterable, Identifiable {
+    case days, weeks, months
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .days: return "Days"
+        case .weeks: return "Weeks"
+        case .months: return "Months"
+        }
+    }
+
+    var pointsPerDay: CGFloat {
+        switch self {
+        case .days: return 40
+        case .weeks: return 14
+        case .months: return 3.5
+        }
+    }
+}
+
+enum PlanSheet: String, Identifiable {
+    case settings, resources
+    var id: String { rawValue }
+}
