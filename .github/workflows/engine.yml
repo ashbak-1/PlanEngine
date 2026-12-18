@@ -1,0 +1,77 @@
+name: Engine
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: engine-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: Build and test (Linux, Swift 6.0)
+    runs-on: ubuntu-latest
+    container: swift:6.0-jammy
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build
+        shell: bash
+        run: |
+          set -o pipefail
+          swift build --build-tests 2>&1 | tee build.log
+      - name: Test
+        shell: bash
+        run: |
+          set -o pipefail
+          swift test --skip-build 2>&1 | tee test.log
+      - name: Keep the logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: engine-logs
+          path: "*.log"
+          if-no-files-found: ignore
+
+  report:
+    name: Report on the pull request
+    needs: test
+    if: always() && github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    permissions:
+      pull-requests: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: engine-logs
+          path: logs
+        continue-on-error: true
+      - name: Comment with the result
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+          RESULT: ${{ needs.test.result }}
+          SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          {
+            echo "### Engine CI: ${RESULT}"
+            echo "Commit \`${SHA}\`"
+            for f in logs/build.log logs/test.log; do
+              [ -f "$f" ] || continue
+              echo ""
+              echo "**$(basename "$f")**"
+              echo '```'
+              grep -E "error:|warning:|failed|Failed|FAILED|XCTAssert|Executed [0-9]+ test" "$f" | grep -v "^\s*$" | head -150 | cut -c1-400 || true
+              echo "--- last lines ---"
+              tail -15 "$f" | cut -c1-400
+              echo '```'
+            done
+          } > body.md
+          head -c 60000 body.md > comment.md
+          gh pr comment "$PR" --repo "$GITHUB_REPOSITORY" --body-file comment.md
