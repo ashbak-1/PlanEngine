@@ -82,18 +82,30 @@ struct WallTimePicker: View {
 struct CommitField: View {
     let title: String
     let value: String
+    let showsLabel: Bool
     let commit: (String) -> Bool
 
     @State private var text = ""
     @FocusState private var focused: Bool
 
-    init(title: String, value: String, commit: @escaping (String) -> Bool) {
+    init(title: String, value: String, showsLabel: Bool = true, commit: @escaping (String) -> Bool) {
         self.title = title
         self.value = value
+        self.showsLabel = showsLabel
         self.commit = commit
     }
 
     var body: some View {
+        if showsLabel {
+            LabeledContent(title) {
+                field.multilineTextAlignment(.trailing)
+            }
+        } else {
+            field
+        }
+    }
+
+    private var field: some View {
         TextField(title, text: $text)
             .focused($focused)
             .onAppear { text = value }

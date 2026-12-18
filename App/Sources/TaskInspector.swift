@@ -271,7 +271,7 @@ struct PredecessorRow: View {
                 }
                 .labelsHidden()
                 .pickerStyle(.menu)
-                CommitField(title: "Lag", value: link.lag.compact(project.unitSizes)) { text in
+                CommitField(title: "Lag", value: link.lag.compact(project.unitSizes), showsLabel: false) { text in
                     guard let lag = PlanDuration.parse(text, sizes: project.unitSizes) else { return false }
                     project.updateLink(from: link.predecessorUID, to: task.uid, type: link.type, lag: lag)
                     return true
@@ -298,14 +298,14 @@ struct AssignmentRow: View {
             Spacer()
             switch resource?.type ?? .work {
             case .cost:
-                CommitField(title: "Amount", value: Format.money(assignment.costAmount, project)) { text in
+                CommitField(title: "Amount", value: Format.money(assignment.costAmount, project), showsLabel: false) { text in
                     guard let amount = Format.number(text), amount >= 0 else { return false }
                     project.setCostAmount(assignment.uid, amount)
                     return true
                 }
                 .frame(width: 110)
             case .material:
-                CommitField(title: "Quantity", value: PlanDurationText.number(assignment.units)) { text in
+                CommitField(title: "Quantity", value: PlanDurationText.number(assignment.units), showsLabel: false) { text in
                     guard let quantity = Format.number(text), quantity >= 0 else { return false }
                     project.setUnits(assignment.uid, quantity)
                     return true

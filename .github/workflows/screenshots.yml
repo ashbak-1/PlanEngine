@@ -62,15 +62,30 @@ jobs:
             xcrun simctl status_bar "$D" override --time 9:41 || true
             xcrun simctl install "$D" "$APP"
           done
+          # A first launch on a fresh simulator is slow: warm each one up.
+          for D in "$PHONE" "$PAD"; do
+            xcrun simctl launch "$D" "$BUNDLE" -screen list > /dev/null
+            sleep 20
+            xcrun simctl terminate "$D" "$BUNDLE" || true
+          done
           shoot() {
             xcrun simctl launch "$1" "$BUNDLE" -screen "$3" > /dev/null
-            sleep 10
+            sleep 15
             xcrun simctl io "$1" screenshot "shots/$2-$3.png"
+            # Is it still running, and what is its main thread doing?
+            PID=$(xcrun simctl spawn "$1" launchctl list | awk -v b="$BUNDLE" '$3 ~ b { print $1 }' | head -1)
+            if [ -n "$PID" ] && [ "$PID" != "-" ]; then
+              echo "$2-$3: running, pid $PID" >> shots/status.txt
+              sample "$PID" 2 -file "shots/sample-$2-$3.txt" > /dev/null 2>&1 || true
+            else
+              echo "$2-$3: NOT running" >> shots/status.txt
+            fi
             xcrun simctl terminate "$1" "$BUNDLE" || true
             sleep 1
           }
           for screen in list task chart resources; do shoot "$PHONE" iphone "$screen"; done
           for screen in editor chart settings resources; do shoot "$PAD" ipad "$screen"; done
+          find ~/Library/Logs/DiagnosticReports -name '*PlansScreenshots*' -exec cp {} shots/ \; 2>/dev/null || true
           ls -la shots
       - name: Publish to the screenshots branch
         env:

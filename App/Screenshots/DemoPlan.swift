@@ -67,7 +67,8 @@ enum DemoPlan {
         p.setPercentComplete(design, 60)
         p.setDuration(electrical, .days(7, sizes: p.unitSizes))
         p.setManual(furniture, true)
-        p.setManualStart(furniture, WallTime(year: 2026, month: 4, day: 1, hour: 8))
+        // Mia is booked on the delivery while she lays carpet: an over-allocation to level.
+        p.setManualStart(furniture, WallTime(year: 2026, month: 3, day: 26, hour: 8))
         return (p, electrical, mia)
     }
 }

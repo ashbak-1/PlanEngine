@@ -52,7 +52,9 @@ struct ResourcesView: View {
                 }
             }
         }
+        #if os(macOS)
         .frame(minWidth: 440, minHeight: 480)
+        #endif
     }
 }
 
@@ -138,7 +140,7 @@ struct ResourceRow: View {
 
     private func rateField(_ title: String, _ value: Double, set: @escaping (Double) -> Void) -> some View {
         LabeledContent(title) {
-            CommitField(title: title, value: Format.money(value, project)) { text in
+            CommitField(title: title, value: Format.money(value, project), showsLabel: false) { text in
                 guard let amount = Format.number(text), amount >= 0 else { return false }
                 set(amount)
                 return true
