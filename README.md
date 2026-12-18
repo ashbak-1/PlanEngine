@@ -19,6 +19,41 @@ XML Format*). It does not read or write `.mpp` files.
 | `Tests/PlanKitTests` | Engine tests |
 | `App/` | The SwiftUI app for macOS, iPadOS and iOS |
 
+## Building
+
+### The engine
+
+```sh
+swift build
+swift test
+```
+
+It needs Swift 5.9 or later and builds on macOS, iOS and Linux.
+
+### The app (macOS 14, iPadOS 17, iOS 17)
+
+The Xcode project is generated from `App/project.yml`, so it never has merge
+conflicts:
+
+```sh
+brew install xcodegen
+cd App
+xcodegen generate
+open Plans.xcodeproj
+```
+
+Choose the **PlansMac** or **PlansiOS** scheme. To run on a device, pick your
+team under *Signing & Capabilities* (the bundle ID is `com.ashbak.plans`;
+change it there if you need to).
+
+### Continuous integration
+
+- **Engine** (every push and pull request, Linux): builds and runs the tests.
+- **App** (pull requests that touch the app or engine, macOS): builds the app
+  for Mac and for the iPhone/iPad simulator.
+
+Both comment their result on the pull request.
+
 ## Licence
 
 MIT. See [LICENSE](LICENSE).

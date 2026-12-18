@@ -8,3 +8,4 @@ DerivedData/
 *.xcworkspace
 !*.xcodeproj/project.xcworkspace
 build/
+/App/Generated/

@@ -3,9 +3,12 @@
 
 import Foundation
 
-public enum MSPDIError: Error, Equatable, CustomStringConvertible {
+public enum MSPDIError: Error, Equatable, CustomStringConvertible, LocalizedError {
     case notWellFormed(String)
     case notAProjectFile
+
+    /// The message the system shows when a file cannot be opened.
+    public var errorDescription: String? { description }
 
     public var description: String {
         switch self {
@@ -151,12 +154,17 @@ private struct Reading {
                 .map { $0.element }
         }
         var blankRows = 0
+        var seenTasks = Set<Int>()
         for node in taskNodes {
             guard let uid = node.int("UID") else {
                 warnOnce("task-uid", "A task without a UID was left out.")
                 continue
             }
             if uid == 0 || node.int("OutlineLevel") == 0 { continue }
+            guard seenTasks.insert(uid).inserted else {
+                warnOnce("task-duplicate", "A task with the same UID as an earlier task was left out.")
+                continue
+            }
             if node.bool("IsNull") == true {
                 blankRows += 1
                 continue
@@ -171,13 +179,25 @@ private struct Reading {
         checkLinks(&project)
 
         var resources: [Resource] = []
+        var seenResources = Set<Int>()
         for node in root.child("Resources")?.children(named: "Resource") ?? [] {
-            if let item = resource(node) { resources.append(item) }
+            guard let item = resource(node) else { continue }
+            guard seenResources.insert(item.uid).inserted else {
+                warnOnce("resource-duplicate", "A resource with the same UID as an earlier resource was left out.")
+                continue
+            }
+            resources.append(item)
         }
         project.resources = resources
         var assignments: [Assignment] = []
+        var seenAssignments = Set<Int>()
         for node in root.child("Assignments")?.children(named: "Assignment") ?? [] {
-            if let item = assignment(node, project: project) { assignments.append(item) }
+            guard let item = assignment(node, project: project) else { continue }
+            guard seenAssignments.insert(item.uid).inserted else {
+                warnOnce("assignment-duplicate", "An assignment with the same UID as an earlier one was left out.")
+                continue
+            }
+            assignments.append(item)
         }
         project.assignments = assignments
         return project

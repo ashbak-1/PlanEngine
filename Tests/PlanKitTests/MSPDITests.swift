@@ -118,6 +118,17 @@ final class MSPDIReaderTests: XCTestCase {
         XCTAssertFalse(result.warnings.isEmpty)
     }
 
+    func testDuplicateUIDsAreLeftOut() throws {
+        let result = try read("""
+        <Project><StartDate>2026-03-02T08:00:00</StartDate><Tasks>\
+        <Task><UID>1</UID><ID>1</ID><Name>First</Name></Task>\
+        <Task><UID>1</UID><ID>2</ID><Name>Copy</Name></Task>\
+        </Tasks></Project>
+        """)
+        XCTAssertEqual(result.project.tasks.map(\.name), ["First"])
+        XCTAssertTrue(result.warnings.contains { $0.message.contains("same UID") })
+    }
+
     func testOutlineLevelsAreRepaired() throws {
         let result = try read("""
         <Project><StartDate>2026-03-02T08:00:00</StartDate><Tasks>\
