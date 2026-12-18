@@ -1,0 +1,86 @@
+name: Screenshots
+
+# Launches the app in the iPhone and iPad simulators on the built-in sample
+# plan and publishes a screenshot of each main screen to the `screenshots`
+# branch. Runs on request, or on a pull request whose title contains
+# [screenshots]; macOS runners use ten times the Actions minutes of Linux.
+on:
+  pull_request:
+    paths:
+      - "App/**"
+      - "Sources/**"
+      - ".github/workflows/screenshots.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: screenshots-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  shots:
+    name: Simulator screenshots
+    if: github.event_name == 'workflow_dispatch' || contains(github.event.pull_request.title, '[screenshots]')
+    runs-on: macos-15
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - name: Generate the Xcode project
+        run: |
+          brew install xcodegen
+          cd App && xcodegen generate
+      - name: Build the screenshot app
+        run: |
+          set -o pipefail
+          xcodebuild -project App/Plans.xcodeproj -scheme PlansScreenshots -sdk iphonesimulator \
+            -configuration Debug -derivedDataPath build CODE_SIGNING_ALLOWED=NO build 2>&1 | tee build.log | grep -E "error:|\*\* BUILD" || true
+          grep -q "BUILD SUCCEEDED" build.log
+      - name: Capture
+        run: |
+          set -euo pipefail
+          APP=$(find build/Build/Products -maxdepth 2 -name 'PlansScreenshots.app' | head -1)
+          BUNDLE=com.ashbak.plans.screenshots
+          mkdir -p shots
+          pick() {
+            xcrun simctl list devices available -j | python3 -c "
+          import json, sys
+          devices = json.load(sys.stdin)['devices']
+          for runtime in sorted(devices, reverse=True):
+              if 'iOS' not in runtime: continue
+              for d in devices[runtime]:
+                  if d['name'].startswith('$1'):
+                      print(d['udid']); sys.exit(0)
+          sys.exit(1)"
+          }
+          PHONE=$(pick "iPhone 16 Pro" || pick "iPhone")
+          PAD=$(pick "iPad Pro 13" || pick "iPad Pro" || pick "iPad")
+          for D in "$PHONE" "$PAD"; do
+            xcrun simctl boot "$D" || true
+            xcrun simctl bootstatus "$D" -b
+            xcrun simctl status_bar "$D" override --time 9:41 || true
+            xcrun simctl install "$D" "$APP"
+          done
+          shoot() {
+            xcrun simctl launch "$1" "$BUNDLE" -screen "$3" > /dev/null
+            sleep 10
+            xcrun simctl io "$1" screenshot "shots/$2-$3.png"
+            xcrun simctl terminate "$1" "$BUNDLE" || true
+            sleep 1
+          }
+          for screen in list task chart resources; do shoot "$PHONE" iphone "$screen"; done
+          for screen in editor chart settings resources; do shoot "$PAD" ipad "$screen"; done
+          ls -la shots
+      - name: Publish to the screenshots branch
+        env:
+          TOKEN: ${{ github.token }}
+        run: |
+          cd shots
+          echo "Screenshots of ${{ github.event.pull_request.head.sha || github.sha }}" > README.md
+          git init -q
+          git checkout -q -b screenshots
+          git add .
+          git -c user.name="github-actions" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+            commit -q -m "Screenshots of ${{ github.event.pull_request.head.sha || github.sha }}"
+          git push -q -f "https://x-access-token:${TOKEN}@github.com/${{ github.repository }}.git" screenshots

@@ -32,6 +32,7 @@ struct TaskForm: View {
             if !task.isSummary {
                 progressSection
                 schedulingSection
+                costSection
             } else {
                 summarySection
             }
@@ -45,7 +46,6 @@ struct TaskForm: View {
             }
         }
         .formStyle(.grouped)
-        .disabled(project.isReadOnly)
     }
 
     // MARK: Sections
@@ -68,7 +68,18 @@ struct TaskForm: View {
                     project.updateTask(task.uid) { $0.isMilestone = isOn }
                 }))
             }
-            LabeledContent("Start", value: Format.dateTime(task.start))
+            if !task.isSummary {
+                Toggle("Manually scheduled", isOn: Binding(get: { task.isManual }, set: { isOn in
+                    project.setManual(task.uid, isOn)
+                }))
+            }
+            if task.isManual {
+                WallTimePicker(title: "Start", time: task.manualStart ?? task.start) { newStart in
+                    project.setManualStart(task.uid, newStart)
+                }
+            } else {
+                LabeledContent("Start", value: Format.dateTime(task.start))
+            }
             LabeledContent("Finish", value: Format.dateTime(task.finish))
         }
     }
@@ -118,6 +129,14 @@ struct TaskForm: View {
                     Text(calendar.name).tag(calendar.uid)
                 }
             }
+            if !project.assignments(ofTask: task.uid).isEmpty {
+                Toggle("Ignore resource calendars", isOn: Binding(get: { task.ignoresResourceCalendars }, set: { isOn in
+                    project.updateTask(task.uid) { $0.ignoresResourceCalendars = isOn }
+                }))
+            }
+            if task.levelingDelay.minutes > 0 {
+                LabeledContent("Levelling delay", value: task.levelingDelay.formatted(project.unitSizes))
+            }
             LabeledContent("Total slack", value: Format.days(task.totalSlack, project))
             LabeledContent("Free slack", value: Format.days(task.freeSlack, project))
             if task.isCritical {
@@ -131,6 +150,26 @@ struct TaskForm: View {
         Section("Summary") {
             LabeledContent("% Complete", value: "\(task.percentComplete)%")
             LabeledContent("Total slack", value: Format.days(task.totalSlack, project))
+            LabeledContent("Cost", value: Format.money(task.cost, project))
+            LabeledContent("Actual cost", value: Format.money(task.actualCost, project))
+        }
+    }
+
+    private var costSection: some View {
+        Section("Cost") {
+            CommitField(title: "Fixed cost", value: Format.money(task.fixedCost, project)) { text in
+                guard let amount = Format.number(text), amount >= 0 else { return false }
+                project.updateTask(task.uid) { $0.fixedCost = amount }
+                return true
+            }
+            Picker("Fixed cost accrues", selection: Binding(get: { task.fixedCostAccrual }, set: { accrual in
+                project.updateTask(task.uid) { $0.fixedCostAccrual = accrual }
+            })) {
+                ForEach(CostAccrual.allCases, id: \.self) { Text($0.name).tag($0) }
+            }
+            LabeledContent("Cost", value: Format.money(task.cost, project))
+            LabeledContent("Actual cost", value: Format.money(task.actualCost, project))
+            LabeledContent("Remaining cost", value: Format.money(max(0, task.cost - task.actualCost), project))
         }
     }
 
@@ -181,6 +220,10 @@ struct TaskForm: View {
                     let time = WorkingTime(calendarUID: project.calendarUID, calendars: project.calendars)
                     let variance = time.workingMinutes(from: finish, to: task.finish)
                     LabeledContent("Finish variance", value: Format.days(variance, project))
+                }
+                if let cost = baseline.cost {
+                    LabeledContent("Cost", value: Format.money(cost, project))
+                    LabeledContent("Cost variance", value: Format.money(task.cost - cost, project))
                 }
             }
         }
@@ -249,14 +292,33 @@ struct AssignmentRow: View {
     let assignment: Assignment
 
     var body: some View {
+        let resource = project.resource(uid: assignment.resourceUID)
         HStack {
-            Text(project.resource(uid: assignment.resourceUID)?.name ?? "Missing resource")
+            Text(resource?.name ?? "Missing resource")
             Spacer()
-            Stepper(Format.percent(assignment.units),
-                    value: Binding(get: { Int((assignment.units * 100).rounded()) },
-                                   set: { project.setUnits(assignment.uid, Double($0) / 100) }),
-                    in: 0...1000, step: 25)
-                .fixedSize()
+            switch resource?.type ?? .work {
+            case .cost:
+                CommitField(title: "Amount", value: Format.money(assignment.costAmount, project)) { text in
+                    guard let amount = Format.number(text), amount >= 0 else { return false }
+                    project.setCostAmount(assignment.uid, amount)
+                    return true
+                }
+                .frame(width: 110)
+            case .material:
+                CommitField(title: "Quantity", value: PlanDurationText.number(assignment.units)) { text in
+                    guard let quantity = Format.number(text), quantity >= 0 else { return false }
+                    project.setUnits(assignment.uid, quantity)
+                    return true
+                }
+                .frame(width: 80)
+                Text(resource?.materialLabel ?? "").foregroundStyle(.secondary)
+            case .work:
+                Stepper(Format.percent(assignment.units),
+                        value: Binding(get: { Int((assignment.units * 100).rounded()) },
+                                       set: { project.setUnits(assignment.uid, Double($0) / 100) }),
+                        in: 0...1000, step: 25)
+                    .fixedSize()
+            }
             Button(role: .destructive) {
                 project.unassign(assignment.uid)
             } label: {

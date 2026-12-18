@@ -40,31 +40,33 @@ public enum MSPDIReader {
         "Duration", "DurationFormat", "Work", "EffortDriven", "Estimated", "Milestone", "Summary", "Critical",
         "EarlyStart", "EarlyFinish", "LateStart", "LateFinish", "FreeSlack", "TotalSlack", "PercentComplete",
         "ActualStart", "ActualFinish", "ActualDuration", "RemainingDuration", "ConstraintType", "CalendarUID",
-        "ConstraintDate", "Deadline", "Notes", "PredecessorLink", "Baseline",
+        "ConstraintDate", "Deadline", "Notes", "PredecessorLink", "Baseline", "Manual", "IgnoreResourceCalendar",
+        "LevelingDelay", "LevelingDelayFormat", "FixedCost", "FixedCostAccrual", "Cost", "ActualCost", "RemainingCost",
     ]
     static let taskDropped: Set<String> = [
         "WBS", "WBSLevel", "Stop", "Resume", "ResumeValid", "OverAllocated", "StartVariance", "FinishVariance",
-        "WorkVariance", "Cost", "OvertimeCost", "ActualCost", "ActualOvertimeCost", "RemainingCost",
-        "RemainingOvertimeCost", "ActualWork", "RemainingWork", "RegularWork", "PercentWorkComplete", "ACWP",
-        "BCWS", "BCWP", "CV", "TimephasedData", "Manual",
+        "WorkVariance", "OvertimeCost", "ActualOvertimeCost", "RemainingOvertimeCost", "ActualWork",
+        "RemainingWork", "RegularWork", "PercentWorkComplete", "ACWP", "BCWS", "BCWP", "CV", "TimephasedData",
+        "PreLeveledStart", "PreLeveledFinish",
     ]
     static let linkOwned: Set<String> = ["PredecessorUID", "Type", "LinkLag", "LagFormat"]
     static let baselineOwned: Set<String> = ["Number", "Start", "Finish", "Duration", "DurationFormat", "Work", "Cost"]
     static let resourceOwned: Set<String> = [
         "UID", "ID", "Name", "Type", "IsNull", "Initials", "MaterialLabel", "Group", "EmailAddress", "MaxUnits",
-        "CalendarUID", "Notes", "IsCostResource",
+        "CalendarUID", "Notes", "IsCostResource", "StandardRate", "StandardRateFormat", "OvertimeRate", "CostPerUse",
+        "Cost", "Work",
     ]
     static let resourceDropped: Set<String> = [
-        "Work", "RegularWork", "ActualWork", "RemainingWork", "Cost", "ActualCost", "RemainingCost", "PeakUnits",
+        "RegularWork", "ActualWork", "RemainingWork", "ActualCost", "RemainingCost", "PeakUnits",
         "OverAllocated", "Start", "Finish", "PercentWorkComplete", "WorkVariance", "CostVariance", "SV", "CV",
         "ACWP", "BCWS", "BCWP", "TimephasedData",
     ]
     static let assignmentOwned: Set<String> = [
         "UID", "TaskUID", "ResourceUID", "Units", "Work", "Start", "Finish", "ActualStart", "ActualFinish",
-        "PercentWorkComplete", "ActualWork", "RemainingWork",
+        "PercentWorkComplete", "ActualWork", "RemainingWork", "Cost", "ActualCost", "RemainingCost",
     ]
     static let assignmentDropped: Set<String> = [
-        "Cost", "ActualCost", "RemainingCost", "CostVariance", "WorkVariance", "StartVariance", "FinishVariance",
+        "CostVariance", "WorkVariance", "StartVariance", "FinishVariance",
         "RegularWork", "PeakUnits", "Overallocated", "SV", "CV", "VAC", "ACWP", "BCWS", "BCWP", "Stop", "Resume",
         "TimephasedData",
     ]
@@ -351,8 +353,24 @@ private struct Reading {
             task.constraint = Constraint(kind, date: kind.needsDate ? constraintDate : nil)
         }
         if node.bool("Manual") == true {
-            warnOnce("manual", "Manually scheduled tasks are scheduled automatically in this version.")
+            task.isManual = true
+            task.manualStart = node.date("Start")
         }
+        task.ignoresResourceCalendars = node.bool("IgnoreResourceCalendar") ?? false
+        if let delay = node.int("LevelingDelay"), delay > 0 {
+            let delayFormat = DurationFormatCode(code: node.int("LevelingDelayFormat") ?? 8)
+            if !delayFormat.isPercent {
+                var minutes = delay * sizes.minutes(per: delayFormat.unit, elapsed: delayFormat.isElapsed)
+                if minutes > 5_256_000 {
+                    // More than ten years: the value must be in tenths of a minute (SPEC 4.4).
+                    minutes = delay / 10
+                    warnOnce("leveling-delay", "A levelling delay looked like tenths of a minute and was read that way.")
+                }
+                task.levelingDelay = PlanDuration(minutes: minutes, unit: delayFormat.unit, isElapsed: delayFormat.isElapsed)
+            }
+        }
+        task.fixedCost = node.double("FixedCost") ?? 0
+        task.fixedCostAccrual = node.int("FixedCostAccrual").flatMap(CostAccrual.init(rawValue:)) ?? .prorated
 
         var kept = SchemaOrder.keep(node, order: MSPDISchema.taskOrder, owned: MSPDIReader.taskOwned,
                                     dropped: MSPDIReader.taskDropped)
@@ -404,7 +422,7 @@ private struct Reading {
                                              isEstimated: format.isEstimated)
         }
         baseline.work = node.string("Work").flatMap(XSDDuration.minutes)
-        baseline.cost = node.string("Cost")
+        baseline.cost = node.double("Cost")
         baseline.passThrough = SchemaOrder.keep(node, order: MSPDISchema.taskBaselineOrder, owned: MSPDIReader.baselineOwned)
         return baseline
     }
@@ -431,7 +449,7 @@ private struct Reading {
         let name = node.string("Name") ?? ""
         if node.bool("IsNull") == true || (uid == 0 && name.isEmpty) { return nil }
         let type: ResourceType
-        if node.bool("IsCostResource") == true {
+        if node.bool("IsCostResource") == true || node.int("Type") == 2 {
             type = .cost
         } else {
             type = node.int("Type") == 0 ? .material : .work
@@ -444,6 +462,10 @@ private struct Reading {
         resource.maxUnits = node.double("MaxUnits") ?? 1
         if let calendarUID = node.int("CalendarUID"), calendarUID >= 0 { resource.calendarUID = calendarUID }
         resource.notes = node.child("Notes")?.text ?? ""
+        resource.standardRate = node.double("StandardRate") ?? 0
+        resource.overtimeRate = node.double("OvertimeRate") ?? 0
+        resource.costPerUse = node.double("CostPerUse") ?? 0
+        resource.standardRateFormat = node.int("StandardRateFormat") ?? (type == .material ? 8 : 2)
         resource.passThrough = SchemaOrder.keep(node, order: MSPDISchema.resourceOrder, owned: MSPDIReader.resourceOwned,
                                                 dropped: MSPDIReader.resourceDropped)
         return resource
@@ -464,6 +486,9 @@ private struct Reading {
         var assignment = Assignment(uid: uid, taskUID: taskUID, resourceUID: resourceUID,
                                     units: node.double("Units") ?? 1,
                                     work: node.string("Work").flatMap(XSDDuration.minutes) ?? 0)
+        if project.resource(uid: resourceUID)?.type == .cost {
+            assignment.costAmount = node.double("Cost") ?? 0
+        }
         assignment.start = node.date("Start") ?? task.start
         assignment.finish = node.date("Finish") ?? task.finish
         assignment.passThrough = SchemaOrder.keep(node, order: MSPDISchema.assignmentOrder, owned: MSPDIReader.assignmentOwned,

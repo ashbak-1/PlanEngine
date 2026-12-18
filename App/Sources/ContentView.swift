@@ -60,9 +60,11 @@ struct PlanEditorView: View {
     @State private var sheet: PlanSheet?
     @State private var csv: CSVFile?
     @State private var exportingCSV = false
+    @State private var levelingReport: LevelingReport?
 
-    init(project: Binding<Project>) {
+    init(project: Binding<Project>, initialSelection: Set<Int> = []) {
         _project = project
+        _selection = State(initialValue: initialSelection)
     }
 
     /// The selected tasks in row order.
@@ -71,10 +73,7 @@ struct PlanEditorView: View {
     }
 
     var body: some View {
-        VStack(spacing: 0) {
-            if project.isReadOnly { ReadOnlyBanner() }
-            PlanGrid(project: project, collapsed: $collapsed, selection: $selection, zoom: zoom)
-        }
+        PlanGrid(project: project, collapsed: $collapsed, selection: $selection, zoom: zoom)
         .navigationTitle(project.name)
         .inspector(isPresented: $showingInspector) {
             TaskInspector(project: $project, uid: orderedSelection.first)
@@ -89,21 +88,25 @@ struct PlanEditorView: View {
         }
         .fileExporter(isPresented: $exportingCSV, document: csv, contentType: .commaSeparatedText,
                       defaultFilename: "\(project.name) tasks") { _ in }
+        .alert("Levelling", isPresented: Binding(get: { levelingReport != nil }, set: { if !$0 { levelingReport = nil } })) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text(levelingReport?.summary ?? "")
+        }
     }
 
     @ToolbarContentBuilder
     private var toolbarContent: some ToolbarContent {
         ToolbarItemGroup {
             Button(action: addTask) { Label("Add Task", systemImage: "plus") }
-                .disabled(project.isReadOnly)
             Button(action: deleteSelection) { Label("Delete", systemImage: "trash") }
-                .disabled(project.isReadOnly || selection.isEmpty)
+                .disabled(selection.isEmpty)
             Button(action: outdent) { Label("Outdent", systemImage: "decrease.indent") }
-                .disabled(project.isReadOnly || selection.isEmpty)
+                .disabled(selection.isEmpty)
             Button(action: indent) { Label("Indent", systemImage: "increase.indent") }
-                .disabled(project.isReadOnly || selection.isEmpty)
+                .disabled(selection.isEmpty)
             Button(action: linkSelection) { Label("Link Tasks", systemImage: "link") }
-                .disabled(project.isReadOnly || selection.count < 2)
+                .disabled(selection.count < 2)
                 .help("Link the selected tasks finish-to-start, in row order. To select several, Command-click on a Mac, or touch and hold a row on iPad.")
             Picker("Zoom", selection: $zoom) {
                 ForEach(Zoom.allCases) { Text($0.title).tag($0) }
@@ -112,6 +115,9 @@ struct PlanEditorView: View {
             Menu {
                 Button("Set Baseline") { project.setBaseline(0) }
                 Button("Clear Baseline") { project.clearBaseline(0) }
+                Divider()
+                Button("Level Resources") { levelingReport = project.levelResources() }
+                Button("Clear Levelling") { project.clearLeveling() }
                 Divider()
                 Button("Project Settings…") { sheet = .settings }
                 Button("Resources…") { sheet = .resources }

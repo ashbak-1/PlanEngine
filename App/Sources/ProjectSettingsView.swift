@@ -25,8 +25,24 @@ struct ProjectSettingsView: View {
                         project.title = text
                         return true
                     }
-                    WallTimePicker(title: "Start", time: project.startDate) { project.setStartDate($0) }
-                    LabeledContent("Finish", value: Format.dateTime(project.finishDate))
+                    Picker("Schedule from", selection: Binding(get: { project.scheduleFromStart }, set: { fromStart in
+                        project.setScheduleFromStart(fromStart)
+                    })) {
+                        Text("Start date").tag(true)
+                        Text("Finish date").tag(false)
+                    }
+                    if project.scheduleFromStart {
+                        WallTimePicker(title: "Start", time: project.startDate) { project.setStartDate($0) }
+                        LabeledContent("Finish", value: Format.dateTime(project.finishDate))
+                    } else {
+                        LabeledContent("Start", value: Format.dateTime(project.startDate))
+                        WallTimePicker(title: "Finish", time: project.finishDate) { project.setFinishDate($0) }
+                    }
+                    LabeledContent("Cost", value: Format.money(project.cost, project))
+                    CommitField(title: "Currency symbol", value: project.currencySymbol) { text in
+                        project.currencySymbol = text.trimmingCharacters(in: .whitespaces)
+                        return true
+                    }
                     Toggle("Honour constraint dates", isOn: Binding(get: { project.honorConstraints }, set: { isOn in
                         project.honorConstraints = isOn
                         project.reschedule()
@@ -49,7 +65,6 @@ struct ProjectSettingsView: View {
                 }
             }
             .formStyle(.grouped)
-            .disabled(project.isReadOnly)
             .navigationTitle("Project Settings")
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {

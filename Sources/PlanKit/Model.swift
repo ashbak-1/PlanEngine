@@ -103,6 +103,21 @@ public struct Constraint: Hashable, Sendable {
     public static let asSoonAsPossible = Constraint(.asSoonAsPossible)
 }
 
+/// How a task's fixed cost is charged (Project XML `FixedCostAccrual`).
+public enum CostAccrual: Int, CaseIterable, Sendable, Hashable {
+    case start = 1
+    case prorated = 2
+    case end = 3
+
+    public var name: String {
+        switch self {
+        case .start: return "Start"
+        case .prorated: return "Prorated"
+        case .end: return "End"
+        }
+    }
+}
+
 /// Project XML's task `Type` values.
 public enum TaskType: Int, CaseIterable, Sendable, Hashable {
     case fixedUnits = 0
@@ -119,12 +134,12 @@ public struct Baseline: Hashable, Sendable {
     public var duration: PlanDuration?
     /// Minutes of work.
     public var work: Int?
-    /// Kept as written, since v1 does not calculate costs.
-    public var cost: String?
+    /// In currency units.
+    public var cost: Double?
     public var passThrough: [PassThrough]
 
     public init(start: WallTime? = nil, finish: WallTime? = nil, duration: PlanDuration? = nil,
-                work: Int? = nil, cost: String? = nil, passThrough: [PassThrough] = []) {
+                work: Int? = nil, cost: Double? = nil, passThrough: [PassThrough] = []) {
         self.start = start
         self.finish = finish
         self.duration = duration
@@ -157,6 +172,16 @@ public struct PlanTask: Identifiable, Hashable, Sendable {
     public var predecessors: [Dependency]
     /// Baseline number (0 to 10) to baseline.
     public var baselines: [Int: Baseline]
+    /// A manually scheduled task keeps `manualStart` whatever its links say (SPEC 6.9).
+    public var isManual: Bool
+    public var manualStart: WallTime?
+    /// Schedule on the task calendar only, not the resources' (SPEC 6.6).
+    public var ignoresResourceCalendars: Bool
+    /// Added to the early start by levelling (SPEC 6.10, 7.1).
+    public var levelingDelay: PlanDuration
+    /// In currency units.
+    public var fixedCost: Double
+    public var fixedCostAccrual: CostAccrual
     public var passThrough: [PassThrough]
 
     // Calculated by the scheduler
@@ -173,6 +198,9 @@ public struct PlanTask: Identifiable, Hashable, Sendable {
     public var isSummary: Bool
     /// Minutes of work over all assignments.
     public var work: Int
+    /// In currency units (SPEC 5.6).
+    public var cost: Double
+    public var actualCost: Double
 
     public var id: Int { uid }
 
@@ -196,6 +224,12 @@ public struct PlanTask: Identifiable, Hashable, Sendable {
         self.notes = ""
         self.predecessors = []
         self.baselines = [:]
+        self.isManual = false
+        self.manualStart = nil
+        self.ignoresResourceCalendars = false
+        self.levelingDelay = PlanDuration(minutes: 0, unit: .days, isElapsed: true)
+        self.fixedCost = 0
+        self.fixedCostAccrual = .prorated
         self.passThrough = []
         self.start = start
         self.finish = start
@@ -208,6 +242,8 @@ public struct PlanTask: Identifiable, Hashable, Sendable {
         self.isCritical = false
         self.isSummary = false
         self.work = 0
+        self.cost = 0
+        self.actualCost = 0
     }
 
     /// Drawn as a diamond: a non-summary task with no duration or with the Milestone flag.
@@ -235,10 +271,24 @@ public struct Resource: Identifiable, Hashable, Sendable {
     public var materialLabel: String
     /// 1.0 is 100%.
     public var maxUnits: Double
-    /// The resource's own calendar. Kept and written, not used for scheduling in v1 (SPEC 6.6).
+    /// The resource's own calendar; its tasks are scheduled on it (SPEC 6.6).
     public var calendarUID: Int?
     public var notes: String
+    /// Per hour for a work resource, per unit for a material resource (SPEC 4.7).
+    public var standardRate: Double
+    public var overtimeRate: Double
+    public var costPerUse: Double
+    /// How Project shows the rate (Project XML `StandardRateFormat`); 2 is per hour.
+    public var standardRateFormat: Int
     public var passThrough: [PassThrough]
+
+    // Calculated (SPEC 5.6, 5.7)
+    public var cost: Double
+    /// Minutes of work over all assignments.
+    public var work: Int
+    /// The highest units booked on any day; 1.0 is 100%.
+    public var peakUnits: Double
+    public var isOverallocated: Bool
 
     public var id: Int { uid }
 
@@ -253,7 +303,15 @@ public struct Resource: Identifiable, Hashable, Sendable {
         self.maxUnits = 1
         self.calendarUID = nil
         self.notes = ""
+        self.standardRate = 0
+        self.overtimeRate = 0
+        self.costPerUse = 0
+        self.standardRateFormat = type == .material ? 8 : 2
         self.passThrough = []
+        self.cost = 0
+        self.work = 0
+        self.peakUnits = 0
+        self.isOverallocated = false
     }
 }
 
@@ -265,11 +323,16 @@ public struct Assignment: Identifiable, Hashable, Sendable {
     public var units: Double
     /// Minutes of work.
     public var work: Int
+    /// The amount, for a cost resource (SPEC 5.6).
+    public var costAmount: Double
     public var passThrough: [PassThrough]
 
-    // Calculated: the task's dates and progress.
+    // Calculated
+    /// When this assignment works, on its own calendar (SPEC 6.6).
     public var start: WallTime
     public var finish: WallTime
+    public var cost: Double
+    public var actualCost: Double
 
     public var id: Int { uid }
 
@@ -279,9 +342,12 @@ public struct Assignment: Identifiable, Hashable, Sendable {
         self.resourceUID = resourceUID
         self.units = units
         self.work = work
+        self.costAmount = 0
         self.passThrough = []
         self.start = WallTime(minutes: 0)
         self.finish = WallTime(minutes: 0)
+        self.cost = 0
+        self.actualCost = 0
     }
 }
 
@@ -302,7 +368,7 @@ public struct Project: Hashable, Sendable {
     public var title: String
     public var startDate: WallTime
     public var statusDate: WallTime?
-    /// v1 schedules forward only; a plan scheduled from its finish is read-only (SPEC 6.1).
+    /// False to schedule backwards from `finishDate` (SPEC 6.1, 6.11).
     public var scheduleFromStart: Bool
     public var calendarUID: Int
     /// Minutes from midnight.
@@ -322,8 +388,9 @@ public struct Project: Hashable, Sendable {
     public var assignments: [Assignment]
     public var passThrough: [PassThrough]
 
-    // Calculated
+    /// Calculated, or entered when the plan is scheduled from its finish.
     public var finishDate: WallTime
+    // Calculated
     public var scheduleWarnings: [PlanWarning]
 
     public init(name: String = "New Plan", startDate: WallTime) {
@@ -354,7 +421,16 @@ public struct Project: Hashable, Sendable {
         UnitSizes(minutesPerDay: minutesPerDay, minutesPerWeek: minutesPerWeek, daysPerMonth: daysPerMonth)
     }
 
-    public var isReadOnly: Bool { !scheduleFromStart }
+    /// The cost of the whole plan (SPEC 5.6).
+    public var cost: Double {
+        let parents = parentIndices()
+        return tasks.indices.filter { parents[$0] == nil }.reduce(0) { $0 + tasks[$1].cost }
+    }
+
+    public var actualCost: Double {
+        let parents = parentIndices()
+        return tasks.indices.filter { parents[$0] == nil }.reduce(0) { $0 + tasks[$1].actualCost }
+    }
 
     public func taskIndex(uid: Int) -> Int? { tasks.firstIndex { $0.uid == uid } }
     public func task(uid: Int) -> PlanTask? { tasks.first { $0.uid == uid } }

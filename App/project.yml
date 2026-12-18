@@ -56,6 +56,34 @@ targets:
             LSItemContentTypes:
               - public.xml
     scheme: {}
+  PlansScreenshots:
+    # Opens the sample plan on one screen, for CI screenshots. Not shipped.
+    type: application
+    platform: iOS
+    sources:
+      - path: Sources
+        excludes:
+          - PlansApp.swift
+      - path: Screenshots
+    dependencies:
+      - package: PlanKit
+    settings:
+      base:
+        PRODUCT_NAME: PlansScreenshots
+        PRODUCT_BUNDLE_IDENTIFIER: com.ashbak.plans.screenshots
+        TARGETED_DEVICE_FAMILY: "1,2"
+    info:
+      path: Generated/Screenshots-Info.plist
+      properties:
+        CFBundleDisplayName: Plans Shots
+        UILaunchScreen: {}
+        UISupportedInterfaceOrientations~ipad:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
+        UISupportedInterfaceOrientations~iphone:
+          - UIInterfaceOrientationPortrait
+    scheme: {}
   PlansMac:
     type: application
     platform: macOS

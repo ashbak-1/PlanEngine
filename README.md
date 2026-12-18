@@ -51,8 +51,13 @@ change it there if you need to).
 - **Engine** (every push and pull request, Linux): builds and runs the tests.
 - **App** (pull requests that touch the app or engine, macOS): builds the app
   for Mac and for the iPhone/iPad simulator.
+- **Screenshots** (on request from the Actions tab, or a pull request with
+  `[screenshots]` in its title, macOS): runs the app in the iPhone and iPad
+  simulators on a built-in sample plan and publishes the pictures to the
+  `screenshots` branch.
 
-Both comment their result on the pull request.
+Engine and App comment their result on the pull request. macOS runners use
+ten times the Actions minutes of Linux runners on a private repository.
 
 ## Licence
 

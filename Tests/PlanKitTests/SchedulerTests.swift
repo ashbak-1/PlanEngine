@@ -259,15 +259,4 @@ final class SchedulerTests: XCTestCase {
         XCTAssertEqual(p.t(a).finish, at(5, 17))
     }
 
-    func testFinishScheduledPlanIsLeftAlone() {
-        var a = 0
-        let p = plan { p in
-            p.scheduleFromStart = false
-            a = p.add("A", 3)
-            p.edit(a) { $0.start = at(10, 8); $0.finish = at(12, 17) }
-        }
-        XCTAssertTrue(p.isReadOnly)
-        XCTAssertEqual(p.t(a).start, at(10, 8))
-        XCTAssertFalse(p.scheduleWarnings.isEmpty)
-    }
 }

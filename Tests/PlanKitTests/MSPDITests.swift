@@ -41,7 +41,7 @@ final class MSPDIReaderTests: XCTestCase {
         XCTAssertEqual(survey.notes, "Bring the laser measure.")
         XCTAssertEqual(survey.baselines[0]?.finish, at(3, 17))
         XCTAssertEqual(survey.baselines[0]?.work, 960)
-        XCTAssertEqual(survey.baselines[0]?.cost, "1200")
+        XCTAssertEqual(survey.baselines[0]?.cost, 1200)
         XCTAssertEqual(survey.passThrough.map(\.node.name), ["Active", "ExtendedAttribute"], "Cost is dropped, the rest kept")
 
         let floor = p.t(3)
@@ -190,7 +190,7 @@ final class MSPDIWriterTests: XCTestCase {
         XCTAssertLessThan(position("<ExtendedAttribute>"), position("<Baseline>"))
         XCTAssertEqual(position("<WBS>"), -1)
         XCTAssertGreaterThan(position("<ActualStart>"), 0)
-        XCTAssertFalse(survey.contains("<Cost>1200</Cost>\n      <PercentComplete>"), "the task's calculated cost is dropped")
+        XCTAssertTrue(survey.contains("<Cost>0</Cost>"), "cost is recalculated; the fixture has no rates")
     }
 
     func testEscapingAndANewPlan() throws {

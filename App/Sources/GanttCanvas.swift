@@ -44,7 +44,7 @@ struct GanttCanvas: View {
     private func drawBar(_ bar: GanttChart.Bar, in context: inout GraphicsContext) {
         let top = CGFloat(bar.row) * rowHeight
         let middle = top + rowHeight / 2
-        let tint: Color = bar.isCritical ? .red : .blue
+        let tint: Color = bar.isCritical ? .red : (bar.isManual ? .teal : .blue)
 
         if let start = bar.baselineStart, let end = bar.baselineEnd {
             let rect = CGRect(x: x(start), y: top + rowHeight * 0.74, width: max(2, x(end) - x(start)), height: 3)
@@ -61,7 +61,11 @@ struct GanttCanvas: View {
                 let done = CGRect(x: rect.minX, y: rect.midY - 2.5, width: max(0, x(bar.progressEnd) - x(bar.start)), height: 5)
                 context.fill(Path(done), with: .color(tint.opacity(0.9)))
             }
-            context.stroke(shape, with: .color(tint), lineWidth: 1)
+            if bar.isManual {
+                context.stroke(shape, with: .color(tint), style: StrokeStyle(lineWidth: 1, dash: [3, 2]))
+            } else {
+                context.stroke(shape, with: .color(tint), lineWidth: 1)
+            }
         case .summary:
             let rect = CGRect(x: x(bar.start), y: top + rowHeight * 0.30,
                               width: max(2, x(bar.end) - x(bar.start)), height: rowHeight * 0.18)
