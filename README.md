@@ -14,7 +14,7 @@ XML Format*). It does not read or write `.mpp` files.
 
 | Folder | What it is |
 |---|---|
-| `docs/` | The specification the code is built from |
+| `docs/` | The specification the code is built from, and the checklist of rules still to confirm against Microsoft Project |
 | `Sources/PlanKit` | The engine: model, Project XML reader and writer, calendars, scheduler, CSV export, chart geometry. Plain Swift and Foundation, builds on macOS, iOS and Linux |
 | `Tests/PlanKitTests` | Engine tests |
 | `App/` | The SwiftUI app for macOS, iPadOS and iOS |
