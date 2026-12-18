@@ -1,0 +1,312 @@
+// PlanKit: Microsoft Project XML plans in Swift
+// Copyright (c) 2026 Ashley Baksa. MIT licence; see LICENSE.
+
+/// Edits (SPEC 7). Each one reschedules the plan when it is done.
+extension Project {
+    public mutating func reschedule() {
+        Scheduler.schedule(&self)
+    }
+
+    public var nextTaskUID: Int { (tasks.map(\.uid).max() ?? 0) + 1 }
+    public var nextResourceUID: Int { (resources.map(\.uid).max() ?? 0) + 1 }
+    public var nextAssignmentUID: Int { (assignments.map(\.uid).max() ?? 0) + 1 }
+    public var nextCalendarUID: Int { (calendars.map(\.uid).max() ?? 0) + 1 }
+
+    // MARK: Tasks
+
+    /// Adds a task after the row `after` (and its subtasks), at that row's level,
+    /// or at the end. Returns the new task's UID.
+    @discardableResult
+    public mutating func addTask(name: String = "New Task", after uid: Int? = nil, duration: PlanDuration? = nil) -> Int {
+        let newUID = nextTaskUID
+        var position = tasks.count
+        var level = 1
+        if let uid, let index = taskIndex(uid: uid) {
+            position = subtreeEnd(of: index)
+            level = tasks[index].outlineLevel
+        }
+        let length = duration ?? PlanDuration(minutes: minutesPerDay, unit: .days, isEstimated: true)
+        var task = PlanTask(uid: newUID, name: name, outlineLevel: level, duration: length, start: startDate)
+        task.isMilestone = length.minutes == 0
+        tasks.insert(task, at: position)
+        reschedule()
+        return newUID
+    }
+
+    /// Deletes the tasks with these UIDs, their subtasks, their links and their assignments.
+    public mutating func deleteTasks(_ uids: Set<Int>) {
+        var doomed = Set<Int>()
+        for uid in uids {
+            guard let index = taskIndex(uid: uid) else { continue }
+            for row in index..<subtreeEnd(of: index) { doomed.insert(tasks[row].uid) }
+        }
+        guard !doomed.isEmpty else { return }
+        tasks.removeAll { doomed.contains($0.uid) }
+        for index in tasks.indices {
+            tasks[index].predecessors.removeAll { doomed.contains($0.predecessorUID) }
+        }
+        assignments.removeAll { doomed.contains($0.taskUID) }
+        reschedule()
+    }
+
+    /// Changes any entered field of a task, then reschedules.
+    public mutating func updateTask(_ uid: Int, _ change: (inout PlanTask) -> Void) {
+        guard let index = taskIndex(uid: uid) else { return }
+        change(&tasks[index])
+        reschedule()
+    }
+
+    public mutating func renameTask(_ uid: Int, to name: String) {
+        updateTask(uid) { $0.name = name }
+    }
+
+    /// Whether the task can move one level down (there is a row above at its level or deeper).
+    public func canIndent(_ uid: Int) -> Bool {
+        guard let index = taskIndex(uid: uid), index > 0 else { return false }
+        return tasks[index - 1].outlineLevel >= tasks[index].outlineLevel
+    }
+
+    public func canOutdent(_ uid: Int) -> Bool {
+        guard let index = taskIndex(uid: uid) else { return false }
+        return tasks[index].outlineLevel > 1
+    }
+
+    /// Moves the task and its subtasks one level down, under the row above.
+    public mutating func indent(_ uid: Int) {
+        guard canIndent(uid), let index = taskIndex(uid: uid) else { return }
+        let end = subtreeEnd(of: index)
+        for row in index..<end { tasks[row].outlineLevel += 1 }
+        let newParent = parentIndices()[index]
+        if let parentIndex = newParent {
+            let parentUID = tasks[parentIndex].uid
+            // A summary has no links to its own subtasks.
+            tasks[index].predecessors.removeAll { $0.predecessorUID == parentUID }
+            tasks[parentIndex].predecessors.removeAll { $0.predecessorUID == uid }
+            assignments.removeAll { $0.taskUID == parentUID }
+        }
+        reschedule()
+    }
+
+    /// Moves the task and its subtasks one level up.
+    public mutating func outdent(_ uid: Int) {
+        guard canOutdent(uid), let index = taskIndex(uid: uid) else { return }
+        let end = subtreeEnd(of: index)
+        for row in index..<end { tasks[row].outlineLevel -= 1 }
+        reschedule()
+    }
+
+    /// Sets a task's duration and keeps its assignments in step (SPEC 5.5).
+    public mutating func setDuration(_ uid: Int, _ duration: PlanDuration) {
+        guard let index = taskIndex(uid: uid), !tasks[index].isSummary else { return }
+        var length = duration
+        length.minutes = max(0, length.minutes)
+        let wasZero = tasks[index].duration.minutes == 0
+        tasks[index].duration = length
+        if length.minutes == 0 {
+            tasks[index].isMilestone = true
+        } else if wasZero {
+            tasks[index].isMilestone = false
+        }
+        for row in assignments.indices where assignments[row].taskUID == uid {
+            guard resource(uid: assignments[row].resourceUID)?.type == .work else { continue }
+            if tasks[index].type == .fixedWork {
+                if length.minutes > 0 {
+                    assignments[row].units = Double(assignments[row].work) / Double(length.minutes)
+                }
+            } else {
+                assignments[row].work = Int((assignments[row].units * Double(length.minutes)).rounded())
+            }
+        }
+        reschedule()
+    }
+
+    /// Sets % complete and the actual dates that go with it (SPEC 6.5).
+    public mutating func setPercentComplete(_ uid: Int, _ percent: Int) {
+        guard let index = taskIndex(uid: uid), !tasks[index].isSummary else { return }
+        let value = min(100, max(0, percent))
+        tasks[index].percentComplete = value
+        if value == 0 {
+            tasks[index].actualStart = nil
+            tasks[index].actualFinish = nil
+        } else {
+            if tasks[index].actualStart == nil { tasks[index].actualStart = tasks[index].start }
+            if value == 100 {
+                if tasks[index].actualFinish == nil { tasks[index].actualFinish = tasks[index].finish }
+            } else {
+                tasks[index].actualFinish = nil
+            }
+        }
+        reschedule()
+    }
+
+    // MARK: Links
+
+    /// Adds a link. Refuses a link to itself, a duplicate, a link between a
+    /// summary and its own subtask, or one that would close a loop.
+    @discardableResult
+    public mutating func addLink(from predecessor: Int, to successor: Int, type: LinkType = .finishToStart,
+                                 lag: PlanDuration = .zero) -> Bool {
+        guard predecessor != successor,
+              let succIndex = taskIndex(uid: successor), taskIndex(uid: predecessor) != nil,
+              !tasks[succIndex].predecessors.contains(where: { $0.predecessorUID == predecessor }),
+              !isAncestor(predecessor, of: successor), !isAncestor(successor, of: predecessor),
+              !reaches(from: successor, to: predecessor)
+        else { return false }
+        tasks[succIndex].predecessors.append(Dependency(predecessorUID: predecessor, type: type, lag: lag))
+        reschedule()
+        return true
+    }
+
+    public mutating func removeLink(from predecessor: Int, to successor: Int) {
+        guard let index = taskIndex(uid: successor) else { return }
+        tasks[index].predecessors.removeAll { $0.predecessorUID == predecessor }
+        reschedule()
+    }
+
+    /// Changes a link's type and lag.
+    public mutating func updateLink(from predecessor: Int, to successor: Int, type: LinkType, lag: PlanDuration) {
+        guard let index = taskIndex(uid: successor),
+              let linkIndex = tasks[index].predecessors.firstIndex(where: { $0.predecessorUID == predecessor })
+        else { return }
+        tasks[index].predecessors[linkIndex].type = type
+        tasks[index].predecessors[linkIndex].lag = lag
+        tasks[index].predecessors[linkIndex].percentLag = nil
+        reschedule()
+    }
+
+    /// Links each task to the next in the order given, finish-to-start.
+    public mutating func linkInSequence(_ uids: [Int]) {
+        guard uids.count > 1 else { return }
+        var changed = false
+        for pair in zip(uids, uids.dropFirst()) {
+            guard pair.0 != pair.1,
+                  let succIndex = taskIndex(uid: pair.1), taskIndex(uid: pair.0) != nil,
+                  !tasks[succIndex].predecessors.contains(where: { $0.predecessorUID == pair.0 }),
+                  !isAncestor(pair.0, of: pair.1), !isAncestor(pair.1, of: pair.0),
+                  !reaches(from: pair.1, to: pair.0)
+            else { continue }
+            tasks[succIndex].predecessors.append(Dependency(predecessorUID: pair.0))
+            changed = true
+        }
+        if changed { reschedule() }
+    }
+
+    /// Whether following links (and summaries to their subtasks) from `start` reaches `target`.
+    func reaches(from start: Int, to target: Int) -> Bool {
+        var successorsOf: [Int: [Int]] = [:]
+        for task in tasks {
+            for link in task.predecessors { successorsOf[link.predecessorUID, default: []].append(task.uid) }
+        }
+        let parents = parentIndices()
+        var seen = Set<Int>()
+        var stack = [start]
+        while let uid = stack.popLast() {
+            if uid == target { return true }
+            guard seen.insert(uid).inserted else { continue }
+            stack.append(contentsOf: successorsOf[uid] ?? [])
+            if let index = taskIndex(uid: uid) {
+                // A summary's links apply to its subtasks, and a subtask's to its summary.
+                for row in (index + 1)..<subtreeEnd(of: index) { stack.append(tasks[row].uid) }
+                if let parentIndex = parents[index] { stack.append(tasks[parentIndex].uid) }
+            }
+        }
+        return false
+    }
+
+    // MARK: Baselines
+
+    /// Copies each task's current start, finish, duration and work into baseline `number` (0 to 10).
+    public mutating func setBaseline(_ number: Int = 0) {
+        guard (0...10).contains(number) else { return }
+        for index in tasks.indices {
+            let task = tasks[index]
+            tasks[index].baselines[number] = Baseline(start: task.start, finish: task.finish,
+                                                      duration: task.duration, work: task.work)
+        }
+    }
+
+    public mutating func clearBaseline(_ number: Int) {
+        for index in tasks.indices { tasks[index].baselines[number] = nil }
+    }
+
+    // MARK: Resources and assignments
+
+    @discardableResult
+    public mutating func addResource(name: String, type: ResourceType = .work) -> Int {
+        let uid = nextResourceUID
+        resources.append(Resource(uid: uid, name: name, type: type))
+        return uid
+    }
+
+    public mutating func updateResource(_ resource: Resource) {
+        guard let index = resources.firstIndex(where: { $0.uid == resource.uid }) else { return }
+        resources[index] = resource
+        reschedule()
+    }
+
+    public mutating func removeResource(_ uid: Int) {
+        resources.removeAll { $0.uid == uid }
+        assignments.removeAll { $0.resourceUID == uid }
+        reschedule()
+    }
+
+    /// Assigns a resource to a non-summary task. Work = units x duration for a
+    /// work resource. Returns the assignment UID, or nil if refused.
+    @discardableResult
+    public mutating func assign(resource resourceUID: Int, to taskUID: Int, units: Double = 1) -> Int? {
+        guard let task = self.task(uid: taskUID), !task.isSummary,
+              let resource = self.resource(uid: resourceUID),
+              !assignments.contains(where: { $0.taskUID == taskUID && $0.resourceUID == resourceUID })
+        else { return nil }
+        let uid = nextAssignmentUID
+        let work = resource.type == .work ? Int((units * Double(task.duration.minutes)).rounded()) : 0
+        assignments.append(Assignment(uid: uid, taskUID: taskUID, resourceUID: resourceUID, units: units, work: work))
+        reschedule()
+        return uid
+    }
+
+    public mutating func unassign(_ assignmentUID: Int) {
+        assignments.removeAll { $0.uid == assignmentUID }
+        reschedule()
+    }
+
+    /// Changes an assignment's units; a work resource's work follows the task's duration.
+    public mutating func setUnits(_ assignmentUID: Int, _ units: Double) {
+        guard let index = assignments.firstIndex(where: { $0.uid == assignmentUID }) else { return }
+        let value = max(0, units)
+        assignments[index].units = value
+        if let task = self.task(uid: assignments[index].taskUID),
+           resource(uid: assignments[index].resourceUID)?.type == .work {
+            assignments[index].work = Int((value * Double(task.duration.minutes)).rounded())
+        }
+        reschedule()
+    }
+
+    // MARK: Calendars and settings
+
+    public mutating func updateCalendar(_ calendar: ProjectCalendar) {
+        if let index = calendars.firstIndex(where: { $0.uid == calendar.uid }) {
+            calendars[index] = calendar
+        } else {
+            calendars.append(calendar)
+        }
+        reschedule()
+    }
+
+    public mutating func setStartDate(_ date: WallTime) {
+        startDate = date
+        reschedule()
+    }
+}
+
+extension Project {
+    /// An empty plan on the Standard calendar, starting the Monday after `today` at 08:00 (SPEC 10).
+    public static func blank(today: WallTime, name: String = "New Plan") -> Project {
+        let weekday = today.weekday.rawValue
+        let daysToMonday = ((Weekday.monday.rawValue - weekday) + 7) % 7
+        let monday = today.startOfDay.adding(days: daysToMonday == 0 ? 7 : daysToMonday)
+        var project = Project(name: name, startDate: monday.adding(minutes: 8 * 60))
+        project.reschedule()
+        return project
+    }
+}

@@ -1,0 +1,453 @@
+// PlanKit: Microsoft Project XML plans in Swift
+// Copyright (c) 2026 Ashley Baksa. MIT licence; see LICENSE.
+
+import Foundation
+
+public enum MSPDIError: Error, Equatable, CustomStringConvertible {
+    case notWellFormed(String)
+    case notAProjectFile
+
+    public var description: String {
+        switch self {
+        case let .notWellFormed(message): return message
+        case .notAProjectFile: return "This is not a Microsoft Project XML file: it has no Project element."
+        }
+    }
+}
+
+/// Reads Microsoft Project XML (SPEC 4). Fails only on XML that is not well
+/// formed or has no `Project` root; everything else it had to drop or
+/// approximate comes back as warnings.
+public enum MSPDIReader {
+    public struct Result: Sendable {
+        public var project: Project
+        public var warnings: [PlanWarning]
+    }
+
+    // Elements the model reads. Everything else is kept, except the dropped ones (SPEC 4.7).
+    static let projectOwned: Set<String> = [
+        "SaveVersion", "Name", "Title", "ScheduleFromStart", "StartDate", "FinishDate", "StatusDate",
+        "CalendarUID", "DefaultStartTime", "DefaultFinishTime", "MinutesPerDay", "MinutesPerWeek",
+        "DaysPerMonth", "HonorConstraints", "CriticalSlackLimit", "CurrencySymbol",
+        "Calendars", "Tasks", "Resources", "Assignments",
+    ]
+    static let calendarOwned: Set<String> = ["UID", "Name", "IsBaseCalendar", "BaseCalendarUID", "WeekDays", "Exceptions", "WorkWeeks"]
+    static let taskOwned: Set<String> = [
+        "UID", "ID", "Name", "Type", "IsNull", "OutlineNumber", "OutlineLevel", "Priority", "Start", "Finish",
+        "Duration", "DurationFormat", "Work", "EffortDriven", "Estimated", "Milestone", "Summary", "Critical",
+        "EarlyStart", "EarlyFinish", "LateStart", "LateFinish", "FreeSlack", "TotalSlack", "PercentComplete",
+        "ActualStart", "ActualFinish", "ActualDuration", "RemainingDuration", "ConstraintType", "CalendarUID",
+        "ConstraintDate", "Deadline", "Notes", "PredecessorLink", "Baseline",
+    ]
+    static let taskDropped: Set<String> = [
+        "WBS", "WBSLevel", "Stop", "Resume", "ResumeValid", "OverAllocated", "StartVariance", "FinishVariance",
+        "WorkVariance", "Cost", "OvertimeCost", "ActualCost", "ActualOvertimeCost", "RemainingCost",
+        "RemainingOvertimeCost", "ActualWork", "RemainingWork", "RegularWork", "PercentWorkComplete", "ACWP",
+        "BCWS", "BCWP", "CV", "TimephasedData", "Manual",
+    ]
+    static let linkOwned: Set<String> = ["PredecessorUID", "Type", "LinkLag", "LagFormat"]
+    static let baselineOwned: Set<String> = ["Number", "Start", "Finish", "Duration", "DurationFormat", "Work", "Cost"]
+    static let resourceOwned: Set<String> = [
+        "UID", "ID", "Name", "Type", "IsNull", "Initials", "MaterialLabel", "Group", "EmailAddress", "MaxUnits",
+        "CalendarUID", "Notes", "IsCostResource",
+    ]
+    static let resourceDropped: Set<String> = [
+        "Work", "RegularWork", "ActualWork", "RemainingWork", "Cost", "ActualCost", "RemainingCost", "PeakUnits",
+        "OverAllocated", "Start", "Finish", "PercentWorkComplete", "WorkVariance", "CostVariance", "SV", "CV",
+        "ACWP", "BCWS", "BCWP", "TimephasedData",
+    ]
+    static let assignmentOwned: Set<String> = [
+        "UID", "TaskUID", "ResourceUID", "Units", "Work", "Start", "Finish", "ActualStart", "ActualFinish",
+        "PercentWorkComplete", "ActualWork", "RemainingWork",
+    ]
+    static let assignmentDropped: Set<String> = [
+        "Cost", "ActualCost", "RemainingCost", "CostVariance", "WorkVariance", "StartVariance", "FinishVariance",
+        "RegularWork", "PeakUnits", "Overallocated", "SV", "CV", "VAC", "ACWP", "BCWS", "BCWP", "Stop", "Resume",
+        "TimephasedData",
+    ]
+
+    public static func read(_ data: Data) throws -> Result {
+        let root: XMLItem
+        do {
+            root = try XMLItem.parse(data)
+        } catch let error as XMLItem.ParseError {
+            throw MSPDIError.notWellFormed(error.description)
+        }
+        guard root.name == "Project" else { throw MSPDIError.notAProjectFile }
+        var reader = Reading()
+        let project = reader.project(root)
+        return Result(project: project, warnings: reader.warnings)
+    }
+
+    public static func read(contentsOf url: URL) throws -> Result {
+        try read(Data(contentsOf: url))
+    }
+}
+
+private struct Reading {
+    var warnings: [PlanWarning] = []
+    var noted = Set<String>()
+
+    mutating func warn(_ message: String) {
+        warnings.append(PlanWarning(message))
+    }
+
+    /// Warns once per kind of problem.
+    mutating func warnOnce(_ key: String, _ message: String) {
+        guard noted.insert(key).inserted else { return }
+        warn(message)
+    }
+
+    // MARK: Project
+
+    mutating func project(_ root: XMLItem) -> Project {
+        let tasksElement = root.child("Tasks")
+        let firstTaskStart = tasksElement?.children(named: "Task").compactMap { $0.date("Start") }.min()
+        var start = root.date("StartDate") ?? firstTaskStart
+        if start == nil {
+            warn("The plan has no start date; it was set to 3 January 2000.")
+            start = WallTime(year: 2000, month: 1, day: 3, hour: 8)
+        }
+        var project = Project(name: root.string("Name") ?? "Untitled", startDate: start!)
+        project.title = root.string("Title") ?? ""
+        project.scheduleFromStart = root.bool("ScheduleFromStart") ?? true
+        project.statusDate = root.date("StatusDate")
+        project.defaultStartTime = root.string("DefaultStartTime").flatMap(WallTime.minutesOfDay) ?? 480
+        project.defaultFinishTime = root.string("DefaultFinishTime").flatMap(WallTime.minutesOfDay) ?? 1020
+        project.minutesPerDay = positive(root.int("MinutesPerDay")) ?? 480
+        project.minutesPerWeek = positive(root.int("MinutesPerWeek")) ?? project.minutesPerDay * 5
+        project.daysPerMonth = positive(root.int("DaysPerMonth")) ?? 20
+        project.honorConstraints = root.bool("HonorConstraints") ?? true
+        project.criticalSlackLimit = root.int("CriticalSlackLimit") ?? 0
+        project.currencySymbol = root.string("CurrencySymbol") ?? "$"
+        project.passThrough = SchemaOrder.keep(root, order: MSPDISchema.projectOrder, owned: MSPDIReader.projectOwned)
+        if !project.scheduleFromStart {
+            warn("This plan is scheduled from its finish date. This version opens it read-only.")
+        }
+
+        var calendars: [ProjectCalendar] = []
+        for node in root.child("Calendars")?.children(named: "Calendar") ?? [] {
+            if let item = calendar(node) { calendars.append(item) }
+        }
+        project.calendars = calendars
+        let calendarUID = root.int("CalendarUID")
+        if let uid = calendarUID, project.calendar(uid: uid) != nil {
+            project.calendarUID = uid
+        } else if let base = project.calendars.first(where: { $0.isBaseCalendar }) {
+            project.calendarUID = base.uid
+            if calendarUID != nil { warn("The project calendar was not found; “\(base.name)” is used instead.") }
+        } else {
+            let uid = project.nextCalendarUID
+            project.calendars.append(.standard(uid: uid))
+            project.calendarUID = uid
+            warn("The plan has no base calendar; a Standard calendar (Monday to Friday, 8:00 to 17:00) was added.")
+        }
+
+        let sizes = project.unitSizes
+        var taskNodes = tasksElement?.children(named: "Task") ?? []
+        if taskNodes.allSatisfy({ $0.int("ID") != nil }) {
+            taskNodes = taskNodes.enumerated()
+                .sorted { ($0.element.int("ID")!, $0.offset) < ($1.element.int("ID")!, $1.offset) }
+                .map { $0.element }
+        }
+        var blankRows = 0
+        for node in taskNodes {
+            guard let uid = node.int("UID") else {
+                warnOnce("task-uid", "A task without a UID was left out.")
+                continue
+            }
+            if uid == 0 || node.int("OutlineLevel") == 0 { continue }
+            if node.bool("IsNull") == true {
+                blankRows += 1
+                continue
+            }
+            let newTask = task(node, uid: uid, project: project, sizes: sizes)
+            project.tasks.append(newTask)
+        }
+        if blankRows > 0 { warn("\(blankRows) blank row\(blankRows == 1 ? " was" : "s were") left out.") }
+        if project.normalizeOutline() > 0 {
+            warn("Some outline levels skipped a level and were corrected.")
+        }
+        checkLinks(&project)
+
+        var resources: [Resource] = []
+        for node in root.child("Resources")?.children(named: "Resource") ?? [] {
+            if let item = resource(node) { resources.append(item) }
+        }
+        project.resources = resources
+        var assignments: [Assignment] = []
+        for node in root.child("Assignments")?.children(named: "Assignment") ?? [] {
+            if let item = assignment(node, project: project) { assignments.append(item) }
+        }
+        project.assignments = assignments
+        return project
+    }
+
+    func positive(_ value: Int?) -> Int? {
+        guard let value, value > 0 else { return nil }
+        return value
+    }
+
+    // MARK: Calendars (SPEC 4.3)
+
+    mutating func calendar(_ node: XMLItem) -> ProjectCalendar? {
+        guard let uid = node.int("UID") else {
+            warnOnce("calendar-uid", "A calendar without a UID was left out.")
+            return nil
+        }
+        let baseUID = node.int("BaseCalendarUID")
+        let isBase = node.bool("IsBaseCalendar") ?? (baseUID == nil || baseUID == -1)
+        var calendar = ProjectCalendar(uid: uid, name: node.string("Name") ?? "Calendar \(uid)",
+                                       baseCalendarUID: isBase ? nil : (baseUID == -1 ? nil : baseUID))
+        var legacyExceptions: [CalendarException] = []
+        for weekDay in node.child("WeekDays")?.children(named: "WeekDay") ?? [] {
+            guard let type = weekDay.int("DayType") else { continue }
+            let schedule = daySchedule(weekDay)
+            if type == 0 {
+                if let period = weekDay.child("TimePeriod"), let from = period.date("FromDate") {
+                    let to = period.date("ToDate") ?? from
+                    legacyExceptions.append(CalendarException(name: "", firstDay: from.dayIndex, lastDay: to.dayIndex,
+                                                              schedule: schedule))
+                }
+            } else if let day = Weekday(rawValue: type) {
+                calendar.week[day] = schedule
+            }
+        }
+        if let exceptions = node.child("Exceptions") {
+            var list: [CalendarException] = []
+            for item in exceptions.children(named: "Exception") {
+                if let parsed = exception(item) { list.append(parsed) }
+            }
+            calendar.exceptions = list
+        } else {
+            calendar.exceptions = legacyExceptions
+        }
+        for workWeek in node.child("WorkWeeks")?.children(named: "WorkWeek") ?? [] {
+            guard let period = workWeek.child("TimePeriod"), let from = period.date("FromDate") else { continue }
+            let to = period.date("ToDate") ?? from
+            var days: [Weekday: DaySchedule] = [:]
+            for weekDay in workWeek.children(named: "WeekDay") {
+                if let type = weekDay.int("DayType"), let day = Weekday(rawValue: type) {
+                    days[day] = daySchedule(weekDay)
+                }
+            }
+            calendar.workWeeks.append(WorkWeek(name: workWeek.string("Name") ?? "", firstDay: from.dayIndex,
+                                               lastDay: to.dayIndex, days: days))
+        }
+        calendar.passThrough = SchemaOrder.keep(node, order: MSPDISchema.calendarOrder, owned: MSPDIReader.calendarOwned)
+        return calendar
+    }
+
+    /// A day's working times. `ToTime` 00:00 is midnight at the end of the day.
+    func daySchedule(_ node: XMLItem) -> DaySchedule {
+        guard node.bool("DayWorking") == true else { return .nonWorking }
+        var intervals: [WorkInterval] = []
+        for time in node.child("WorkingTimes")?.children(named: "WorkingTime") ?? [] {
+            guard let from = time.string("FromTime").flatMap(WallTime.minutesOfDay),
+                  var to = time.string("ToTime").flatMap(WallTime.minutesOfDay)
+            else { continue }
+            if to == 0 { to = 1440 }
+            intervals.append(WorkInterval(start: from, end: to))
+        }
+        return DaySchedule(intervals)
+    }
+
+    mutating func exception(_ node: XMLItem) -> CalendarException? {
+        guard let period = node.child("TimePeriod"), let from = period.date("FromDate") else {
+            warnOnce("exception-period", "A calendar exception without dates was left out.")
+            return nil
+        }
+        let to = period.date("ToDate") ?? from
+        let every = max(1, node.int("Period") ?? 1)
+        let month = node.int("Month").map { $0 + 1 }
+        let monthDay = node.int("MonthDay")
+        let position = node.int("MonthPosition")
+        let item = node.int("MonthItem").flatMap(MonthItem.init(rawValue:))
+        let recurrence: Recurrence
+        switch node.int("Type") ?? 1 {
+        case 1:
+            recurrence = every <= 1 ? .everyDay : .daily(every: every)
+        case 2:
+            if let month, let monthDay { recurrence = .yearlyOnDay(month: month, day: monthDay) } else { recurrence = unusable() }
+        case 3:
+            if let month, let position, let item { recurrence = .yearlyByPosition(month: month, position: position, item: item) } else { recurrence = unusable() }
+        case 4:
+            if let monthDay { recurrence = .monthlyOnDay(every: every, day: monthDay) } else { recurrence = unusable() }
+        case 5:
+            if let position, let item { recurrence = .monthlyByPosition(every: every, position: position, item: item) } else { recurrence = unusable() }
+        case 6:
+            let mask = node.int("DaysOfWeek") ?? 0
+            let days = Set(Weekday.allCases.filter { mask & $0.maskBit != 0 })
+            recurrence = days.isEmpty ? unusable() : .weekly(every: every, days: days)
+        default:
+            recurrence = .everyDay
+        }
+        return CalendarException(name: node.string("Name") ?? "", firstDay: from.dayIndex, lastDay: to.dayIndex,
+                                 recurrence: recurrence, schedule: daySchedule(node))
+    }
+
+    mutating func unusable() -> Recurrence {
+        warnOnce("recurrence", "A recurring calendar exception was missing part of its pattern; it was applied to every day in its range.")
+        return .everyDay
+    }
+
+    // MARK: Tasks (SPEC 4.4 to 4.6)
+
+    mutating func task(_ node: XMLItem, uid: Int, project: Project, sizes: UnitSizes) -> PlanTask {
+        let format = DurationFormatCode(code: node.int("DurationFormat") ?? 7)
+        let minutes = node.string("Duration").flatMap(XSDDuration.minutes) ?? 0
+        let duration = PlanDuration(minutes: max(0, minutes), unit: format.unit, isElapsed: format.isElapsed,
+                                    isEstimated: format.isEstimated || node.bool("Estimated") == true)
+        let start = node.date("Start") ?? project.startDate
+        var task = PlanTask(uid: uid, name: node.string("Name") ?? "", outlineLevel: node.int("OutlineLevel") ?? 1,
+                            duration: duration, start: start)
+        task.finish = node.date("Finish") ?? start
+        task.earlyStart = node.date("EarlyStart") ?? task.start
+        task.earlyFinish = node.date("EarlyFinish") ?? task.finish
+        task.lateStart = node.date("LateStart") ?? task.start
+        task.lateFinish = node.date("LateFinish") ?? task.finish
+        task.type = node.int("Type").flatMap(TaskType.init(rawValue:)) ?? .fixedUnits
+        task.isEffortDriven = node.bool("EffortDriven") ?? false
+        task.isMilestone = node.bool("Milestone") ?? (minutes == 0)
+        task.priority = node.int("Priority") ?? 500
+        task.percentComplete = min(100, max(0, node.int("PercentComplete") ?? 0))
+        task.actualStart = node.date("ActualStart")
+        task.actualFinish = node.date("ActualFinish")
+        task.deadline = node.date("Deadline")
+        task.notes = node.child("Notes")?.text ?? ""
+        if let calendarUID = node.int("CalendarUID"), calendarUID >= 0 {
+            if project.calendar(uid: calendarUID) != nil {
+                task.calendarUID = calendarUID
+            } else {
+                warnOnce("task-calendar", "A task calendar was not found; those tasks use the project calendar.")
+            }
+        }
+        let kind = node.int("ConstraintType").flatMap(ConstraintKind.init(rawValue:)) ?? .asSoonAsPossible
+        let constraintDate = node.date("ConstraintDate")
+        if kind.needsDate && constraintDate == nil {
+            warnOnce("constraint-date", "A date constraint without a date was changed to As Soon As Possible.")
+            task.constraint = .asSoonAsPossible
+        } else {
+            task.constraint = Constraint(kind, date: kind.needsDate ? constraintDate : nil)
+        }
+        if node.bool("Manual") == true {
+            warnOnce("manual", "Manually scheduled tasks are scheduled automatically in this version.")
+        }
+
+        var kept = SchemaOrder.keep(node, order: MSPDISchema.taskOrder, owned: MSPDIReader.taskOwned,
+                                    dropped: MSPDIReader.taskDropped)
+        let linkOrder = Double(MSPDISchema.taskOrder.firstIndex(of: "PredecessorLink") ?? 0)
+        for linkNode in node.children(named: "PredecessorLink") {
+            if linkNode.bool("CrossProject") == true {
+                warnOnce("cross-project", "Links to other projects are kept but not used for scheduling.")
+                kept.append(PassThrough(node: linkNode, order: linkOrder))
+                continue
+            }
+            if let link = dependency(linkNode, sizes: sizes) { task.predecessors.append(link) }
+        }
+        for baselineNode in node.children(named: "Baseline") {
+            guard let number = baselineNode.int("Number"), (0...10).contains(number) else {
+                kept.append(PassThrough(node: baselineNode, order: Double(MSPDISchema.taskOrder.firstIndex(of: "Baseline") ?? 0)))
+                continue
+            }
+            task.baselines[number] = baseline(baselineNode)
+        }
+        task.passThrough = kept
+        return task
+    }
+
+    mutating func dependency(_ node: XMLItem, sizes: UnitSizes) -> Dependency? {
+        guard let predecessor = node.int("PredecessorUID") else { return nil }
+        let type = node.int("Type").flatMap(LinkType.init(rawValue:)) ?? .finishToStart
+        let lagTenths = node.int("LinkLag") ?? 0
+        let formatCode = node.int("LagFormat") ?? 7
+        let format = DurationFormatCode(code: formatCode)
+        var link = Dependency(predecessorUID: predecessor, type: type)
+        if format.isPercent {
+            link.percentLag = PercentLag(linkLag: lagTenths, format: formatCode)
+            if lagTenths != 0 {
+                warnOnce("percent-lag", "Lags given as a percentage are kept but scheduled as no lag in this version.")
+            }
+        } else {
+            link.lag = PlanDuration(minutes: lagTenths / 10, unit: format.unit, isElapsed: format.isElapsed,
+                                    isEstimated: format.isEstimated)
+        }
+        link.passThrough = SchemaOrder.keep(node, order: MSPDISchema.predecessorLinkOrder, owned: MSPDIReader.linkOwned)
+        return link
+    }
+
+    func baseline(_ node: XMLItem) -> Baseline {
+        var baseline = Baseline(start: node.date("Start"), finish: node.date("Finish"))
+        if let minutes = node.string("Duration").flatMap(XSDDuration.minutes) {
+            let format = DurationFormatCode(code: node.int("DurationFormat") ?? 7)
+            baseline.duration = PlanDuration(minutes: minutes, unit: format.unit, isElapsed: format.isElapsed,
+                                             isEstimated: format.isEstimated)
+        }
+        baseline.work = node.string("Work").flatMap(XSDDuration.minutes)
+        baseline.cost = node.string("Cost")
+        baseline.passThrough = SchemaOrder.keep(node, order: MSPDISchema.taskBaselineOrder, owned: MSPDIReader.baselineOwned)
+        return baseline
+    }
+
+    /// Drops links to missing tasks or to the task itself (SPEC 4.5).
+    mutating func checkLinks(_ project: inout Project) {
+        let uids = Set(project.tasks.map(\.uid))
+        var dropped = 0
+        for index in project.tasks.indices {
+            let own = project.tasks[index].uid
+            let before = project.tasks[index].predecessors.count
+            project.tasks[index].predecessors.removeAll { !uids.contains($0.predecessorUID) || $0.predecessorUID == own }
+            dropped += before - project.tasks[index].predecessors.count
+        }
+        if dropped > 0 {
+            warn("\(dropped) link\(dropped == 1 ? "" : "s") to a missing task or to the task itself \(dropped == 1 ? "was" : "were") left out.")
+        }
+    }
+
+    // MARK: Resources and assignments (SPEC 4.7)
+
+    mutating func resource(_ node: XMLItem) -> Resource? {
+        guard let uid = node.int("UID") else { return nil }
+        let name = node.string("Name") ?? ""
+        if node.bool("IsNull") == true || (uid == 0 && name.isEmpty) { return nil }
+        let type: ResourceType
+        if node.bool("IsCostResource") == true {
+            type = .cost
+        } else {
+            type = node.int("Type") == 0 ? .material : .work
+        }
+        var resource = Resource(uid: uid, name: name, type: type)
+        resource.initials = node.string("Initials") ?? ""
+        resource.group = node.string("Group") ?? ""
+        resource.email = node.string("EmailAddress") ?? ""
+        resource.materialLabel = node.string("MaterialLabel") ?? ""
+        resource.maxUnits = node.double("MaxUnits") ?? 1
+        if let calendarUID = node.int("CalendarUID"), calendarUID >= 0 { resource.calendarUID = calendarUID }
+        resource.notes = node.child("Notes")?.text ?? ""
+        resource.passThrough = SchemaOrder.keep(node, order: MSPDISchema.resourceOrder, owned: MSPDIReader.resourceOwned,
+                                                dropped: MSPDIReader.resourceDropped)
+        return resource
+    }
+
+    mutating func assignment(_ node: XMLItem, project: Project) -> Assignment? {
+        guard let uid = node.int("UID"), let taskUID = node.int("TaskUID"), let resourceUID = node.int("ResourceUID")
+        else { return nil }
+        if resourceUID == -65535 || taskUID == 0 { return nil }
+        guard let task = project.task(uid: taskUID), project.resource(uid: resourceUID) != nil else {
+            warnOnce("assignment", "Assignments to a missing task or resource were left out.")
+            return nil
+        }
+        if task.isSummary {
+            warnOnce("summary-assignment", "Resources assigned to summary tasks are not supported in this version and were left out.")
+            return nil
+        }
+        var assignment = Assignment(uid: uid, taskUID: taskUID, resourceUID: resourceUID,
+                                    units: node.double("Units") ?? 1,
+                                    work: node.string("Work").flatMap(XSDDuration.minutes) ?? 0)
+        assignment.start = node.date("Start") ?? task.start
+        assignment.finish = node.date("Finish") ?? task.finish
+        assignment.passThrough = SchemaOrder.keep(node, order: MSPDISchema.assignmentOrder, owned: MSPDIReader.assignmentOwned,
+                                                  dropped: MSPDIReader.assignmentDropped)
+        return assignment
+    }
+}
