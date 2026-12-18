@@ -1,0 +1,58 @@
+# Clean-room record
+
+PlanKit is written from scratch. It is not derived from, and contains no code,
+tests, sample files or documentation from, any other project-file library. This
+file records how it was made, so the record can be reviewed.
+
+## Process
+
+1. The specification ([docs/SPEC.md](docs/SPEC.md)) was written first and
+   committed before any code.
+2. The code was written from the specification and the public sources below.
+3. Tests use only XML fixtures written by hand from Microsoft's published
+   schema. No test file or sample plan comes from another project.
+
+## Sources used
+
+| Source | Used for | Licence / status |
+|---|---|---|
+| Microsoft, *Project XML Data Interchange Schema* (`mspdi_pj12.xsd`) as published on Microsoft Learn and in the `MicrosoftDocs/office-developer-msproject-xml-docs` repository: the Project, Calendars, Tasks, Resources and Assignments element pages | Element names, their order, value meanings (enumerations), units | Public documentation |
+| Critical path method (forward and backward pass, total and free float), as taught in standard project-scheduling texts | Scheduling rules | General knowledge, not owned by anyone |
+| Howard Hinnant, *chrono-Compatible Low-Level Date Algorithms* ("days from civil", "civil from days") | Converting day numbers to and from calendar dates | Public domain |
+| RFC 4180 | CSV quoting | Public standard |
+
+## Sources deliberately not used
+
+- **MPPKit** (Molch ApS / Henrik Petersen, AGPL-3.0) and **MPXJ** (LGPL): no
+  code, tests, fixtures or sample files were used, copied, translated or
+  consulted while writing PlanKit's code. Neither is a dependency.
+- No `.mpp` reverse-engineering material of any kind. PlanKit does not read or
+  write `.mpp`.
+
+## Disclosure
+
+The specification and code were drafted with an AI assistant (Microsoft
+Copilot). Before this project started, in the same conversation, that
+assistant read MPPKit's public `README.md`, `Package.swift` and one source
+file (`Sources/MPPGantt/GanttLayout.swift`) while answering a question about
+refactoring MPPKit. To keep a clear separation:
+
+- No MPPKit code was copied, translated or paraphrased into PlanKit.
+- PlanKit's design choices differ where MPPKit's were seen. For example,
+  PlanKit stores times as whole minutes on a wall clock instead of `Date`,
+  its chart axis is in days rather than minutes, hit testing is by row
+  arithmetic rather than a spatial index, and the engine is a single module.
+- Behaviour that both libraries share (for example, that Project XML dates
+  have no time zone, or that critical-path slack is measured in working time)
+  comes from the public schema and from standard scheduling practice, and is
+  cited to those sources in the specification.
+
+If a stricter separation is required, the specification can be handed to a
+developer who has never seen MPPKit, and the code rewritten from it.
+
+## Third-party code
+
+None. The engine depends only on the Swift standard library and Foundation;
+the app also uses SwiftUI. The app's Xcode project is generated with
+[XcodeGen](https://github.com/yonaskolb/XcodeGen) (MIT), a build tool that is
+not shipped in the app.

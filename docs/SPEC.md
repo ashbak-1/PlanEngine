@@ -1,0 +1,526 @@
+# PlanKit specification (v1)
+
+This document is written before any code and is the only design input for the
+code. Every rule below comes from one of the sources listed in
+[CLEANROOM.md](../CLEANROOM.md): Microsoft's published Project XML schema, or
+standard critical-path-method (CPM) scheduling. Where a rule is an assumption
+that still has to be checked against Microsoft Project, it is marked
+**[verify]**.
+
+## 1. Scope
+
+PlanKit opens, edits, schedules and saves project plans in **Microsoft Project
+XML** (also called MSPDI), the published interchange format that Microsoft
+Project reads and writes through *File > Save As > XML Format*. It does **not**
+read or write `.mpp` files.
+
+| In v1 | Not in v1 |
+|---|---|
+| Tasks, outline (summaries), milestones | Manual scheduling, recurring tasks |
+| FS, SS, FF, SF links with working or elapsed lag | Percentage lags (kept, scheduled as 0; see 5.4) |
+| All eight constraint types, deadlines | Resource levelling |
+| Project and task calendars: work week, holidays/exceptions (single and recurring), alternate work weeks | Scheduling on resource calendars (kept, not used; see 6.6) |
+| Critical path, total and free slack | Costs (kept on save, not recalculated) |
+| % complete, actual start and finish | Timephased data and work contours |
+| Baselines 0 to 10 (set, read, write) | Custom fields, formulas, outline codes (kept on save) |
+| Resources (work, material, cost) and assignments with units and work | Earned value |
+| CSV export of the task list | Finish-date (backward) scheduled projects (opened read-only; see 6.1) |
+
+Platforms: macOS 14, iPadOS 17 and iOS 17 or later. The engine (`PlanKit`
+Swift package) is plain Swift plus Foundation and also builds on Linux, so its
+tests run on any CI machine.
+
+## 2. Time
+
+### 2.1 Wall-clock date-times
+
+Project XML dates such as `2026-03-02T08:00:00` carry **no time zone**: 08:00
+means 08:00 wherever the plan is opened. PlanKit stores every date-time as
+`WallTime`: a whole number of **minutes since 1970-01-01 00:00 wall clock**.
+No `TimeZone`, `Calendar` or `Date` is involved in any engine arithmetic.
+
+- Day number = `floor(minutes / 1440)`; minute of day = the remainder.
+- Day 0 (1970-01-01) is a Thursday, so weekday = `(day + 4) mod 7` with
+  0 = Sunday.
+- Converting a day number to and from year/month/day uses the public-domain
+  civil-calendar algorithms ("days from civil" / "civil from days") published
+  by Howard Hinnant.
+- Seconds in an input are dropped. Input with a time-zone suffix (`Z`,
+  `+10:00`) or fractional seconds is accepted and the suffix ignored.
+- Output format: `yyyy-MM-ddTHH:mm:ss`, seconds always `00`.
+
+The app converts `WallTime` to `Date` only at the UI edge, always through UTC,
+so the date shown is the date stored.
+
+### 2.2 Durations
+
+A duration is a number of minutes plus how it is displayed:
+
+| Field | Meaning |
+|---|---|
+| `minutes` | Working minutes, or elapsed (24-hour clock) minutes when `isElapsed` |
+| `unit` | Display unit: minutes, hours, days, weeks, months |
+| `isElapsed` | Counted on the 24 × 7 clock instead of the calendar |
+| `isEstimated` | Shown with a trailing `?` |
+
+Unit sizes come from the project settings: an hour is 60 minutes, a day is
+`MinutesPerDay` (default 480), a week `MinutesPerWeek` (default 2400), a month
+`DaysPerMonth` (default 20) days. For elapsed units a day is 1440, a week
+10080 and a month 30 × 1440 minutes **[verify month]**.
+
+Project XML encodes the unit in `DurationFormat` / `LagFormat` (schema
+values): 3 = m, 4 = em, 5 = h, 6 = eh, 7 = d, 8 = ed, 9 = w, 10 = ew,
+11 = mo, 12 = emo, 19 = %, 20 = e%, 21 = null. Adding 32 (35 to 52) marks the
+value as estimated; 53 = estimated null.
+
+Task `Duration` and assignment `Work` are XML `xsd:duration` values such as
+`PT40H0M0S`. Reader: accepts `P[nD]T[nH][nM][nS]`, with days as 24 hours.
+Writer: always `PT{h}H{m}M0S`.
+
+Link lag (`LinkLag`) is an integer in **tenths of a minute**.
+
+Text entry in the app accepts a number followed by a unit: `m`, `h`, `d`,
+`w`, `mo` (also `min`, `hr`, `hrs`, `day`, `days`, `wk`, `wks`, `mon`,
+`month`, `months`), an optional `e` prefix for elapsed and an optional
+trailing `?`. A bare number is days.
+
+## 3. Calendars
+
+### 3.1 Model
+
+A calendar has a UID, a name, an optional base calendar, and:
+
+- **Work week**: for each weekday, either not set (inherit), non-working, or a
+  list of working intervals (minutes from midnight, `end` may be 1440).
+- **Exceptions**: a name, a first and last day, a recurrence (see 3.2), and the
+  schedule on matching days (non-working, or working intervals).
+- **Alternate work weeks**: a name, a first and last day, and a partial work
+  week that applies within those days.
+
+A base calendar with a weekday not set treats it as non-working. The default
+calendar ("Standard") is Monday to Friday, 08:00 to 12:00 and 13:00 to 17:00.
+
+### 3.2 Exception recurrence (from the schema's `Exception/Type`)
+
+| Type | Meaning | Fields used |
+|---|---|---|
+| 1 | Daily | `Period` (every n days) |
+| 2 | Yearly on a day | `Month` (0 = January), `MonthDay` |
+| 3 | Yearly by position | `Month`, `MonthPosition`, `MonthItem` |
+| 4 | Monthly on a day | `Period` (every n months), `MonthDay` |
+| 5 | Monthly by position | `Period`, `MonthPosition`, `MonthItem` |
+| 6 | Weekly | `Period` (every n weeks), `DaysOfWeek` bit mask |
+| 7, 8, 9, missing | Every day in the range | none |
+
+`DaysOfWeek` bits: 1 = Sunday, 2 = Monday, 4 = Tuesday, 8 = Wednesday,
+16 = Thursday, 32 = Friday, 64 = Saturday. `MonthPosition`: 0 to 3 = first
+to fourth, 4 = last. `MonthItem`: 0 = day, 1 = weekday, 2 = weekend day,
+3 to 9 = Sunday to Saturday.
+
+Recurrence counting starts on the exception's first day: "every n days/weeks/
+months" counts from there. Only days inside `TimePeriod` match.
+
+### 3.3 Which schedule applies on a day
+
+For a calendar C on day D, the first of these that applies wins:
+
+1. C's own exceptions (the last one listed that matches D).
+2. C's base calendar's exceptions, recursively up the base chain.
+3. C's own alternate work week covering D, if it sets that weekday.
+4. C's own work week, if it sets that weekday.
+5. The same steps 3 and 4 on the base calendar, recursively.
+6. Non-working.
+
+A base-calendar chain longer than 16 or containing a loop stops there.
+**[verify the order of 2 and 3 against Project]**
+
+### 3.4 Working-time arithmetic
+
+All scheduling arithmetic goes through four operations on one calendar:
+
+- `nextWorkingStart(t)`: t if t is inside a working interval and not at its
+  end, otherwise the start of the next working interval.
+- `previousWorkingEnd(t)`: t if t is inside a working interval and not at its
+  start, otherwise the end of the previous working interval.
+- `addWorking(t, n)`: the time at which n working minutes after t have been
+  used. Stops **at the end** of an interval when the count runs out there
+  (a 1-day task starting Monday 08:00 finishes Monday 17:00, not Tuesday
+  08:00). Negative n goes backwards and stops **at the start** of an interval.
+- `workingMinutes(a, b)`: working minutes between a and b, negative when
+  b < a.
+
+If no working time is found within 10 years of t, the calendar is treated as
+24 × 7 for that calculation and a warning is recorded.
+
+## 4. Project XML mapping
+
+### 4.1 General
+
+- Root element `Project`, namespace written as
+  `http://schemas.microsoft.com/project` **[verify: the 2007 xsd names
+  `http://schemas.microsoft.com/project/2007`]**. The reader ignores
+  namespaces and matches local names.
+- Booleans: read `1`/`true` as true, written as `1`/`0`.
+- The writer emits each element's children in the schema's sequence order
+  (taken from the published xsd), because the schema is a strict
+  `xsd:sequence`.
+- **Pass-through**: every child element the model does not own is kept as
+  raw XML on its owner (project, calendar, task, resource, assignment) and
+  written back in its schema position. This keeps custom fields, costs,
+  hyperlinks, outline codes and so on through a round trip.
+- **Dropped on save**: values Project calculates and that would be stale after
+  an edit (listed in 4.7). Project recalculates them when it opens the file.
+
+### 4.2 Project
+
+| XML | Model |
+|---|---|
+| `Name`, `Title` | `name`, `title` |
+| `ScheduleFromStart` | v1 schedules from start only; `false` opens the plan read-only |
+| `StartDate`, `FinishDate` | `startDate`; finish is calculated |
+| `StatusDate` | `statusDate` |
+| `CalendarUID` | `calendarUID` |
+| `DefaultStartTime`, `DefaultFinishTime` | `defaultStartTime`, `defaultFinishTime` (minutes from midnight) |
+| `MinutesPerDay`, `MinutesPerWeek`, `DaysPerMonth` | same names |
+| `HonorConstraints` | `honorConstraints` (default true) |
+| `CriticalSlackLimit` | `criticalSlackLimit` in days (default 0) |
+| `CurrencySymbol` | `currencySymbol` |
+| `SaveVersion` | written as 14 **[verify]** |
+
+### 4.3 Calendars
+
+`Calendar`: `UID`, `Name`, `IsBaseCalendar`, `BaseCalendarUID`, then
+`WeekDays/WeekDay` (`DayType` 1 to 7 = Sunday to Saturday, `DayWorking`,
+`WorkingTimes/WorkingTime/FromTime,ToTime`), `Exceptions/Exception` and
+`WorkWeeks/WorkWeek`.
+
+- Reader: a `WeekDay` with `DayType` 0 is an exception covering its
+  `TimePeriod`; it is used only when the calendar has no `Exceptions` element
+  (older files carry both forms).
+- A `ToTime` of `00:00:00` means midnight at the end of the day (1440).
+- Writer: base calendars get all seven weekdays; derived calendars only the
+  weekdays they set. Exceptions are written only as `Exceptions/Exception`
+  (`EnteredByOccurrences` 0, `TimePeriod`, `Occurrences` = matching days,
+  `Name`, `Type`, `Period`, `DaysOfWeek`, `MonthItem`, `MonthPosition`,
+  `Month`, `MonthDay`, `DayWorking`, `WorkingTimes`). A plain date range is
+  written as type 1, period 1 **[verify]**.
+
+### 4.4 Tasks
+
+The task with `UID` 0 (outline level 0) is the project summary: the reader
+skips it and the writer generates it. Tasks with `IsNull` = 1 (blank rows) are
+dropped.
+
+| XML | Model |
+|---|---|
+| `UID` | `uid` |
+| `ID` | written as the row number |
+| `Name` | `name` |
+| `Type` | 0 fixed units, 1 fixed duration, 2 fixed work |
+| `OutlineLevel` | `outlineLevel` (1 = top) |
+| `OutlineNumber` | written, calculated from the outline |
+| `Priority` | `priority` (0 to 1000, default 500) |
+| `Start`, `Finish` | scheduled dates (read as the initial dates, recalculated) |
+| `Duration`, `DurationFormat` | `duration` |
+| `EffortDriven` | `isEffortDriven` |
+| `Estimated` | part of `duration` |
+| `Milestone` | `isMilestone` |
+| `Summary` | written, calculated |
+| `Critical` | written, calculated |
+| `EarlyStart`, `EarlyFinish`, `LateStart`, `LateFinish` | written, calculated |
+| `FreeSlack`, `TotalSlack` | written, calculated, in tenths of a minute **[verify unit]** |
+| `PercentComplete` | `percentComplete` |
+| `ActualStart`, `ActualFinish` | `actualStart`, `actualFinish` |
+| `ActualDuration`, `RemainingDuration` | written, calculated |
+| `ConstraintType`, `ConstraintDate` | `constraint` (see 6.4) |
+| `CalendarUID` | `calendarUID` (−1 or missing = none) |
+| `Deadline` | `deadline` |
+| `Notes` | `notes` (plain text) |
+| `Work` | written as the sum of the assignments' work |
+| `PredecessorLink` | `predecessors` (see 4.5) |
+| `Baseline` | `baselines` (see 4.6) |
+
+`ConstraintType`: 0 ASAP, 1 ALAP, 2 MSO, 3 MFO, 4 SNET, 5 SNLT, 6 FNET,
+7 FNLT.
+
+### 4.5 Links
+
+`PredecessorLink` is a child of the successor: `PredecessorUID`, `Type`
+(0 FF, 1 FS, 2 SF, 3 SS), `CrossProject` (cross-project links are kept as
+pass-through and not scheduled), `LinkLag` (tenths of a minute), `LagFormat`.
+A link to a UID that is not in the plan, or to the task itself, is dropped
+with a warning.
+
+### 4.6 Baselines
+
+Task `Baseline`: `Number` (0 to 10), `Start`, `Finish`, `Duration`,
+`DurationFormat`, `Work`, `Cost`. Assignment and resource baselines are kept
+as pass-through. *Set baseline n* copies each task's current start, finish,
+duration and work into baseline n, replacing what was there.
+
+### 4.7 Resources and assignments
+
+Resource: `UID`, `ID`, `Name`, `Type` (0 material, 1 work), `IsCostResource`,
+`Initials`, `Group`, `EmailAddress`, `MaterialLabel`, `MaxUnits` (1.0 = 100%),
+`CalendarUID`, `Notes`. A cost resource is written as `Type` 1 with
+`IsCostResource` 1 **[verify]**. UID 0 (Project's unassigned placeholder) is
+skipped on read.
+
+Assignment: `UID`, `TaskUID`, `ResourceUID`, `Units` (1.0 = 100%), `Work`,
+`Start`, `Finish`, `ActualStart`, `ActualFinish`, `PercentWorkComplete`,
+`ActualWork`, `RemainingWork`. Assignments whose task or resource is missing
+are dropped with a warning; assignments to resource UID −65535 (Project's
+"unassigned") are skipped.
+
+Dropped on save (calculated by Project, stale after an edit):
+
+- Task: `WBS`, `WBSLevel`, `Stop`, `Resume`, `ResumeValid`, `OverAllocated`,
+  `StartVariance`, `FinishVariance`, `WorkVariance`, `Cost`, `OvertimeCost`,
+  `ActualCost`, `ActualOvertimeCost`, `RemainingCost`,
+  `RemainingOvertimeCost`, `ActualWork`, `RemainingWork`, `RegularWork`,
+  `PercentWorkComplete`, `ACWP`, `BCWS`, `BCWP`, `CV`, `TimephasedData`.
+- Resource: `Work`, `RegularWork`, `ActualWork`, `RemainingWork`, `Cost`,
+  `ActualCost`, `RemainingCost`, `PeakUnits`, `OverAllocated`, `Start`,
+  `Finish`, `PercentWorkComplete`, `WorkVariance`, `CostVariance`, `SV`, `CV`,
+  `ACWP`, `BCWS`, `BCWP`, `TimephasedData`.
+- Assignment: `Cost`, `ActualCost`, `RemainingCost`, `CostVariance`,
+  `WorkVariance`, `StartVariance`, `FinishVariance`, `RegularWork`,
+  `PeakUnits`, `Overallocated`, `SV`, `CV`, `VAC`, `ACWP`, `BCWS`, `BCWP`,
+  `Stop`, `Resume`, `TimephasedData`.
+
+### 4.8 Import warnings
+
+Reading never fails on a field it does not understand. It fails only on XML
+that is not well formed or has no `Project` root. Everything it had to drop or
+approximate is returned as a list of warnings the app shows once on open.
+
+## 5. Model rules
+
+### 5.1 Outline
+
+Tasks are kept in outline order. A task's parent is the nearest earlier task
+with a lower outline level. A task with at least one child is a summary. The
+first task is level 1; a task's level is at most its predecessor row's level
+plus one (the reader clamps and warns).
+
+### 5.2 Summary values
+
+- Start = earliest child start; finish = latest child finish.
+- Duration = working minutes from start to finish on the project calendar.
+- % complete = Σ(child duration × child %) / Σ(child duration), over leaf
+  tasks.
+- Summaries have no assignments of their own in v1 (kept as pass-through if a
+  file has them).
+
+### 5.3 Milestones
+
+A task with zero duration is a milestone. A task flagged `Milestone` with a
+duration is drawn as a milestone at its finish and scheduled with its
+duration.
+
+### 5.4 Lags
+
+Lag is counted on the **successor's** calendar (its task calendar, else the
+project calendar), or on the 24 × 7 clock for elapsed formats. Negative lag
+(lead) goes backwards. Percentage lags (formats 19, 20, 51, 52) are kept and
+written back unchanged but scheduled as zero lag with a warning
+**[verify encoding]**.
+
+### 5.5 Resources and assignments
+
+- Units: 1.0 = 100%. Work is in minutes.
+- When a task's duration changes, each assignment's work becomes
+  units × duration (fixed units and fixed duration tasks). For fixed work
+  tasks, each assignment's units become work ÷ duration.
+- Adding or removing an assignment never changes the task's duration in v1
+  (effort-driven rescheduling is a later version).
+- A task's work = Σ assignment work. Assignment start and finish = the task's.
+- Assignment % work complete = the task's % complete.
+
+## 6. Scheduling (critical path method)
+
+### 6.1 Direction
+
+Forward from the project start date. A plan with `ScheduleFromStart` = 0 opens
+read-only with a warning, and its stored dates are shown unchanged.
+
+### 6.2 Graph
+
+Each leaf task is one node. Each summary task is two nodes: a **gate** (what
+its own links and constraints impose on its children) and a **roll-up** (its
+children's earliest start and latest finish). Edges:
+
+- parent gate → child (leaf node, or the child summary's gate)
+- child (leaf node, or child summary's roll-up) → parent roll-up
+- link P → S: from P's leaf node or roll-up, to S's leaf node or gate
+
+Nodes are ordered topologically. If links form a cycle, the links inside the
+cycle are ignored for scheduling and a warning names them; they stay in the
+plan.
+
+### 6.3 Forward pass (early dates)
+
+For a leaf task with duration d on its calendar:
+
+1. Start floor = project start.
+2. Parent gate: start floor ≥ gate start floor; finish floor ≥ gate finish
+   floor.
+3. Each predecessor link with lag L:
+   FS: start ≥ pred.finish + L; SS: start ≥ pred.start + L;
+   FF: finish ≥ pred.finish + L; SF: finish ≥ pred.start + L.
+4. Constraint (6.4).
+5. ES = the later of the start floor and (finish floor − d). If d > 0,
+   ES = `nextWorkingStart(ES)`. EF = `addWorking(ES, d)`; for d = 0,
+   EF = ES.
+6. Progress (6.5) overrides the result.
+
+A summary gate takes the same link and constraint rules, applied as floors that
+pass down to every child. A roll-up's dates are its children's earliest ES and
+latest EF.
+
+### 6.4 Constraints
+
+With `honorConstraints` on (the default):
+
+| Constraint | Forward pass | Backward pass |
+|---|---|---|
+| ASAP | none | none |
+| ALAP | none, then placed at its late dates (below) | none |
+| SNET date | ES ≥ date | none |
+| FNET date | EF ≥ date | none |
+| MSO date | ES = date, links ignored | LS ≤ date |
+| MFO date | EF = date, links ignored | LF ≤ date |
+| SNLT date | ES ≤ date (wins over links) | LS ≤ date |
+| FNLT date | EF ≤ date (wins over links) | LF ≤ date |
+
+With it off, MSO and MFO act as SNET and FNET, and SNLT and FNLT only limit
+the late dates.
+
+ALAP: after the first forward and backward pass, each ALAP leaf task is
+pinned at its late start and both passes run again, so its successors follow
+it.
+
+A deadline limits the late finish: LF ≤ deadline. It never moves the task.
+
+### 6.5 Progress
+
+- Actual finish set (or 100%): ES = actual start (or ES as calculated),
+  EF = actual finish (or ES + d). Links and constraints do not move it.
+- Actual start set and less than 100%: ES = actual start, EF = ES + d.
+- Setting % complete above 0 in the app sets actual start to the current
+  start; setting 100% also sets actual finish to the current finish;
+  setting 0% clears both.
+
+### 6.6 Calendars used
+
+A task is scheduled on its task calendar if it has one, otherwise the project
+calendar. Resource calendars are read, kept and written but **not used for
+scheduling in v1**, so a task with a resource who is on leave does not move.
+This is a known difference from Project.
+
+### 6.7 Backward pass (late dates)
+
+Project finish = the latest EF of all tasks. Each node starts with
+LF = project finish. In reverse topological order:
+
+- Each successor link with lag L lowers the predecessor's late dates:
+  FS: LF ≤ succ.LS − L; SS: LS ≤ succ.LS − L;
+  FF: LF ≤ succ.LF − L; SF: LS ≤ succ.LF − L.
+- A parent roll-up passes its late ceilings down to every child.
+- A summary gate's late dates are its children's earliest LS and latest LF,
+  used for links into the summary.
+- Constraints and deadlines (6.4).
+- LS = the earlier of (LF − d) and the start ceiling, with
+  LF recomputed as LS + d.
+- Finished tasks (actual finish set) have LS = ES and LF = EF.
+
+### 6.8 Slack and the critical path
+
+- Total slack = the smaller of `workingMinutes(ES, LS)` and
+  `workingMinutes(EF, LF)` on the task's calendar. It can be negative.
+- Free slack = the smallest, over the task's successor links, of how far the
+  task can move before the link pushes the successor (FS: from EF + L to
+  succ ES; SS: from ES + L to succ ES; FF: from EF + L to succ EF; SF: from
+  ES + L to succ EF), never more than total slack. With no successors it is
+  the total slack.
+- A leaf task is critical when total slack ≤ `criticalSlackLimit` days.
+  A summary is critical when any of its children is.
+- Finished tasks are never critical.
+
+## 7. Editing operations
+
+All edits go through the engine and are followed by a full reschedule:
+add task (after a row, at that row's level), delete task (with its subtree,
+its links and its assignments), rename, indent, outdent, set duration, set
+milestone, set constraint, set deadline, set % complete, set actual start and
+finish, add and remove links, set task calendar, add, rename and remove
+resources, assign and unassign with units, set baseline n, clear baseline n,
+edit project settings, edit calendars (work week, exceptions).
+
+New UIDs are one more than the largest in use. A new task gets the default
+duration of 1 day (estimated), ASAP, and no links.
+
+## 8. CSV export
+
+UTF-8 with a byte-order mark (so Excel picks the encoding), comma separated,
+RFC 4180 quoting, CRLF line ends. Columns:
+
+`ID, Outline, Name, Duration, Start, Finish, % Complete, Predecessors,
+Resources, Baseline Start, Baseline Finish, Total Slack (days), Critical`
+
+- Dates as `yyyy-MM-dd HH:mm`.
+- Names indented with two spaces per outline level below 1.
+- Predecessors as Project writes them: row ID, type unless FS, lag with sign
+  and unit (`3`, `4SS`, `5FS+2d`, `6FF-1d`), separated by `;`.
+- Resources as `Name` or `Name[50%]` when units are not 100%, separated
+  by `;`.
+
+## 9. Chart geometry (engine, no UI framework)
+
+The engine computes what the Gantt chart shows; the app only draws it.
+
+- Horizontal axis: **days (a Double) since the chart origin**, the Monday on
+  or before 7 days before the project start. The app multiplies by points per
+  day (zoom).
+- Vertical axis: row index of the visible rows; collapsed summaries hide their
+  subtree.
+- For each visible row: kind (task, summary, milestone), start and end x,
+  progress end x, baseline start and end x (for the chosen baseline),
+  deadline x, critical flag, outline level.
+- Links: predecessor row, successor row, x where the line leaves (start or
+  finish of the predecessor, by type) and x where it arrives.
+- Non-working day bands of the project calendar across the chart range, where
+  a whole day has no working time.
+- Hit test: row = floor(y ÷ row height); a bar is hit when x is within it
+  (milestones get half a day either side).
+
+## 10. App (SwiftUI)
+
+- Document app: opens and saves `.xml` (Project XML). New documents start from
+  an empty plan with the Standard calendar and the start date set to the next
+  Monday 08:00.
+- Regular width (Mac, iPad): task table on the left (ID, name, duration,
+  start, finish, % complete, predecessors), Gantt chart on the right sharing
+  the vertical scroll, an inspector panel for the selected task.
+- Compact width (iPhone): a task list; tapping a task opens its details; the
+  Gantt chart is a separate read-only screen.
+- Toolbar: add task, delete, indent, outdent, link selected tasks (FS), zoom
+  (day, week, month), set baseline, project settings, calendar, resources,
+  export CSV.
+- Every edit is undoable through the document's undo manager.
+- Import warnings are shown once after opening.
+- Dates are formatted and picked in UTC (2.1).
+
+## 11. Testing
+
+- Unit tests for date arithmetic, duration parsing and formatting, calendar
+  resolution, working-time arithmetic, each link type with positive and
+  negative lag, each constraint, progress, summaries, slack and the critical
+  path, cycles, baselines, assignments, CSV export, chart geometry.
+- Round trip: write → read gives the same model, and pass-through elements
+  survive unchanged.
+- Hand-written XML fixtures only, written from the schema. No test file is
+  taken from another project.
+- Items marked **[verify]** are checked by saving plans from Microsoft Project
+  as XML, opening them in PlanKit and comparing dates; differences are
+  recorded in `docs/VERIFICATION.md`.
