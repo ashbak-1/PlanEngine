@@ -104,7 +104,7 @@ struct PlanEditorView: View {
                 .disabled(project.isReadOnly || selection.isEmpty)
             Button(action: linkSelection) { Label("Link Tasks", systemImage: "link") }
                 .disabled(project.isReadOnly || selection.count < 2)
-                .help("Link the selected tasks finish-to-start, in row order. Command-click to select several.")
+                .help("Link the selected tasks finish-to-start, in row order. To select several, Command-click on a Mac, or touch and hold a row on iPad.")
             Picker("Zoom", selection: $zoom) {
                 ForEach(Zoom.allCases) { Text($0.title).tag($0) }
             }

@@ -100,11 +100,13 @@ struct PlanGrid: View {
         }
         .frame(height: Self.rowHeight)
         .contentShape(Rectangle())
-        .highPriorityGesture(
-            TapGesture().modifiers(.command).onEnded { toggle(task.uid) }
-                .exclusively(before: TapGesture().modifiers(.shift).onEnded { extend(to: task.uid) })
-        )
+        .modifier(KeyboardSelection(toggle: { toggle(task.uid) }, extend: { extend(to: task.uid) }))
         .onTapGesture { selection = [task.uid] }
+        .contextMenu {
+            Button(selection.contains(task.uid) ? "Remove from Selection" : "Add to Selection") {
+                toggle(task.uid)
+            }
+        }
     }
 
     private func toggle(_ uid: Int) {
@@ -120,6 +122,24 @@ struct PlanGrid: View {
             return
         }
         selection = Set(uids[min(anchor, target)...max(anchor, target)])
+    }
+}
+
+/// Command-click adds or removes a row; Shift-click selects a range. Mac only:
+/// iOS has no modifier-key taps, so iPad and iPhone use the context menu.
+private struct KeyboardSelection: ViewModifier {
+    let toggle: () -> Void
+    let extend: () -> Void
+
+    func body(content: Content) -> some View {
+        #if os(macOS)
+        content.highPriorityGesture(
+            TapGesture().modifiers(.command).onEnded { toggle() }
+                .exclusively(before: TapGesture().modifiers(.shift).onEnded { extend() })
+        )
+        #else
+        content
+        #endif
     }
 }
 

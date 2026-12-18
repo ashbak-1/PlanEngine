@@ -3,9 +3,12 @@
 
 import Foundation
 
-public enum MSPDIError: Error, Equatable, CustomStringConvertible {
+public enum MSPDIError: Error, Equatable, CustomStringConvertible, LocalizedError {
     case notWellFormed(String)
     case notAProjectFile
+
+    /// The message the system shows when a file cannot be opened.
+    public var errorDescription: String? { description }
 
     public var description: String {
         switch self {

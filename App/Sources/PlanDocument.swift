@@ -52,7 +52,3 @@ struct CSVFile: FileDocument {
         FileWrapper(regularFileWithContents: data)
     }
 }
-
-extension MSPDIError: LocalizedError {
-    public var errorDescription: String? { description }
-}
