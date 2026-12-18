@@ -1,4 +1,4 @@
-# PlanKit specification (v1)
+# PlanKit specification (v1.1)
 
 This document is written before any code and is the only design input for the
 code. Every rule below comes from one of the sources listed in
@@ -14,17 +14,19 @@ XML** (also called MSPDI), the published interchange format that Microsoft
 Project reads and writes through *File > Save As > XML Format*. It does **not**
 read or write `.mpp` files.
 
-| In v1 | Not in v1 |
+| In v1.1 | Not in v1.1 |
 |---|---|
-| Tasks, outline (summaries), milestones | Manual scheduling, recurring tasks |
+| Tasks, outline (summaries), milestones, manually scheduled tasks (6.9) | Recurring tasks |
 | FS, SS, FF, SF links with working or elapsed lag | Percentage lags (kept, scheduled as 0; see 5.4) |
-| All eight constraint types, deadlines | Resource levelling |
-| Project and task calendars: work week, holidays/exceptions (single and recurring), alternate work weeks | Scheduling on resource calendars (kept, not used; see 6.6) |
-| Critical path, total and free slack | Costs (kept on save, not recalculated) |
-| % complete, actual start and finish | Timephased data and work contours |
-| Baselines 0 to 10 (set, read, write) | Custom fields, formulas, outline codes (kept on save) |
-| Resources (work, material, cost) and assignments with units and work | Earned value |
-| CSV export of the task list | Finish-date (backward) scheduled projects (opened read-only; see 6.1) |
+| All eight constraint types, deadlines | Splitting tasks while levelling |
+| Project, task and resource calendars: work week, holidays/exceptions (single and recurring), alternate work weeks (6.6) | Overtime, cost rate tables B to E, variable rates over time |
+| Critical path, total and free slack | Timephased data and work contours |
+| % complete, actual start and finish | Custom fields, formulas, outline codes (kept on save) |
+| Baselines 0 to 10 (set, read, write) | Earned value |
+| Resources (work, material, cost) and assignments with units and work; costs (5.6) | |
+| Scheduling from the start date or from the finish date (6.1, 6.11) | |
+| Resource levelling (7.1) and over-allocation (5.7) | |
+| CSV export of the task list | |
 
 Platforms: macOS 14, iPadOS 17 and iOS 17 or later. The engine (`PlanKit`
 Swift package) is plain Swift plus Foundation and also builds on Linux, so its
@@ -157,9 +159,9 @@ If no working time is found within 10 years of t, the calendar is treated as
 ### 4.1 General
 
 - Root element `Project`, namespace written as
-  `http://schemas.microsoft.com/project` **[verify: the 2007 xsd names
-  `http://schemas.microsoft.com/project/2007`]**. The reader ignores
-  namespaces and matches local names.
+  `http://schemas.microsoft.com/project`, as in Microsoft's own example on the
+  SaveVersion element page. The reader ignores namespaces and matches local
+  names.
 - Booleans: read `1`/`true` as true, written as `1`/`0`.
 - The writer emits each element's children in the schema's sequence order
   (taken from the published xsd), because the schema is a strict
@@ -176,8 +178,8 @@ If no working time is found within 10 years of t, the calendar is treated as
 | XML | Model |
 |---|---|
 | `Name`, `Title` | `name`, `title` |
-| `ScheduleFromStart` | v1 schedules from start only; `false` opens the plan read-only |
-| `StartDate`, `FinishDate` | `startDate`; finish is calculated |
+| `ScheduleFromStart` | `scheduleFromStart` (6.1) |
+| `StartDate`, `FinishDate` | `startDate` and `finishDate`: the start is entered and the finish calculated, or the other way round for a plan scheduled from its finish |
 | `StatusDate` | `statusDate` |
 | `CalendarUID` | `calendarUID` |
 | `DefaultStartTime`, `DefaultFinishTime` | `defaultStartTime`, `defaultFinishTime` (minutes from midnight) |
@@ -185,7 +187,7 @@ If no working time is found within 10 years of t, the calendar is treated as
 | `HonorConstraints` | `honorConstraints` (default true) |
 | `CriticalSlackLimit` | `criticalSlackLimit` in days (default 0) |
 | `CurrencySymbol` | `currencySymbol` |
-| `SaveVersion` | written as 14 **[verify]** |
+| `SaveVersion` | written as 14. Microsoft documents 12 for Project 2007 and says later versions add values **[verify 14]** |
 
 ### 4.3 Calendars
 
@@ -228,7 +230,7 @@ dropped.
 | `Summary` | written, calculated |
 | `Critical` | written, calculated |
 | `EarlyStart`, `EarlyFinish`, `LateStart`, `LateFinish` | written, calculated |
-| `FreeSlack`, `TotalSlack` | written, calculated, in tenths of a minute **[verify unit]** |
+| `FreeSlack`, `TotalSlack` | written, calculated, in tenths of a minute (Microsoft's TotalSlack page: 9600 = 2 days of 8 hours) |
 | `PercentComplete` | `percentComplete` |
 | `ActualStart`, `ActualFinish` | `actualStart`, `actualFinish` |
 | `ActualDuration`, `RemainingDuration` | written, calculated |
@@ -237,6 +239,11 @@ dropped.
 | `Deadline` | `deadline` |
 | `Notes` | `notes` (plain text) |
 | `Work` | written as the sum of the assignments' work |
+| `Manual` | `isManual`; for a manual task the reader keeps `Start` as `manualStart`. Not on Microsoft's published schema pages; written right after `Name`, and only for manual tasks **[verify]** |
+| `IgnoreResourceCalendar` | `ignoresResourceCalendars` (6.6) |
+| `LevelingDelay`, `LevelingDelayFormat` | `levelingDelay`. Microsoft's example writes 3 days as `3` with format 7, so the value is in the format's unit; a value that would mean more than 10 years is read as tenths of a minute instead, with a warning **[verify]** |
+| `FixedCost`, `FixedCostAccrual` | `fixedCost`, `fixedCostAccrual` (1 start, 2 prorated, 3 end) |
+| `Cost`, `ActualCost`, `RemainingCost` | written, calculated (5.6) |
 | `PredecessorLink` | `predecessors` (see 4.5) |
 | `Baseline` | `baselines` (see 4.6) |
 
@@ -260,33 +267,38 @@ duration and work into baseline n, replacing what was there.
 
 ### 4.7 Resources and assignments
 
-Resource: `UID`, `ID`, `Name`, `Type` (0 material, 1 work), `IsCostResource`,
-`Initials`, `Group`, `EmailAddress`, `MaterialLabel`, `MaxUnits` (1.0 = 100%),
-`CalendarUID`, `Notes`. A cost resource is written as `Type` 1 with
-`IsCostResource` 1 **[verify]**. UID 0 (Project's unassigned placeholder) is
-skipped on read.
+Resource: `UID`, `ID`, `Name`, `Type` (0 material, 1 work, 2 cost, from
+Microsoft's Type element page), `IsCostResource`, `Initials`, `Group`,
+`EmailAddress`, `MaterialLabel`, `MaxUnits` (1.0 = 100%), `CalendarUID`,
+`Notes`, `StandardRate`, `StandardRateFormat`, `OvertimeRate`, `CostPerUse`.
+A cost resource is written as `Type` 2 with `IsCostResource` 1. Rates are read
+and written per hour for work resources (the format element only says how
+Project shows the rate) and per unit for material resources **[verify]**.
+Money is in currency units, not cents **[verify]**. `Cost` and `Work` are
+written, calculated. UID 0 (Project's unassigned placeholder) is skipped on
+read.
 
 Assignment: `UID`, `TaskUID`, `ResourceUID`, `Units` (1.0 = 100%), `Work`,
 `Start`, `Finish`, `ActualStart`, `ActualFinish`, `PercentWorkComplete`,
-`ActualWork`, `RemainingWork`. Assignments whose task or resource is missing
+`ActualWork`, `RemainingWork`, `Cost`, `ActualCost`, `RemainingCost`. For a
+cost resource, `Cost` is the amount entered on the assignment. Assignments whose task or resource is missing
 are dropped with a warning; assignments to resource UID −65535 (Project's
 "unassigned") are skipped.
 
 Dropped on save (calculated by Project, stale after an edit):
 
 - Task: `WBS`, `WBSLevel`, `Stop`, `Resume`, `ResumeValid`, `OverAllocated`,
-  `StartVariance`, `FinishVariance`, `WorkVariance`, `Cost`, `OvertimeCost`,
-  `ActualCost`, `ActualOvertimeCost`, `RemainingCost`,
-  `RemainingOvertimeCost`, `ActualWork`, `RemainingWork`, `RegularWork`,
-  `PercentWorkComplete`, `ACWP`, `BCWS`, `BCWP`, `CV`, `TimephasedData`.
-- Resource: `Work`, `RegularWork`, `ActualWork`, `RemainingWork`, `Cost`,
-  `ActualCost`, `RemainingCost`, `PeakUnits`, `OverAllocated`, `Start`,
-  `Finish`, `PercentWorkComplete`, `WorkVariance`, `CostVariance`, `SV`, `CV`,
-  `ACWP`, `BCWS`, `BCWP`, `TimephasedData`.
-- Assignment: `Cost`, `ActualCost`, `RemainingCost`, `CostVariance`,
-  `WorkVariance`, `StartVariance`, `FinishVariance`, `RegularWork`,
-  `PeakUnits`, `Overallocated`, `SV`, `CV`, `VAC`, `ACWP`, `BCWS`, `BCWP`,
-  `Stop`, `Resume`, `TimephasedData`.
+  `StartVariance`, `FinishVariance`, `WorkVariance`, `OvertimeCost`,
+  `ActualOvertimeCost`, `RemainingOvertimeCost`, `ActualWork`,
+  `RemainingWork`, `RegularWork`, `PercentWorkComplete`, `ACWP`, `BCWS`,
+  `BCWP`, `CV`, `TimephasedData`, `PreLeveledStart`, `PreLeveledFinish`.
+- Resource: `RegularWork`, `ActualWork`, `RemainingWork`, `ActualCost`,
+  `RemainingCost`, `PeakUnits`, `OverAllocated`, `Start`, `Finish`,
+  `PercentWorkComplete`, `WorkVariance`, `CostVariance`, `SV`, `CV`, `ACWP`,
+  `BCWS`, `BCWP`, `TimephasedData`.
+- Assignment: `CostVariance`, `WorkVariance`, `StartVariance`,
+  `FinishVariance`, `RegularWork`, `PeakUnits`, `Overallocated`, `SV`, `CV`,
+  `VAC`, `ACWP`, `BCWS`, `BCWP`, `Stop`, `Resume`, `TimephasedData`.
 
 ### 4.8 Import warnings
 
@@ -326,7 +338,7 @@ project calendar), or on the 24 × 7 clock for elapsed formats. Negative lag
 written back unchanged but scheduled as zero lag with a warning
 **[verify encoding]**.
 
-### 5.5 Resources and assignments
+### 5.5 Resources and assignments (work)
 
 - Units: 1.0 = 100%. Work is in minutes.
 - When a task's duration changes, each assignment's work becomes
@@ -337,12 +349,35 @@ written back unchanged but scheduled as zero lag with a warning
 - A task's work = Σ assignment work. Assignment start and finish = the task's.
 - Assignment % work complete = the task's % complete.
 
+### 5.6 Costs
+
+- Work resource assignment: work in hours × standard rate + cost per use.
+- Material resource assignment: units × standard rate (per unit) + cost per use.
+- Cost resource assignment: the amount entered on the assignment.
+- Task cost = its assignments' costs + its fixed cost. A summary adds its
+  subtasks' costs to its own fixed cost. The project's cost is the sum of the
+  top-level tasks.
+- Actual cost: assignment costs accrue in proportion to % complete. Fixed cost
+  accrues by `fixedCostAccrual`: all of it once the task starts (start), all
+  of it once it finishes (end), or in proportion to % complete (prorated).
+  Remaining cost = cost − actual cost.
+- A resource's cost and work are the sums over its assignments.
+- Overtime and cost rate tables other than A are not calculated.
+- Setting a baseline copies each task's cost too.
+
+### 5.7 Over-allocation
+
+A resource's load on a day is the sum of the units of its assignments that have
+working time that day (on the calendar the assignment is scheduled on, 6.6).
+Its peak is the highest daily load, and it is over-allocated when the peak is
+above its maximum units.
+
 ## 6. Scheduling (critical path method)
 
 ### 6.1 Direction
 
-Forward from the project start date. A plan with `ScheduleFromStart` = 0 opens
-read-only with a warning, and its stored dates are shown unchanged.
+From the project start date (forward), or, when `scheduleFromStart` is false,
+from the project finish date (6.11).
 
 ### 6.2 Graph
 
@@ -413,10 +448,19 @@ A deadline limits the late finish: LF ≤ deadline. It never moves the task.
 
 ### 6.6 Calendars used
 
-A task is scheduled on its task calendar if it has one, otherwise the project
-calendar. Resource calendars are read, kept and written but **not used for
-scheduling in v1**, so a task with a resource who is on leave does not move.
-This is a known difference from Project.
+- A task without work-resource assignments, or with
+  `ignoresResourceCalendars` set, is scheduled on its task calendar if it has
+  one, otherwise the project calendar.
+- Otherwise each work assignment with units above 0 is scheduled on its
+  resource's calendar (the project calendar if the resource has none),
+  intersected with the task calendar when the task has one. The task starts
+  when its first assignment starts and finishes when its last assignment
+  finishes; every assignment runs for the task's duration on its own calendar.
+  So a resource on leave pushes the task's finish out.
+- For a finish limit (FF, SF links, FNET, MFO, the backward pass) the latest
+  start that lets every assignment finish by the limit is used.
+- Elapsed durations ignore all calendars.
+- Slack is measured on the task calendar, else the project calendar.
 
 ### 6.7 Backward pass (late dates)
 
@@ -434,7 +478,7 @@ LF = project finish. In reverse topological order:
   LF recomputed as LS + d.
 - Finished tasks (actual finish set) have LS = ES and LF = EF.
 
-### 6.8 Slack and the critical path
+### 6.8 Slack and the critical path (both directions)
 
 - Total slack = the smaller of `workingMinutes(ES, LS)` and
   `workingMinutes(EF, LF)` on the task's calendar. It can be negative.
@@ -447,6 +491,31 @@ LF = project finish. In reverse topological order:
   A summary is critical when any of its children is.
 - Finished tasks are never critical.
 
+### 6.9 Manually scheduled tasks
+
+A manual task keeps the start it was given (`manualStart`) whatever its links
+and constraints say; its finish is that start plus its duration on its
+calendars (6.6). Its successors are scheduled from it as usual, and its late
+dates and slack are calculated as for any task, so slack can be negative.
+Actual dates override as in 6.5. A task switched to manual keeps its current
+start; switched back to automatic it is scheduled normally again.
+
+### 6.10 Levelling delay
+
+A task's `levelingDelay` is added to its early start before it is placed: on
+the 24 × 7 clock for an elapsed delay, otherwise on the task's calendar. The
+early dates include the delay.
+
+### 6.11 Scheduling from the finish date
+
+1. The backward pass runs first with the project finish fixed at
+   `finishDate`, giving every task its late dates.
+2. The project start is the earliest late start; the forward pass runs from it.
+3. Tasks that are As Late As Possible (the default for new tasks in such a
+   plan) are placed at their late dates as in 6.4; As Soon As Possible tasks
+   stay at their early dates.
+4. The backward pass runs again against the fixed finish for slack, so work
+   that cannot fit before the finish shows negative slack.
 ## 7. Editing operations
 
 All edits go through the engine and are followed by a full reschedule:
@@ -458,7 +527,37 @@ resources, assign and unassign with units, set baseline n, clear baseline n,
 edit project settings, edit calendars (work week, exceptions).
 
 New UIDs are one more than the largest in use. A new task gets the default
-duration of 1 day (estimated), ASAP, and no links.
+duration of 1 day (estimated), no links, and As Soon As Possible, or As Late
+As Possible in a plan scheduled from its finish date.
+
+Further edits in v1.1: switch a task between manual and automatic scheduling
+and set a manual start, ignore resource calendars, set fixed cost and its
+accrual, set a resource's rates, cost per use and days off (exceptions on the
+resource's own calendar, derived from the project calendar), set a cost
+resource assignment's amount, switch between scheduling from the start and
+from the finish.
+
+### 7.1 Levelling resources
+
+Levelling delays tasks so that no work resource is booked above its maximum
+units on any day. It is an explicit command, not part of every reschedule.
+
+1. Clear every levelling delay and reschedule.
+2. Tasks that can move: leaf tasks with at least one work assignment, not
+   started, not manual, not Must Start On or Must Finish On, and with a
+   priority below 1000 (1000 means "do not level", as in Project).
+3. Order: higher priority first, then earlier start, then less total slack,
+   then row order.
+4. Load already booked: every assignment of tasks that cannot move.
+5. For each task in order: find the smallest whole number of elapsed days of
+   delay for which none of its resources goes over its maximum units on any
+   day the task's assignment works; set that delay, reschedule, and book its
+   load at its new dates. A task whose own units on a resource are already
+   above that resource's maximum cannot be fixed by delay; it is left where it
+   is and reported.
+6. Nothing is split.
+
+Clearing levelling sets every delay back to 0.
 
 ## 8. CSV export
 
@@ -466,7 +565,7 @@ UTF-8 with a byte-order mark (so Excel picks the encoding), comma separated,
 RFC 4180 quoting, CRLF line ends. Columns:
 
 `ID, Outline, Name, Duration, Start, Finish, % Complete, Predecessors,
-Resources, Baseline Start, Baseline Finish, Total Slack (days), Critical`
+Resources, Cost, Baseline Start, Baseline Finish, Total Slack (days), Critical`
 
 - Dates as `yyyy-MM-dd HH:mm`.
 - Names indented with two spaces per outline level below 1.
@@ -474,6 +573,7 @@ Resources, Baseline Start, Baseline Finish, Total Slack (days), Critical`
   and unit (`3`, `4SS`, `5FS+2d`, `6FF-1d`), separated by `;`.
 - Resources as `Name` or `Name[50%]` when units are not 100%, separated
   by `;`.
+- Cost as a plain number with two decimals and no currency symbol.
 
 ## 9. Chart geometry (engine, no UI framework)
 
@@ -486,7 +586,7 @@ The engine computes what the Gantt chart shows; the app only draws it.
   subtree.
 - For each visible row: kind (task, summary, milestone), start and end x,
   progress end x, baseline start and end x (for the chosen baseline),
-  deadline x, critical flag, outline level.
+  deadline x, critical flag, manual flag, outline level.
 - Links: predecessor row, successor row, x where the line leaves (start or
   finish of the predecessor, by type) and x where it arrives.
 - Non-working day bands of the project calendar across the chart range, where
@@ -510,6 +610,14 @@ The engine computes what the Gantt chart shows; the app only draws it.
 - Every edit is undoable through the document's undo manager.
 - Import warnings are shown once after opening.
 - Dates are formatted and picked in UTC (2.1).
+- v1.1 adds: manual scheduling, ignore resource calendars, fixed cost and
+  cost figures in the inspector; rates, cost per use, days off, cost, work,
+  peak units and over-allocation for each resource; schedule from start or
+  finish in project settings; Level Resources and Clear Levelling commands
+  with a summary of what moved; a Cost column in the CSV.
+- A screenshot harness (a second app target that opens a built-in sample plan
+  on a chosen screen) lets CI launch the app in the iPhone and iPad simulators
+  and capture each main screen.
 
 ## 11. Testing
 
@@ -521,6 +629,7 @@ The engine computes what the Gantt chart shows; the app only draws it.
   survive unchanged.
 - Hand-written XML fixtures only, written from the schema. No test file is
   taken from another project.
+- Screens are checked from simulator screenshots taken in CI (10).
 - Items marked **[verify]** are checked by saving plans from Microsoft Project
   as XML, opening them in PlanKit and comparing dates; differences are
   recorded in `docs/VERIFICATION.md`.

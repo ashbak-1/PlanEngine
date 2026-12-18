@@ -17,9 +17,16 @@ file records how it was made, so the record can be reviewed.
 | Source | Used for | Licence / status |
 |---|---|---|
 | Microsoft, *Project XML Data Interchange Schema* (`mspdi_pj12.xsd`) as published on Microsoft Learn and in the `MicrosoftDocs/office-developer-msproject-xml-docs` repository: the Project, Calendars, Tasks, Resources and Assignments element pages | Element names, their order, value meanings (enumerations), units | Public documentation |
+| Microsoft Learn element pages in the same repository (SaveVersion, TotalSlack, FreeSlack, LinkLag, LevelingDelay, LevelingDelayFormat, Type, IsCostResource, StandardRate, StandardRateFormat, CostPerUse, Cost, IgnoreResourceCalendar, Exception, ScheduleFromStart) | Units, value meanings and examples added in v1.1 | Public documentation |
+| Microsoft Support field reference (for example *Standard Rate (resource field)*) | How Project's rates and costs are meant to work | Public documentation |
 | Critical path method (forward and backward pass, total and free float), as taught in standard project-scheduling texts | Scheduling rules | General knowledge, not owned by anyone |
+| Serial resource levelling (place tasks in priority order, delay each until its resources fit), as taught in standard project-scheduling texts | Levelling (SPEC 7.1) | General knowledge |
 | Howard Hinnant, *chrono-Compatible Low-Level Date Algorithms* ("days from civil", "civil from days") | Converting day numbers to and from calendar dates | Public domain |
 | RFC 4180 | CSV quoting | Public standard |
+
+Where no public source settles a detail (for example the XML element Project
+uses for a manually scheduled task), the specification says so and marks the
+rule **[verify]**, rather than taking it from another tool.
 
 ## Sources deliberately not used
 

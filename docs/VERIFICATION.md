@@ -1,26 +1,42 @@
 # Checking PlanKit against Microsoft Project
 
-The specification marks a few rules **[verify]**: they follow the published
+The specification marks some rules **[verify]**: they follow the published
 schema or standard practice, but nobody has yet confirmed them against plans
-that Microsoft Project saved. Check each one with Project (File > Save As >
-XML Format), then record the result here.
+that Microsoft Project saved. Some were settled from Microsoft's own
+documentation; the rest need Project itself.
 
-How to check: build the plan in Project, save it as XML, open it in Plans, and
-compare dates and values. Then save it from Plans and open that file in Project.
+How to check the open ones: build the plan in Project, save it as XML
+(File > Save As > XML Format), open it in Plans, and compare dates and values.
+Then save it from Plans and open that file in Project.
+
+## Settled from Microsoft's documentation
+
+| Rule (SPEC section) | Source | Outcome |
+|---|---|---|
+| Namespace `http://schemas.microsoft.com/project` (4.1) | Microsoft Learn, SaveVersion element page, example | Confirmed |
+| `TotalSlack` and `FreeSlack` in tenths of a minute (4.4) | Microsoft Learn, TotalSlack and FreeSlack element pages (9600 = 2 days of 8 hours) | Confirmed |
+| Resource `Type` values (4.7) | Microsoft Learn, Type element (multiple parents): 0 material, 1 work, 2 cost | v1 wrote cost resources as 1; corrected to 2 in v1.1 |
+| `LevelingDelay` value is in the unit of `LevelingDelayFormat` (4.4) | Microsoft Learn, LevelingDelay element page: 3 days written as `3` with format 7 | Followed, still worth checking in Project |
+
+## Still to check in Microsoft Project
 
 | # | Rule (SPEC section) | How to check | Result |
 |---|---|---|---|
-| 1 | Namespace `http://schemas.microsoft.com/project` is accepted (4.1) | Open a file saved by Plans in Project | Not yet checked |
-| 2 | `SaveVersion` 14 is accepted (4.2) | Same file | Not yet checked |
-| 3 | A one-off holiday written as exception type 1, period 1 (4.3) | Add a holiday in Plans, open in Project, look at Change Working Time | Not yet checked |
-| 4 | Order of base-calendar holidays and a resource's own work week (3.3) | Resource calendar with its own Saturday, base calendar with a Saturday holiday | Not yet checked |
-| 5 | Elapsed month is 30 days (2.2) | Task of `1emo` in Project, compare its finish | Not yet checked |
-| 6 | `TotalSlack` and `FreeSlack` are in tenths of a minute (4.4) | Save a plan with slack from Project, read the XML | Not yet checked |
-| 7 | Cost resource written as `Type` 1 plus `IsCostResource` (4.7) | Add a cost resource in Plans, open in Project | Not yet checked |
-| 8 | Percentage lag encoding in `LinkLag` (5.4) | Link with `FS+50%` in Project, read the XML | Not yet checked |
-| 9 | ALAP tasks: dates and critical flag (6.4) | ALAP task with slack, compare with Project | Not yet checked |
-| 10 | Dates match Project on real plans (6) | Open 5 to 10 real plans saved as XML, compare start and finish of every task | Not yet checked |
+| 1 | `SaveVersion` 14 is accepted (4.2) | Open a file saved by Plans in Project | Not yet checked |
+| 2 | A one-off holiday written as exception type 1, period 1 (4.3) | Add a holiday in Plans, open in Project, look at Change Working Time | Not yet checked |
+| 3 | Order of base-calendar holidays and a resource's own work week (3.3) | Resource calendar with its own Saturday, base calendar with a Saturday holiday | Not yet checked |
+| 4 | Elapsed month is 30 days (2.2) | Task of `1emo` in Project, compare its finish | Not yet checked |
+| 5 | Percentage lag encoding in `LinkLag` (5.4) | Link with `FS+50%` in Project, read the XML | Not yet checked |
+| 6 | ALAP tasks: dates and critical flag (6.4) | ALAP task with slack, compare with Project | Not yet checked |
+| 7 | `Manual` element name and position (4.4) | Make a task manual in Project, save as XML, read the XML | Not yet checked |
+| 8 | Rates stored per hour, money in currency units, not cents (4.7) | Resource at $400/day, task with $1,234.56 fixed cost, read the XML | Not yet checked |
+| 9 | Resource calendars: a task with two people finishes when the later one does (6.6) | Two resources, one with a day off, compare finish dates | Not yet checked |
+| 10 | Levelling result on a simple over-allocation (7.1) | One person on two parallel tasks, Level Resources in both, compare | Not yet checked |
+| 11 | Scheduling from the finish date (6.11) | Plan with a fixed finish, compare start and task dates | Not yet checked |
+| 12 | Dates match Project on real plans (6) | Open 5 to 10 real plans saved as XML, compare start and finish of every task | Not yet checked |
 
-Known differences, by design in v1 (SPEC 1 and 6.6): resource calendars do
-not move tasks, manual tasks are scheduled automatically, costs are not
-recalculated, and plans scheduled from their finish date open read-only.
+## Known differences, by design
+
+Overtime, variable rates and cost rate tables B to E are not calculated;
+levelling never splits a task; percentage lags are scheduled as no lag;
+recurring tasks are not created.
