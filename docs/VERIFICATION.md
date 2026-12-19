@@ -8,7 +8,9 @@ documentation; the rest need Project itself.
 How to check the open ones: build the plan in Project, save it as XML
 (File > Save As > XML Format), open it in Plans, and compare dates and values.
 Then save it from Plans and open that file in Project. The step-by-step script,
-check by check, is [PROJECT-CHECKS.md](PROJECT-CHECKS.md).
+check by check, is [PROJECT-CHECKS.md](PROJECT-CHECKS.md). The full
+comparison with Project, over generated combinations of inputs, is
+[CONFORMANCE.md](CONFORMANCE.md).
 
 ## Settled from Microsoft's documentation
 

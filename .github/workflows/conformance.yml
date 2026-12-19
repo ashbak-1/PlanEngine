@@ -1,0 +1,45 @@
+name: Conformance
+
+# The release gate in docs/CONFORMANCE.md, section 5: PlanKit must match every
+# result Microsoft Project saved, apart from the differences listed in
+# Conformance/known-differences.txt. Runs when Project's results change, and
+# on request. Linux only.
+on:
+  pull_request:
+    paths:
+      - "Conformance/project/**"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  gate:
+    name: PlanKit matches Microsoft Project
+    runs-on: ubuntu-latest
+    container: swift:6.0-jammy
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Compare
+        shell: bash
+        env:
+          CONFORMANCE_STRICT: "1"
+          CONFORMANCE_REPORT: ${{ github.workspace }}/conformance-report.md
+        run: |
+          set -o pipefail
+          swift test --filter ConformanceTests 2>&1 | tee conformance.log
+      - name: Show the report
+        if: always()
+        shell: bash
+        run: |
+          [ -f conformance-report.md ] && cat conformance-report.md >> "$GITHUB_STEP_SUMMARY" || true
+      - name: Keep the report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: conformance-report
+          path: |
+            conformance-report.md
+            conformance.log
+          if-no-files-found: ignore

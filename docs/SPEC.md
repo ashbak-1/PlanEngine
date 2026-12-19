@@ -636,3 +636,7 @@ The engine computes what the Gantt chart shows; the app only draws it.
 - Items marked **[verify]** are checked by saving plans from Microsoft Project
   as XML, opening them in PlanKit and comparing dates; differences are
   recorded in `docs/VERIFICATION.md`.
+- Conformance (`docs/CONFORMANCE.md`): generated plans covering every pair of
+  input values in each area are calculated by Microsoft Project and by
+  PlanKit, and every saved value is compared. PlanKit ships in Plan View only
+  when the release gate in that document passes.

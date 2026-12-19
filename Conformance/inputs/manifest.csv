@@ -1,0 +1,182 @@
+case,action,arg1,arg2,arg3,description
+S-001,percent,A,50,,link=FF; lag=-1d; pred=2w; constraint=SNLT; cdate=late; calendar=Four-day week; projectCalendar=holiday; honor=on; from=start; deadline=none; progress=50; summary=no
+S-002,percent,A,100,,link=SS; lag=3ed; pred=2.5d; constraint=MFO; cdate=late; calendar=none; projectCalendar=standard; honor=off; from=finish; deadline=after; progress=100; summary=yes
+S-003,open,,,,link=FS; lag=0d; pred=0d; constraint=FNET; cdate=early; calendar=24 Hours; projectCalendar=holiday; honor=off; from=finish; deadline=before; progress=0; summary=no
+S-004,open,,,,link=SF; lag=2d; pred=1d; constraint=ALAP; cdate=early; calendar=Four-day week; projectCalendar=standard; honor=on; from=start; deadline=after; progress=0; summary=yes
+S-005,percent,A,100,,link=SS; lag=4h; pred=3ed; constraint=FNLT; cdate=early; calendar=none; projectCalendar=holiday; honor=on; from=start; deadline=before; progress=100; summary=no
+S-006,percent,A,50,,link=SF; lag=4h; pred=3ed; constraint=SNET; cdate=late; calendar=24 Hours; projectCalendar=standard; honor=off; from=finish; deadline=none; progress=50; summary=yes
+S-007,percent,A,100,,link=FF; lag=-1d; pred=2w; constraint=ASAP; cdate=early; calendar=Four-day week; projectCalendar=standard; honor=off; from=finish; deadline=before; progress=100; summary=yes
+S-008,percent,A,50,,link=FS; lag=3ed; pred=2.5d; constraint=MSO; cdate=early; calendar=24 Hours; projectCalendar=holiday; honor=on; from=start; deadline=none; progress=50; summary=yes
+S-009,percent,A,50,,link=FF; lag=0d; pred=0d; constraint=FNET; cdate=late; calendar=none; projectCalendar=standard; honor=on; from=start; deadline=after; progress=50; summary=yes
+S-010,percent,A,100,,link=SF; lag=2d; pred=1d; constraint=MSO; cdate=late; calendar=none; projectCalendar=holiday; honor=off; from=finish; deadline=before; progress=100; summary=no
+S-011,open,,,,link=FS; lag=-1d; pred=3ed; constraint=ASAP; cdate=late; calendar=none; projectCalendar=standard; honor=off; from=start; deadline=after; progress=0; summary=no
+S-012,open,,,,link=FF; lag=3ed; pred=2.5d; constraint=SNET; cdate=early; calendar=Four-day week; projectCalendar=holiday; honor=on; from=finish; deadline=before; progress=0; summary=no
+S-013,percent,A,100,,link=SS; lag=2d; pred=0d; constraint=SNLT; cdate=early; calendar=24 Hours; projectCalendar=standard; honor=off; from=finish; deadline=none; progress=100; summary=yes
+S-014,open,,,,link=FS; lag=4h; pred=2w; constraint=MFO; cdate=early; calendar=Four-day week; projectCalendar=holiday; honor=on; from=start; deadline=after; progress=0; summary=no
+S-015,open,,,,link=SS; lag=0d; pred=1d; constraint=FNLT; cdate=late; calendar=Four-day week; projectCalendar=standard; honor=off; from=finish; deadline=none; progress=0; summary=yes
+S-016,percent,A,50,,link=SS; lag=3ed; pred=2w; constraint=ALAP; cdate=late; calendar=none; projectCalendar=holiday; honor=off; from=finish; deadline=none; progress=50; summary=no
+S-017,percent,A,50,,link=FF; lag=4h; pred=1d; constraint=ASAP; cdate=late; calendar=24 Hours; projectCalendar=holiday; honor=on; from=start; deadline=after; progress=50; summary=yes
+S-018,percent,A,50,,link=FF; lag=2d; pred=3ed; constraint=MFO; cdate=late; calendar=24 Hours; projectCalendar=standard; honor=off; from=start; deadline=before; progress=50; summary=no
+S-019,percent,A,100,,link=FS; lag=2d; pred=1d; constraint=SNET; cdate=late; calendar=none; projectCalendar=standard; honor=on; from=start; deadline=after; progress=100; summary=no
+S-020,percent,A,50,,link=SF; lag=-1d; pred=2.5d; constraint=FNLT; cdate=early; calendar=24 Hours; projectCalendar=standard; honor=off; from=finish; deadline=after; progress=50; summary=no
+S-021,open,,,,link=SS; lag=-1d; pred=0d; constraint=MSO; cdate=early; calendar=Four-day week; projectCalendar=standard; honor=off; from=start; deadline=after; progress=0; summary=yes
+S-022,percent,A,100,,link=SF; lag=0d; pred=2w; constraint=ALAP; cdate=early; calendar=24 Hours; projectCalendar=standard; honor=on; from=finish; deadline=before; progress=100; summary=no
+S-023,percent,A,100,,link=SF; lag=3ed; pred=3ed; constraint=FNET; cdate=late; calendar=Four-day week; projectCalendar=standard; honor=on; from=finish; deadline=none; progress=100; summary=yes
+S-024,open,,,,link=FS; lag=3ed; pred=1d; constraint=SNLT; cdate=late; calendar=none; projectCalendar=holiday; honor=on; from=finish; deadline=after; progress=0; summary=yes
+S-025,percent,A,100,,link=SF; lag=3ed; pred=0d; constraint=ASAP; cdate=early; calendar=24 Hours; projectCalendar=holiday; honor=on; from=start; deadline=none; progress=100; summary=no
+S-026,open,,,,link=SF; lag=0d; pred=2.5d; constraint=SNLT; cdate=early; calendar=none; projectCalendar=holiday; honor=on; from=start; deadline=before; progress=0; summary=no
+S-027,percent,A,50,,link=SF; lag=-1d; pred=1d; constraint=MFO; cdate=early; calendar=Four-day week; projectCalendar=holiday; honor=off; from=start; deadline=none; progress=50; summary=yes
+S-028,percent,A,50,,link=SS; lag=2d; pred=2.5d; constraint=ASAP; cdate=early; calendar=none; projectCalendar=standard; honor=off; from=finish; deadline=after; progress=50; summary=yes
+S-029,percent,A,100,,link=SS; lag=4h; pred=2.5d; constraint=FNET; cdate=early; calendar=Four-day week; projectCalendar=standard; honor=off; from=finish; deadline=none; progress=100; summary=yes
+S-030,percent,A,50,,link=FF; lag=0d; pred=3ed; constraint=MSO; cdate=early; calendar=Four-day week; projectCalendar=holiday; honor=off; from=finish; deadline=none; progress=50; summary=yes
+S-031,open,,,,link=FS; lag=4h; pred=0d; constraint=ALAP; cdate=late; calendar=Four-day week; projectCalendar=standard; honor=on; from=start; deadline=none; progress=0; summary=no
+S-032,percent,A,50,,link=FS; lag=2d; pred=2w; constraint=FNLT; cdate=early; calendar=Four-day week; projectCalendar=standard; honor=off; from=finish; deadline=before; progress=50; summary=yes
+S-033,percent,A,100,,link=FF; lag=-1d; pred=2.5d; constraint=ALAP; cdate=late; calendar=24 Hours; projectCalendar=standard; honor=off; from=start; deadline=after; progress=100; summary=yes
+S-034,open,,,,link=SS; lag=0d; pred=0d; constraint=SNET; cdate=late; calendar=24 Hours; projectCalendar=holiday; honor=on; from=finish; deadline=before; progress=0; summary=no
+S-035,percent,A,50,,link=FF; lag=3ed; pred=0d; constraint=FNLT; cdate=late; calendar=24 Hours; projectCalendar=holiday; honor=on; from=finish; deadline=after; progress=50; summary=yes
+S-036,percent,A,50,,link=SF; lag=-1d; pred=1d; constraint=FNET; cdate=late; calendar=24 Hours; projectCalendar=standard; honor=off; from=start; deadline=before; progress=50; summary=yes
+S-037,percent,A,100,,link=FF; lag=2d; pred=2w; constraint=FNET; cdate=late; calendar=Four-day week; projectCalendar=holiday; honor=off; from=finish; deadline=after; progress=100; summary=no
+S-038,percent,A,100,,link=FF; lag=4h; pred=3ed; constraint=SNLT; cdate=late; calendar=Four-day week; projectCalendar=standard; honor=on; from=finish; deadline=after; progress=100; summary=no
+S-039,percent,A,50,,link=FS; lag=-1d; pred=2w; constraint=SNET; cdate=late; calendar=24 Hours; projectCalendar=holiday; honor=on; from=start; deadline=before; progress=50; summary=yes
+S-040,percent,A,100,,link=SF; lag=4h; pred=2w; constraint=MSO; cdate=late; calendar=24 Hours; projectCalendar=holiday; honor=on; from=start; deadline=none; progress=100; summary=no
+S-041,percent,A,50,,link=SF; lag=0d; pred=0d; constraint=MFO; cdate=late; calendar=none; projectCalendar=standard; honor=off; from=start; deadline=before; progress=50; summary=yes
+S-042,open,,,,link=FS; lag=0d; pred=0d; constraint=ASAP; cdate=late; calendar=none; projectCalendar=holiday; honor=off; from=finish; deadline=after; progress=0; summary=no
+S-043,open,,,,link=FF; lag=0d; pred=3ed; constraint=ALAP; cdate=early; calendar=none; projectCalendar=holiday; honor=off; from=start; deadline=before; progress=0; summary=yes
+R-001,percent,Job,40,,dur=1d; type=fixed work; effort=on; resources=cost; units=low; personCalendar=base; rate=85/h; perUse=0; fixedCost=0; accrual=prorated; progress=40; ignoreCalendars=on; edit=none
+R-002,assign,Job,Extra,,dur=2w; type=fixed work; effort=off; resources=person; units=mid; personCalendar=leave; rate=600/d; perUse=50; fixedCost=1234.56; accrual=start; progress=100; ignoreCalendars=off; edit=add person
+R-002,percent,Job,100,,
+R-003,duration,Job,2400,,dur=3d; type=fixed units; effort=off; resources=material; units=high; personCalendar=part-time; rate=0; perUse=0; fixedCost=0; accrual=end; progress=0; ignoreCalendars=off; edit=duration
+R-004,percent,Job,100,,dur=2w; type=fixed duration; effort=on; resources=two people; units=low; personCalendar=part-time; rate=0; perUse=50; fixedCost=1234.56; accrual=end; progress=100; ignoreCalendars=on; edit=none
+R-005,duration,Job,1440,,dur=1d; type=fixed units; effort=on; resources=cost; units=high; personCalendar=base; rate=600/d; perUse=50; fixedCost=1234.56; accrual=start; progress=0; ignoreCalendars=on; edit=duration
+R-006,assign,Job,Extra,,dur=3d; type=fixed duration; effort=off; resources=two people; units=mid; personCalendar=leave; rate=85/h; perUse=50; fixedCost=0; accrual=prorated; progress=40; ignoreCalendars=on; edit=add person
+R-006,percent,Job,40,,
+R-007,percent,Job,40,,dur=3d; type=fixed duration; effort=on; resources=material; units=low; personCalendar=leave; rate=600/d; perUse=0; fixedCost=1234.56; accrual=start; progress=40; ignoreCalendars=off; edit=none
+R-008,assign,Job,Extra,,dur=2w; type=fixed units; effort=on; resources=person; units=high; personCalendar=base; rate=85/h; perUse=0; fixedCost=0; accrual=prorated; progress=100; ignoreCalendars=off; edit=add person
+R-008,percent,Job,100,,
+R-009,assign,Job,Extra,,dur=1d; type=fixed work; effort=on; resources=two people; units=mid; personCalendar=base; rate=0; perUse=0; fixedCost=0; accrual=end; progress=0; ignoreCalendars=off; edit=add person
+R-010,duration,Job,1440,,dur=1d; type=fixed work; effort=off; resources=material; units=mid; personCalendar=part-time; rate=85/h; perUse=50; fixedCost=1234.56; accrual=prorated; progress=100; ignoreCalendars=on; edit=duration
+R-010,percent,Job,100,,
+R-011,duration,Job,1440,,dur=1d; type=fixed duration; effort=off; resources=person; units=high; personCalendar=leave; rate=0; perUse=50; fixedCost=1234.56; accrual=end; progress=40; ignoreCalendars=on; edit=duration
+R-011,percent,Job,40,,
+R-012,percent,Job,40,,dur=2w; type=fixed units; effort=off; resources=cost; units=mid; personCalendar=part-time; rate=600/d; perUse=50; fixedCost=0; accrual=end; progress=40; ignoreCalendars=off; edit=none
+R-013,open,,,,dur=3d; type=fixed duration; effort=off; resources=person; units=low; personCalendar=base; rate=85/h; perUse=50; fixedCost=0; accrual=start; progress=0; ignoreCalendars=off; edit=none
+R-014,duration,Job,5760,,dur=2w; type=fixed units; effort=on; resources=two people; units=low; personCalendar=leave; rate=600/d; perUse=0; fixedCost=0; accrual=prorated; progress=0; ignoreCalendars=on; edit=duration
+R-015,percent,Job,100,,dur=3d; type=fixed work; effort=on; resources=cost; units=high; personCalendar=leave; rate=0; perUse=50; fixedCost=1234.56; accrual=start; progress=100; ignoreCalendars=off; edit=none
+R-016,assign,Job,Extra,,dur=3d; type=fixed units; effort=off; resources=two people; units=high; personCalendar=part-time; rate=85/h; perUse=0; fixedCost=0; accrual=start; progress=100; ignoreCalendars=on; edit=add person
+R-016,percent,Job,100,,
+R-017,percent,Job,100,,dur=2w; type=fixed units; effort=off; resources=material; units=mid; personCalendar=base; rate=85/h; perUse=50; fixedCost=1234.56; accrual=end; progress=100; ignoreCalendars=off; edit=none
+R-018,assign,Job,Extra,,dur=2w; type=fixed work; effort=off; resources=person; units=low; personCalendar=part-time; rate=0; perUse=50; fixedCost=1234.56; accrual=prorated; progress=40; ignoreCalendars=on; edit=add person
+R-018,percent,Job,40,,
+R-019,duration,Job,5760,,dur=2w; type=fixed duration; effort=off; resources=cost; units=mid; personCalendar=leave; rate=85/h; perUse=0; fixedCost=1234.56; accrual=start; progress=0; ignoreCalendars=off; edit=duration
+L-001,level,priority,0,0,"tasks=2; priorities=one 1000; units=one 50%; links=none; slack=one has slack; people=two, one shared"
+L-002,level,priority,0,0,tasks=4; priorities=one higher; units=one 50%; links=one FS; slack=equal; people=one shared
+L-003,level,priority,0,0,"tasks=3; priorities=equal; units=all 100%; links=one FS; slack=one has slack; people=two, one shared"
+L-004,level,priority,0,0,tasks=2; priorities=equal; units=all 100%; links=none; slack=equal; people=one shared
+L-005,level,priority,0,0,"tasks=4; priorities=one higher; units=all 100%; links=none; slack=one has slack; people=two, one shared"
+L-006,level,priority,0,0,tasks=3; priorities=one 1000; units=one 50%; links=none; slack=equal; people=one shared
+L-007,level,priority,0,0,tasks=4; priorities=one 1000; units=all 100%; links=one FS; slack=one has slack; people=one shared
+L-008,level,priority,0,0,"tasks=4; priorities=equal; units=one 50%; links=none; slack=equal; people=two, one shared"
+L-009,level,priority,0,0,"tasks=2; priorities=one higher; units=one 50%; links=one FS; slack=one has slack; people=two, one shared"
+L-010,level,priority,0,0,tasks=3; priorities=one higher; units=one 50%; links=none; slack=one has slack; people=one shared
+M-001,open,,,,position=first; start=earlier; successor=auto
+M-002,open,,,,position=first; start=earlier; successor=none
+M-003,open,,,,position=first; start=later; successor=auto
+M-004,open,,,,position=first; start=later; successor=none
+M-005,open,,,,position=middle; start=earlier; successor=auto
+M-006,open,,,,position=middle; start=earlier; successor=none
+M-007,open,,,,position=middle; start=later; successor=auto
+M-008,open,,,,position=middle; start=later; successor=none
+M-009,open,,,,position=last; start=earlier; successor=auto
+M-010,open,,,,position=last; start=earlier; successor=none
+M-011,open,,,,position=last; start=later; successor=auto
+M-012,open,,,,position=last; start=later; successor=none
+X-001,percent,Task 3,100,,"random plan, seed 1, 26 tasks"
+X-001,percent,Task 21,50,,
+X-001,percent,Task 24,25,,
+X-002,percent,Task 32,100,,"random plan, seed 2, 58 tasks"
+X-002,percent,Task 50,50,,
+X-002,percent,Task 56,50,,
+X-003,percent,Task 2,50,,"random plan, seed 3, 50 tasks"
+X-003,percent,Task 22,50,,
+X-003,percent,Task 27,50,,
+X-004,percent,Task 1,100,,"random plan, seed 4, 23 tasks"
+X-004,percent,Task 2,50,,
+X-004,percent,Task 12,100,,
+X-005,percent,Task 11,100,,"random plan, seed 5, 35 tasks"
+X-005,percent,Task 13,100,,
+X-005,percent,Task 14,50,,
+X-006,percent,Task 4,100,,"random plan, seed 6, 21 tasks"
+X-006,percent,Task 19,50,,
+X-006,percent,Task 21,100,,
+X-007,percent,Task 6,25,,"random plan, seed 7, 47 tasks"
+X-007,percent,Task 17,50,,
+X-007,percent,Task 47,50,,
+X-008,percent,Task 5,100,,"random plan, seed 8, 21 tasks"
+X-008,percent,Task 10,50,,
+X-008,percent,Task 21,25,,
+X-009,percent,Task 12,50,,"random plan, seed 9, 44 tasks"
+X-009,percent,Task 39,50,,
+X-009,percent,Task 44,100,,
+X-010,percent,Task 7,100,,"random plan, seed 10, 40 tasks"
+X-010,percent,Task 11,50,,
+X-010,percent,Task 38,50,,
+X-011,percent,Task 10,100,,"random plan, seed 11, 39 tasks"
+X-011,percent,Task 28,50,,
+X-011,percent,Task 39,100,,
+X-012,percent,Task 16,50,,"random plan, seed 12, 58 tasks"
+X-012,percent,Task 19,50,,
+X-012,percent,Task 50,50,,
+X-013,percent,Task 6,50,,"random plan, seed 13, 38 tasks"
+X-013,percent,Task 32,25,,
+X-013,percent,Task 38,100,,
+X-014,percent,Task 11,50,,"random plan, seed 14, 45 tasks"
+X-014,percent,Task 25,50,,
+X-014,percent,Task 43,100,,
+X-015,percent,Task 8,25,,"random plan, seed 15, 27 tasks"
+X-015,percent,Task 14,100,,
+X-015,percent,Task 25,25,,
+X-016,percent,Task 4,25,,"random plan, seed 16, 20 tasks"
+X-016,percent,Task 12,50,,
+X-016,percent,Task 15,100,,
+X-017,percent,Task 12,100,,"random plan, seed 17, 46 tasks"
+X-017,percent,Task 13,100,,
+X-017,percent,Task 41,25,,
+X-018,percent,Task 20,25,,"random plan, seed 18, 49 tasks"
+X-018,percent,Task 29,25,,
+X-018,percent,Task 40,100,,
+X-019,percent,Task 8,25,,"random plan, seed 19, 36 tasks"
+X-019,percent,Task 15,100,,
+X-019,percent,Task 34,100,,
+X-020,percent,Task 5,25,,"random plan, seed 20, 24 tasks"
+X-020,percent,Task 8,50,,
+X-020,percent,Task 13,50,,
+X-021,percent,Task 29,100,,"random plan, seed 21, 43 tasks"
+X-021,percent,Task 33,100,,
+X-021,percent,Task 34,100,,
+X-022,percent,Task 3,50,,"random plan, seed 22, 23 tasks"
+X-022,percent,Task 8,100,,
+X-022,percent,Task 20,50,,
+X-023,percent,Task 6,50,,"random plan, seed 23, 37 tasks"
+X-023,percent,Task 13,50,,
+X-023,percent,Task 33,100,,
+X-024,percent,Task 3,25,,"random plan, seed 24, 20 tasks"
+X-024,percent,Task 10,25,,
+X-024,percent,Task 19,100,,
+X-025,percent,Task 28,25,,"random plan, seed 25, 56 tasks"
+X-025,percent,Task 34,100,,
+X-025,percent,Task 42,100,,
+X-026,percent,Task 11,25,,"random plan, seed 26, 35 tasks"
+X-026,percent,Task 20,100,,
+X-026,percent,Task 25,50,,
+X-027,percent,Task 13,100,,"random plan, seed 27, 45 tasks"
+X-027,percent,Task 18,25,,
+X-027,percent,Task 35,100,,
+X-028,percent,Task 18,100,,"random plan, seed 28, 45 tasks"
+X-028,percent,Task 32,25,,
+X-028,percent,Task 35,50,,
+X-029,percent,Task 1,25,,"random plan, seed 29, 48 tasks"
+X-029,percent,Task 5,25,,
+X-029,percent,Task 35,25,,
+X-030,percent,Task 4,100,,"random plan, seed 30, 49 tasks"
+X-030,percent,Task 22,25,,
+X-030,percent,Task 44,25,,
