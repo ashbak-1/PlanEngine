@@ -317,11 +317,18 @@ struct AssignmentRow: View {
                 .frame(width: 80)
                 Text(resource?.materialLabel ?? "").foregroundStyle(.secondary)
             case .work:
-                Stepper(Format.percent(assignment.units),
-                        value: Binding(get: { Int((assignment.units * 100).rounded()) },
-                                       set: { project.setUnits(assignment.uid, Double($0) / 100) }),
-                        in: 0...1000, step: 25)
-                    .fixedSize()
+                // The percentage and a bare stepper. A labelled Stepper in a Mac form
+                // takes a whole form row's width, which made the inspector too wide.
+                HStack(spacing: 6) {
+                    Text(Format.percent(assignment.units))
+                        .monospacedDigit()
+                    Stepper("Units",
+                            value: Binding(get: { Int((assignment.units * 100).rounded()) },
+                                           set: { project.setUnits(assignment.uid, Double($0) / 100) }),
+                            in: 0...1000, step: 25)
+                        .labelsHidden()
+                }
+                .fixedSize()
             }
             Button(role: .destructive) {
                 project.unassign(assignment.uid)
