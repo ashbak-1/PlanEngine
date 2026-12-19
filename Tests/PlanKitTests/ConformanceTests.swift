@@ -56,7 +56,8 @@ final class ConformanceTests: XCTestCase {
         print(summary)
         Conformance.writeReport(summary: summary, open: open, knownCount: differences.count - open.count)
         if ProcessInfo.processInfo.environment["CONFORMANCE_STRICT"] != nil {
-            XCTAssertGreaterThan(compared, 0, "no results from Microsoft Project yet")
+            // Release gate (CONFORMANCE section 5): every case has a result from Project.
+            XCTAssertEqual(waiting, 0, "\(waiting) cases have no result from Microsoft Project yet")
             XCTAssertTrue(open.isEmpty, "\n" + Conformance.table(open.prefix(60)))
         }
     }

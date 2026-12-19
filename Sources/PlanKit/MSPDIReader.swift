@@ -126,9 +126,6 @@ private struct Reading {
         project.criticalSlackLimit = root.int("CriticalSlackLimit") ?? 0
         project.currencySymbol = root.string("CurrencySymbol") ?? "$"
         project.passThrough = SchemaOrder.keep(root, order: MSPDISchema.projectOrder, owned: MSPDIReader.projectOwned)
-        if !project.scheduleFromStart {
-            warn("This plan is scheduled from its finish date. This version opens it read-only.")
-        }
 
         var calendars: [ProjectCalendar] = []
         for node in root.child("Calendars")?.children(named: "Calendar") ?? [] {

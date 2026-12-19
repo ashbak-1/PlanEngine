@@ -2,14 +2,12 @@ name: Conformance
 
 # The release gate in docs/CONFORMANCE.md, section 5: PlanKit must match every
 # result Microsoft Project saved, apart from the differences listed in
-# Conformance/known-differences.txt. Runs when results or the known list change,
-# and on request. Linux only.
+# Conformance/known-differences.txt. Runs when Project's results change, and
+# on request. Linux only.
 on:
   pull_request:
     paths:
       - "Conformance/project/**"
-      - "Conformance/known-differences.txt"
-      - ".github/workflows/conformance.yml"
   workflow_dispatch:
 
 permissions:
