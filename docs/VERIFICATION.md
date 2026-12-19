@@ -25,14 +25,14 @@ comparison with Project, over generated combinations of inputs, is
 
 | # | Rule (SPEC section) | How to check | Result |
 |---|---|---|---|
-| 1 | `SaveVersion` 14 is accepted (4.2) | Open a file saved by Plans in Project | Not yet checked |
+| 1 | `SaveVersion` 14 is accepted (4.2) | Open a file saved by Plans in Project | Confirmed by Project run 1: 114 generated files opened; Project 16 writes 14 itself |
 | 2 | A one-off holiday written as exception type 1, period 1 (4.3) | Add a holiday in Plans, open in Project, look at Change Working Time | Not yet checked |
 | 3 | Order of base-calendar holidays and a resource's own work week (3.3) | Resource calendar with its own Saturday, base calendar with a Saturday holiday | Not yet checked |
 | 4 | Elapsed month is 30 days (2.2) | Task of `1emo` in Project, compare its finish | Not yet checked |
 | 5 | Percentage lag encoding in `LinkLag` (5.4) | Link with `FS+50%` in Project, read the XML | Not yet checked |
 | 6 | ALAP tasks: dates and critical flag (6.4) | ALAP task with slack, compare with Project | Not yet checked |
-| 7 | `Manual` element name and position (4.4) | Make a task manual in Project, save as XML, read the XML | Not yet checked |
-| 8 | Rates stored per hour, money in currency units, not cents (4.7) | Resource at $400/day, task with $1,234.56 fixed cost, read the XML | Not yet checked |
+| 7 | `Manual` element name and position (4.4) | Make a task manual in Project, save as XML, read the XML | Confirmed by Project run 1: Project writes `Name`, `Active`, `Manual` in that order and reads `Manual` after `Name` |
+| 8 | Rates stored per hour, money in currency units, not cents (4.7) | Resource at $400/day, task with $1,234.56 fixed cost, read the XML | Run 1: rates per hour confirmed; money is in **cents**, not currency units. Fixed in PlanKit 1.2 |
 | 9 | Resource calendars: a task with two people finishes when the later one does (6.6) | Two resources, one with a day off, compare finish dates | Not yet checked |
 | 10 | Levelling result on a simple over-allocation (7.1) | One person on two parallel tasks, Level Resources in both, compare | Not yet checked |
 | 11 | Scheduling from the finish date (6.11) | Plan with a fixed finish, compare start and task dates | Not yet checked |

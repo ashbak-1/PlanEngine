@@ -164,7 +164,7 @@
       <MaxUnits>1.00</MaxUnits>
       <StandardRate>75.0</StandardRate>
       <StandardRateFormat>3</StandardRateFormat>
-      <CostPerUse>50.00</CostPerUse>
+      <CostPerUse>5000.00</CostPerUse>
       <CalendarUID>2</CalendarUID>
     </Resource>
     <Resource>
@@ -188,7 +188,7 @@
       <UID>2</UID>
       <TaskUID>1</TaskUID>
       <ResourceUID>2</ResourceUID>
-      <Cost>400.00</Cost>
+      <Cost>40000.00</Cost>
       <Units>1.0</Units>
     </Assignment>
   </Assignments>

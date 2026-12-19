@@ -57,6 +57,13 @@ public struct XMLItem: Hashable, Sendable {
         return value
     }
 
+    /// A money field. Project XML holds money in cents (hundredths of the
+    /// currency unit), as Microsoft Project 16 writes it; rates are the
+    /// exception and are held per hour in currency units (SPEC 4.7).
+    public func money(_ name: String) -> Double? {
+        double(name).map { $0 / 100 }
+    }
+
     public func bool(_ name: String) -> Bool? {
         guard let text = string(name)?.lowercased() else { return nil }
         switch text {

@@ -54,12 +54,38 @@ final class ConformanceTests: XCTestCase {
         let summary = "Conformance: \(compared) cases compared with Microsoft Project, \(waiting) waiting for a result; "
             + "\(open.count) unexplained differences, \(differences.count - open.count) known."
         print(summary)
-        Conformance.writeReport(summary: summary, open: open, knownCount: differences.count - open.count)
+        Conformance.writeReport(title: "Conformance with Microsoft Project", summary: summary, open: open)
         if ProcessInfo.processInfo.environment["CONFORMANCE_STRICT"] != nil {
             // Release gate (CONFORMANCE section 5): every case has a result from Project.
             XCTAssertEqual(waiting, 0, "\(waiting) cases have no result from Microsoft Project yet")
             XCTAssertTrue(open.isEmpty, "\n" + Conformance.table(open.prefix(60)))
         }
+    }
+
+    /// Files Microsoft Project itself wrote (Conformance/project-files): PlanKit
+    /// opens each one, recalculates it and should arrive at the values Project
+    /// saved in it (CONFORMANCE section 3.4). Report only: it shows how PlanKit
+    /// handles real Project output while the answer key is being built.
+    func testRecalculatesFilesProjectWrote() throws {
+        let urls = Conformance.xmlFiles(under: Conformance.root.appendingPathComponent("project-files"))
+        var differences: [Conformance.Difference] = []
+        for url in urls {
+            let name = url.deletingLastPathComponent().lastPathComponent + "/" + url.deletingPathExtension().lastPathComponent
+            let data = try Data(contentsOf: url)
+            let result = try MSPDIReader.read(data)
+            for warning in result.warnings {
+                differences.append(Conformance.Difference(caseName: name, item: "(reader)", field: "warning",
+                                                          project: "", plankit: warning.message))
+            }
+            var project = result.project
+            project.reschedule()
+            differences += Conformance.compare(name, expected: try Conformance.Expected(xml: data), actual: project)
+        }
+        let cases = Set(differences.map(\.caseName)).count
+        let summary = "Files Project wrote: \(urls.count) reopened and recalculated by PlanKit; "
+            + "\(urls.count - cases) match exactly, \(cases) have differences (\(differences.count) values)."
+        print(summary)
+        Conformance.writeReport(title: "Recalculating files Microsoft Project wrote", summary: summary, open: differences)
     }
 }
 
@@ -70,6 +96,16 @@ enum Conformance {
         .appendingPathComponent("Conformance")
     static var inputs: URL { root.appendingPathComponent("inputs") }
     static var projectResults: URL { root.appendingPathComponent("project") }
+
+    /// Every .xml file under a folder, in name order.
+    static func xmlFiles(under folder: URL) -> [URL] {
+        guard let walker = FileManager.default.enumerator(at: folder, includingPropertiesForKeys: nil) else { return [] }
+        var out: [URL] = []
+        for case let url as URL in walker where url.pathExtension.lowercased() == "xml" {
+            out.append(url)
+        }
+        return out.sorted { $0.path < $1.path }
+    }
 
     struct Failure: Error, CustomStringConvertible {
         var description: String
@@ -335,8 +371,11 @@ enum Conformance {
             if want != value { differ(field, "\(want)", "\(value)") }
         }
 
+        /// Money: Project XML holds cents (SPEC 4.7); compared to the cent.
         func money(_ fields: [String: String], _ field: String, _ value: Double) {
-            number(fields, field, value, tolerance: 0.01)
+            guard let text = fields[field], let cents = Double(text) else { return }
+            let want = cents / 100
+            if abs(want - value) > 0.01 + 1e-9 { differ(field, String(format: "%.2f", want), String(format: "%.2f", value)) }
         }
 
         func number(_ fields: [String: String], _ field: String, _ value: Double, tolerance: Double) {
@@ -374,17 +413,26 @@ enum Conformance {
         return lines.joined(separator: "\n")
     }
 
-    /// Writes the report to the path in CONFORMANCE_REPORT, if set.
-    static func writeReport(summary: String, open: [Difference], knownCount: Int) {
+    /// Adds a section to the report at the path in CONFORMANCE_REPORT, if set.
+    /// Differences are grouped by field with a few examples of each, so one
+    /// pull-request comment shows every kind of difference.
+    static func writeReport(title: String, summary: String, open: [Difference], examplesPerField: Int = 6) {
         guard let path = ProcessInfo.processInfo.environment["CONFORMANCE_REPORT"] else { return }
-        var text = "### Conformance\n\n\(summary)\n\n"
+        var text = "### \(title)\n\n\(summary)\n\n"
         if !open.isEmpty {
-            let byField = Dictionary(grouping: open, by: \.field).mapValues(\.count).sorted { $0.value > $1.value }
-            text += "Unexplained differences by field: "
-                + byField.map { "\($0.key) \($0.value)" }.joined(separator: ", ") + "\n\n"
-            text += table(open.prefix(300)) + "\n"
-            if open.count > 300 { text += "\n… and \(open.count - 300) more.\n" }
+            let byField = Dictionary(grouping: open, by: \.field).sorted {
+                $0.value.count != $1.value.count ? $0.value.count > $1.value.count : $0.key < $1.key
+            }
+            let byFamily = Dictionary(grouping: open) { String($0.caseName.split(separator: "/").last?.prefix(1) ?? "?") }
+                .mapValues(\.count).sorted { $0.key < $1.key }
+            text += "By field: " + byField.map { "\($0.key) \($0.value.count)" }.joined(separator: ", ") + "\n\n"
+            text += "By case family: " + byFamily.map { "\($0.key) \($0.value)" }.joined(separator: ", ") + "\n\n"
+            var examples: [Difference] = []
+            for (_, items) in byField { examples += items.prefix(examplesPerField) }
+            text += table(examples.prefix(240)) + "\n"
         }
-        try? text.write(toFile: path, atomically: true, encoding: .utf8)
+        let url = URL(fileURLWithPath: path)
+        let previous = (try? String(contentsOf: url, encoding: .utf8)) ?? ""
+        try? (previous + text + "\n").write(to: url, atomically: true, encoding: .utf8)
     }
 }

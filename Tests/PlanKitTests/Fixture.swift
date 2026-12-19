@@ -92,7 +92,7 @@ let fixtureXML = """
       <CalendarUID>-1</CalendarUID>
       <Notes>Bring the laser measure.</Notes>
       <ExtendedAttribute><FieldID>188743731</FieldID><Value>CC-42</Value></ExtendedAttribute>
-      <Baseline><Number>0</Number><Start>2026-03-02T08:00:00</Start><Finish>2026-03-03T17:00:00</Finish><Duration>PT16H0M0S</Duration><DurationFormat>7</DurationFormat><Work>PT16H0M0S</Work><Cost>1200</Cost></Baseline>
+      <Baseline><Number>0</Number><Start>2026-03-02T08:00:00</Start><Finish>2026-03-03T17:00:00</Finish><Duration>PT16H0M0S</Duration><DurationFormat>7</DurationFormat><Work>PT16H0M0S</Work><Cost>120000</Cost></Baseline>
     </Task>
     <Task>
       <UID>3</UID><ID>3</ID><Name>Floor plan</Name><OutlineLevel>2</OutlineLevel>

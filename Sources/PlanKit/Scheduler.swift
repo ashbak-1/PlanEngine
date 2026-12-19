@@ -535,7 +535,9 @@ struct SchedulingRun {
                 switch resourceByUID[assignment.resourceUID]?.type ?? .work {
                 case .work:
                     let rate = resourceByUID[assignment.resourceUID]?.standardRate ?? 0
-                    cost = Double(assignment.work) / 60 * rate + (resourceByUID[assignment.resourceUID]?.costPerUse ?? 0)
+                    // The per-use cost of a work resource scales with its units (CONFORMANCE run 1: R-013, R-018).
+                    cost = Double(assignment.work) / 60 * rate
+                        + (resourceByUID[assignment.resourceUID]?.costPerUse ?? 0) * assignment.units
                 case .material:
                     let rate = resourceByUID[assignment.resourceUID]?.standardRate ?? 0
                     cost = assignment.units * rate + (resourceByUID[assignment.resourceUID]?.costPerUse ?? 0)

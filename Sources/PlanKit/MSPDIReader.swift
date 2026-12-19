@@ -366,7 +366,7 @@ private struct Reading {
                 task.levelingDelay = PlanDuration(minutes: minutes, unit: delayFormat.unit, isElapsed: delayFormat.isElapsed)
             }
         }
-        task.fixedCost = node.double("FixedCost") ?? 0
+        task.fixedCost = node.money("FixedCost") ?? 0
         task.fixedCostAccrual = node.int("FixedCostAccrual").flatMap(CostAccrual.init(rawValue:)) ?? .prorated
 
         var kept = SchemaOrder.keep(node, order: MSPDISchema.taskOrder, owned: MSPDIReader.taskOwned,
@@ -419,7 +419,7 @@ private struct Reading {
                                              isEstimated: format.isEstimated)
         }
         baseline.work = node.string("Work").flatMap(XSDDuration.minutes)
-        baseline.cost = node.double("Cost")
+        baseline.cost = node.money("Cost")
         baseline.passThrough = SchemaOrder.keep(node, order: MSPDISchema.taskBaselineOrder, owned: MSPDIReader.baselineOwned)
         return baseline
     }
@@ -461,7 +461,7 @@ private struct Reading {
         resource.notes = node.child("Notes")?.text ?? ""
         resource.standardRate = node.double("StandardRate") ?? 0
         resource.overtimeRate = node.double("OvertimeRate") ?? 0
-        resource.costPerUse = node.double("CostPerUse") ?? 0
+        resource.costPerUse = node.money("CostPerUse") ?? 0
         resource.standardRateFormat = node.int("StandardRateFormat") ?? (type == .material ? 8 : 2)
         resource.passThrough = SchemaOrder.keep(node, order: MSPDISchema.resourceOrder, owned: MSPDIReader.resourceOwned,
                                                 dropped: MSPDIReader.resourceDropped)
@@ -484,7 +484,7 @@ private struct Reading {
                                     units: node.double("Units") ?? 1,
                                     work: node.string("Work").flatMap(XSDDuration.minutes) ?? 0)
         if project.resource(uid: resourceUID)?.type == .cost {
-            assignment.costAmount = node.double("Cost") ?? 0
+            assignment.costAmount = node.money("Cost") ?? 0
         }
         assignment.start = node.date("Start") ?? task.start
         assignment.finish = node.date("Finish") ?? task.finish
