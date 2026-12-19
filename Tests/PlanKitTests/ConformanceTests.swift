@@ -1,0 +1,389 @@
+// PlanKit: Microsoft Project XML plans in Swift
+// Copyright (c) 2026 Ashley Baksa. MIT licence; see LICENSE.
+
+import Foundation
+import XCTest
+@testable import PlanKit
+
+/// The conformance cases (docs/CONFORMANCE.md): PlanKit and Microsoft Project
+/// calculate the same input plans, and every saved value is compared.
+final class ConformanceTests: XCTestCase {
+    /// PlanKit's own results, written as Project XML and read back as expected
+    /// values, must compare equal. This checks every input opens and the
+    /// comparison itself works, before any result from Project arrives.
+    func testHarnessAgainstPlanKitsOwnResults() throws {
+        let cases = try Conformance.cases()
+        XCTAssertGreaterThanOrEqual(cases.count, 100, "the generator writes over 100 cases")
+        var differences: [Conformance.Difference] = []
+        for item in cases {
+            let project = try Conformance.run(item)
+            let expected = try Conformance.Expected(xml: MSPDIWriter.data(project))
+            differences += Conformance.compare(item.name, expected: expected, actual: project)
+        }
+        XCTAssertTrue(differences.isEmpty, "\n" + Conformance.table(differences.prefix(40)))
+    }
+
+    /// Every input PlanKit opens without a warning: the generator only writes what the reader supports.
+    func testInputsOpenWithoutWarnings() throws {
+        var problems: [String] = []
+        for item in try Conformance.cases() {
+            let result = try MSPDIReader.read(contentsOf: Conformance.inputs.appendingPathComponent(item.name + ".xml"))
+            problems += result.warnings.map { "\(item.name): \($0.message)" }
+        }
+        XCTAssertTrue(problems.isEmpty, problems.prefix(20).joined(separator: "\n"))
+    }
+
+    /// PlanKit against every result Microsoft Project has saved so far. Reports
+    /// differences; fails on unexplained ones only when CONFORMANCE_STRICT is set
+    /// (the Conformance workflow), so work can go on while they are worked through.
+    func testAgainstMicrosoftProject() throws {
+        var compared = 0, waiting = 0
+        var differences: [Conformance.Difference] = []
+        for item in try Conformance.cases() {
+            let url = Conformance.projectResults.appendingPathComponent(item.name + ".xml")
+            guard FileManager.default.fileExists(atPath: url.path) else {
+                waiting += 1
+                continue
+            }
+            compared += 1
+            let expected = try Conformance.Expected(xml: Data(contentsOf: url))
+            differences += Conformance.compare(item.name, expected: expected, actual: try Conformance.run(item))
+        }
+        let known = Conformance.knownDifferences()
+        let open = differences.filter { !known.contains($0.key) && !known.contains($0.anyCaseKey) }
+        let summary = "Conformance: \(compared) cases compared with Microsoft Project, \(waiting) waiting for a result; "
+            + "\(open.count) unexplained differences, \(differences.count - open.count) known."
+        print(summary)
+        Conformance.writeReport(summary: summary, open: open, knownCount: differences.count - open.count)
+        if ProcessInfo.processInfo.environment["CONFORMANCE_STRICT"] != nil {
+            XCTAssertGreaterThan(compared, 0, "no results from Microsoft Project yet")
+            XCTAssertTrue(open.isEmpty, "\n" + Conformance.table(open.prefix(60)))
+        }
+    }
+}
+
+enum Conformance {
+    /// The repository's Conformance folder.
+    static let root = URL(fileURLWithPath: #filePath)
+        .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+        .appendingPathComponent("Conformance")
+    static var inputs: URL { root.appendingPathComponent("inputs") }
+    static var projectResults: URL { root.appendingPathComponent("project") }
+
+    struct Failure: Error, CustomStringConvertible {
+        var description: String
+        init(_ description: String) { self.description = description }
+    }
+
+    struct Action {
+        var kind: String
+        var args: [String]
+    }
+
+    struct Case {
+        var name: String
+        var actions: [Action]
+    }
+
+    /// The cases and their edits, from manifest.csv.
+    static func cases() throws -> [Case] {
+        let text = try String(contentsOf: inputs.appendingPathComponent("manifest.csv"), encoding: .utf8)
+        var out: [Case] = []
+        for line in text.split(separator: "\n").dropFirst() {
+            // The first five fields never hold commas; the description may.
+            let fields = line.split(separator: ",", maxSplits: 5, omittingEmptySubsequences: false)
+                .map { String($0).trimmingCharacters(in: .whitespacesAndNewlines) }
+            guard fields.count >= 2, !fields[0].isEmpty else { continue }
+            let args = Array(fields[2..<min(5, fields.count)]).filter { !$0.isEmpty }
+            let action = Action(kind: fields[1], args: args)
+            if out.last?.name == fields[0] {
+                out[out.count - 1].actions.append(action)
+            } else {
+                out.append(Case(name: fields[0], actions: [action]))
+            }
+        }
+        return out
+    }
+
+    /// PlanKit's result for a case: open the input, apply the edits.
+    static func run(_ item: Case) throws -> Project {
+        var project = try MSPDIReader.read(contentsOf: inputs.appendingPathComponent(item.name + ".xml")).project
+        project.reschedule()
+        for action in item.actions {
+            try apply(action, to: &project, in: item.name)
+        }
+        return project
+    }
+
+    static func apply(_ action: Action, to project: inout Project, in name: String) throws {
+        func arg(_ index: Int) throws -> String {
+            guard index < action.args.count else { throw Failure("\(name): \(action.kind) needs argument \(index + 1)") }
+            return action.args[index]
+        }
+        func task(_ taskName: String) throws -> Int {
+            guard let task = project.tasks.first(where: { $0.name == taskName }) else {
+                throw Failure("\(name): no task named \(taskName)")
+            }
+            return task.uid
+        }
+        switch action.kind {
+        case "open":
+            break
+        case "percent":
+            project.setPercentComplete(try task(arg(0)), Int(try arg(1)) ?? 0)
+        case "duration":
+            let minutes = Double(try arg(1)) ?? 0
+            project.setDuration(try task(arg(0)), .days(minutes / Double(project.minutesPerDay), sizes: project.unitSizes))
+        case "assign":
+            let resourceName = try arg(1)
+            guard let resource = project.resources.first(where: { $0.name == resourceName }) else {
+                throw Failure("\(name): no resource named \(resourceName)")
+            }
+            project.assign(resource: resource.uid, to: try task(arg(0)))
+        case "level":
+            // Phase 0: priority-then-standard order, may delay, no splitting (CONFORMANCE 3.1).
+            project.levelResources()
+        default:
+            throw Failure("\(name): unknown action \(action.kind)")
+        }
+    }
+
+    // MARK: Expected values
+
+    /// The values a Project XML file holds, by item name and element name.
+    struct Expected {
+        var project: [String: String] = [:]
+        var tasks: [String: [String: String]] = [:]
+        var resources: [String: [String: String]] = [:]
+        var assignments: [String: [String: String]] = [:]
+
+        init(xml data: Data) throws {
+            let root = try XMLItem.parse(data)
+            project = Expected.leaves(root)
+            var taskNames: [Int: String] = [:]
+            for node in root.child("Tasks")?.children(named: "Task") ?? [] {
+                // UID 0 is Project's own summary row for the whole plan.
+                guard let uid = node.int("UID"), uid != 0, let name = node.string("Name"), !name.isEmpty else { continue }
+                taskNames[uid] = name
+                tasks[name] = Expected.leaves(node)
+            }
+            var resourceNames: [Int: String] = [:]
+            for node in root.child("Resources")?.children(named: "Resource") ?? [] {
+                guard let uid = node.int("UID"), uid != 0, let name = node.string("Name"), !name.isEmpty else { continue }
+                resourceNames[uid] = name
+                resources[name] = Expected.leaves(node)
+            }
+            for node in root.child("Assignments")?.children(named: "Assignment") ?? [] {
+                guard let taskName = node.int("TaskUID").flatMap({ taskNames[$0] }),
+                      let resourceName = node.int("ResourceUID").flatMap({ resourceNames[$0] }) else { continue }
+                assignments["\(taskName) / \(resourceName)"] = Expected.leaves(node)
+            }
+        }
+
+        /// An element's text-only children; the first of each name.
+        static func leaves(_ node: XMLItem) -> [String: String] {
+            var out: [String: String] = [:]
+            for child in node.children where child.children.isEmpty && out[child.name] == nil {
+                out[child.name] = child.text.trimmingCharacters(in: .whitespacesAndNewlines)
+            }
+            return out
+        }
+    }
+
+    // MARK: Comparison
+
+    struct Difference {
+        var caseName: String
+        var item: String
+        var field: String
+        var project: String
+        var plankit: String
+
+        var key: String { "\(caseName) | \(item) | \(field)" }
+        var anyCaseKey: String { "* | \(item) | \(field)" }
+    }
+
+    /// Every value Project saved that PlanKit calculates, compared within the
+    /// tolerances in CONFORMANCE section 4.
+    static func compare(_ name: String, expected: Expected, actual project: Project) -> [Difference] {
+        var out: [Difference] = []
+        var checker = Checker(caseName: name) { out.append($0) }
+
+        checker.item = "Project"
+        checker.date(expected.project, "StartDate", project.startDate)
+        checker.date(expected.project, "FinishDate", project.finishDate)
+
+        for task in project.tasks {
+            checker.item = task.name
+            guard let fields = expected.tasks[task.name] else {
+                checker.missing(inProject: true)
+                continue
+            }
+            checker.date(fields, "Start", task.start)
+            checker.date(fields, "Finish", task.finish)
+            checker.minutes(fields, "Duration", task.duration.minutes)
+            checker.date(fields, "EarlyStart", task.earlyStart)
+            checker.date(fields, "EarlyFinish", task.earlyFinish)
+            checker.date(fields, "LateStart", task.lateStart)
+            checker.date(fields, "LateFinish", task.lateFinish)
+            checker.tenths(fields, "TotalSlack", task.totalSlack)
+            checker.tenths(fields, "FreeSlack", task.freeSlack)
+            checker.flag(fields, "Critical", task.isCritical)
+            checker.integer(fields, "PercentComplete", task.percentComplete)
+            checker.optionalDate(fields, "ActualStart", task.actualStart)
+            checker.optionalDate(fields, "ActualFinish", task.actualFinish)
+            checker.minutes(fields, "Work", task.work)
+            checker.money(fields, "Cost", task.cost)
+            checker.money(fields, "ActualCost", task.actualCost)
+        }
+        for name in expected.tasks.keys.sorted() where !project.tasks.contains(where: { $0.name == name }) {
+            checker.item = name
+            checker.missing(inProject: false)
+        }
+
+        for resource in project.resources {
+            checker.item = resource.name
+            guard let fields = expected.resources[resource.name] else {
+                checker.missing(inProject: true)
+                continue
+            }
+            checker.minutes(fields, "Work", resource.work)
+            checker.money(fields, "Cost", resource.cost)
+            checker.number(fields, "PeakUnits", resource.peakUnits, tolerance: 0.001)
+            checker.flag(fields, "OverAllocated", resource.isOverallocated)
+        }
+
+        var seen = Set<String>()
+        for assignment in project.assignments {
+            guard let task = project.task(uid: assignment.taskUID),
+                  let resource = project.resources.first(where: { $0.uid == assignment.resourceUID }) else { continue }
+            let key = "\(task.name) / \(resource.name)"
+            seen.insert(key)
+            checker.item = key
+            guard let fields = expected.assignments[key] else {
+                checker.missing(inProject: true)
+                continue
+            }
+            checker.date(fields, "Start", assignment.start)
+            checker.date(fields, "Finish", assignment.finish)
+            checker.number(fields, "Units", assignment.units, tolerance: 0.001)
+            checker.minutes(fields, "Work", assignment.work)
+            checker.money(fields, "Cost", assignment.cost)
+            checker.money(fields, "ActualCost", assignment.actualCost)
+        }
+        for key in expected.assignments.keys.sorted() where !seen.contains(key) {
+            checker.item = key
+            checker.missing(inProject: false)
+        }
+        return out
+    }
+
+    /// Compares one item's fields; a field Project did not save is not compared.
+    struct Checker {
+        var caseName: String
+        var item = ""
+        let report: (Difference) -> Void
+
+        init(caseName: String, report: @escaping (Difference) -> Void) {
+            self.caseName = caseName
+            self.report = report
+        }
+
+        func differ(_ field: String, _ project: String, _ plankit: String) {
+            report(Difference(caseName: caseName, item: item, field: field, project: project, plankit: plankit))
+        }
+
+        /// An item only one engine has.
+        func missing(inProject: Bool) {
+            differ("(whole item)", inProject ? "missing" : "present", inProject ? "present" : "missing")
+        }
+
+        func date(_ fields: [String: String], _ field: String, _ value: WallTime) {
+            guard let text = fields[field], !text.isEmpty else { return }
+            guard let want = WallTime(iso8601: text) else { return differ(field, text, value.iso8601) }
+            if want != value { differ(field, want.iso8601, value.iso8601) }
+        }
+
+        /// Actual dates: Project leaves the element out when there is none.
+        func optionalDate(_ fields: [String: String], _ field: String, _ value: WallTime?) {
+            let want = fields[field].flatMap { $0.isEmpty ? nil : WallTime(iso8601: $0) }
+            if want != value { differ(field, want?.iso8601 ?? "none", value?.iso8601 ?? "none") }
+        }
+
+        func minutes(_ fields: [String: String], _ field: String, _ value: Int) {
+            guard let text = fields[field], !text.isEmpty else { return }
+            guard let want = XSDDuration.minutes(text) else { return differ(field, text, "\(value) min") }
+            if want != value { differ(field, Conformance.hours(want), Conformance.hours(value)) }
+        }
+
+        /// Slack: Project XML holds tenths of a minute.
+        func tenths(_ fields: [String: String], _ field: String, _ value: Int) {
+            guard let text = fields[field], let tenths = Double(text) else { return }
+            let want = Int((tenths / 10).rounded())
+            if want != value { differ(field, Conformance.hours(want), Conformance.hours(value)) }
+        }
+
+        func flag(_ fields: [String: String], _ field: String, _ value: Bool) {
+            guard let text = fields[field], !text.isEmpty else { return }
+            let want = text == "1" || text.lowercased() == "true"
+            if want != value { differ(field, "\(want)", "\(value)") }
+        }
+
+        func integer(_ fields: [String: String], _ field: String, _ value: Int) {
+            guard let text = fields[field], let want = Int(text) else { return }
+            if want != value { differ(field, "\(want)", "\(value)") }
+        }
+
+        func money(_ fields: [String: String], _ field: String, _ value: Double) {
+            number(fields, field, value, tolerance: 0.01)
+        }
+
+        func number(_ fields: [String: String], _ field: String, _ value: Double, tolerance: Double) {
+            guard let text = fields[field], let want = Double(text) else { return }
+            if abs(want - value) > tolerance + 1e-9 { differ(field, text, String(format: "%.4f", value)) }
+        }
+    }
+
+    /// Minutes as hours and minutes, for the report.
+    static func hours(_ minutes: Int) -> String {
+        let sign = minutes < 0 ? "-" : ""
+        let m = abs(minutes)
+        return "\(sign)\(m / 60)h\(m % 60 == 0 ? "" : String(format: "%02d", m % 60))"
+    }
+
+    // MARK: Known differences and the report
+
+    /// Lines of `case | item | field | reason`; `*` as the case matches every case.
+    static func knownDifferences() -> Set<String> {
+        let url = root.appendingPathComponent("known-differences.txt")
+        guard let text = try? String(contentsOf: url, encoding: .utf8) else { return [] }
+        var keys = Set<String>()
+        for line in text.split(separator: "\n") where !line.hasPrefix("#") {
+            let parts = line.split(separator: "|").map { $0.trimmingCharacters(in: .whitespaces) }
+            if parts.count >= 3 { keys.insert("\(parts[0]) | \(parts[1]) | \(parts[2])") }
+        }
+        return keys
+    }
+
+    static func table<S: Sequence>(_ differences: S) -> String where S.Element == Difference {
+        var lines = ["| Case | Item | Field | Project | PlanKit |", "|---|---|---|---|---|"]
+        for d in differences {
+            lines.append("| \(d.caseName) | \(d.item) | \(d.field) | \(d.project) | \(d.plankit) |")
+        }
+        return lines.joined(separator: "\n")
+    }
+
+    /// Writes the report to the path in CONFORMANCE_REPORT, if set.
+    static func writeReport(summary: String, open: [Difference], knownCount: Int) {
+        guard let path = ProcessInfo.processInfo.environment["CONFORMANCE_REPORT"] else { return }
+        var text = "### Conformance\n\n\(summary)\n\n"
+        if !open.isEmpty {
+            let byField = Dictionary(grouping: open, by: \.field).mapValues(\.count).sorted { $0.value > $1.value }
+            text += "Unexplained differences by field: "
+                + byField.map { "\($0.key) \($0.value)" }.joined(separator: ", ") + "\n\n"
+            text += table(open.prefix(300)) + "\n"
+            if open.count > 300 { text += "\n… and \(open.count - 300) more.\n" }
+        }
+        try? text.write(toFile: path, atomically: true, encoding: .utf8)
+    }
+}

@@ -57,6 +57,17 @@ refactoring MPPKit. To keep a clear separation:
 If a stricter separation is required, the specification can be handed to a
 developer who has never seen MPPKit, and the code rewritten from it.
 
+### Later looks at MPPKit
+
+| Date | What was read | Why | Effect on PlanKit |
+|---|---|---|---|
+| 2026-12-19 | MPPKit's public `README.md` again | To list the calculations MPPKit offers, so the owner could decide which PlanKit must also provide and verify (docs/CONFORMANCE.md) | Feature scope only. No code, tests or fixtures. Rules still come from Microsoft's documentation and Project's own results. |
+
+From 2026-12-19, MPPKit may also be **run** as a second opinion in the separate
+private `PlanKit-oracle` repository, under the rules in CONFORMANCE.md section
+6: only its output values cross into this repository, and no difference is
+fixed by reading how MPPKit works.
+
 ## Third-party code
 
 None. The engine depends only on the Swift standard library and Foundation;

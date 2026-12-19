@@ -60,6 +60,10 @@ change it there if you need to).
   as XML in the real Mac app, and publishes the results to the
   `screenshots-mac` branch.
 
+- **Conformance** (pull requests that add Project results, and on request,
+  Linux): PlanKit must match every result Microsoft Project saved for the
+  generated test plans; see [docs/CONFORMANCE.md](docs/CONFORMANCE.md).
+
 Engine and App comment their result on the pull request. macOS runners use
 ten times the Actions minutes of Linux runners on a private repository.
 
