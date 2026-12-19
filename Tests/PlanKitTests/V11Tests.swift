@@ -106,11 +106,13 @@ final class CostTests: XCTestCase {
         XCTAssertEqual(p.t(a).actualCost, 0, accuracy: 0.001)
 
         p.setPercentComplete(a, 50)
-        XCTAssertEqual(p.t(a).actualCost, 630, accuracy: 0.001)
+        // Per-use cost is charged in full once the task starts (Project run 1, SPEC 5.6):
+        // 10 + 50% of the other 1250.
+        XCTAssertEqual(p.t(a).actualCost, 635, accuracy: 0.001)
         p.updateTask(a) { $0.fixedCostAccrual = .end }
-        XCTAssertEqual(p.t(a).actualCost, 580, accuracy: 0.001)
+        XCTAssertEqual(p.t(a).actualCost, 585, accuracy: 0.001, "the fixed cost of 100 comes at the end")
         p.updateTask(a) { $0.fixedCostAccrual = .start }
-        XCTAssertEqual(p.t(a).actualCost, 680, accuracy: 0.001)
+        XCTAssertEqual(p.t(a).actualCost, 685, accuracy: 0.001, "the fixed cost of 100 comes at the start")
 
         p.setBaseline(0)
         XCTAssertEqual(p.t(a).baselines[0]?.cost ?? 0, 1260, accuracy: 0.001)
@@ -282,21 +284,23 @@ final class V11XMLTests: XCTestCase {
         XCTAssertTrue(back.t(a).ignoresResourceCalendars)
     }
 
-    func testLevelingDelayAsMicrosoftsExampleWritesIt() throws {
+    /// Project 16 writes LevelingDelay in tenths of a minute whatever the format (Project
+    /// run 1: 3 elapsed days is 43200 with format 8), not as Microsoft's example page shows.
+    func testLevelingDelayInTenthsOfAMinute() throws {
         let result = try MSPDIReader.read(Data("""
         <Project><StartDate>2026-03-02T08:00:00</StartDate><Tasks>\
         <Task><UID>1</UID><ID>1</ID><Name>A</Name><Duration>PT8H0M0S</Duration>\
-        <LevelingDelay>3</LevelingDelay><LevelingDelayFormat>7</LevelingDelayFormat></Task>\
-        <Task><UID>2</UID><ID>2</ID><Name>B</Name><Duration>PT8H0M0S</Duration>\
         <LevelingDelay>14400</LevelingDelay><LevelingDelayFormat>7</LevelingDelayFormat></Task>\
+        <Task><UID>2</UID><ID>2</ID><Name>B</Name><Duration>PT8H0M0S</Duration>\
+        <LevelingDelay>43200</LevelingDelay><LevelingDelayFormat>8</LevelingDelayFormat></Task>\
         </Tasks><Resources><Resource><UID>1</UID><ID>1</ID><Name>Fees</Name><Type>2</Type></Resource></Resources></Project>
         """.utf8))
         var p = result.project
-        XCTAssertEqual(p.t(1).levelingDelay, PlanDuration(minutes: 1440, unit: .days))
-        XCTAssertEqual(p.t(2).levelingDelay.minutes, 1440, "a value of over ten years is read as tenths of a minute")
-        XCTAssertTrue(result.warnings.contains { $0.message.contains("tenths") })
+        XCTAssertEqual(p.t(1).levelingDelay, PlanDuration(minutes: 1440, unit: .days), "3 working days")
+        XCTAssertEqual(p.t(2).levelingDelay, PlanDuration(minutes: 4320, unit: .days, isElapsed: true), "3 elapsed days")
         XCTAssertEqual(p.resources.first?.type, .cost)
         p.reschedule()
         XCTAssertEqual(p.t(1).start, at(5, 8), "three working days later")
+        XCTAssertEqual(p.t(2).start, at(5, 8), "three calendar days later, Thursday morning")
     }
 }
