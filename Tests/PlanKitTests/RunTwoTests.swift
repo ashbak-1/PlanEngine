@@ -106,10 +106,11 @@ final class RunTwoTests: XCTestCase {
     func testFixedWorkIsAlwaysEffortDriven() {
         var job = 0
         var p = plan { p in job = p.add("Job", 1) }
-        p.edit(job) { $0.type = .fixedWork }
         let people = ["Pat", "Sam", "Extra"].map { p.addResource(name: $0) }
+        // The starting point, as the R-009 file holds it: two people with 8 h each.
         let a = p.assign(resource: people[0], to: job)!
         _ = p.assign(resource: people[1], to: job)
+        p.edit(job) { $0.type = .fixedWork }
         XCTAssertEqual(p.t(job).work, 960)
         XCTAssertEqual(p.t(job).duration.minutes, 480)
         let c = p.assign(resource: people[2], to: job)!

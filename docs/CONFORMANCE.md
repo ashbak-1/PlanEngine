@@ -233,6 +233,11 @@ after the March change); summaries in a plan scheduled from its finish are As
 Late As Possible; Project writes formulas with field IDs (`[Duration]` becomes
 `[MSPJ188744967]`) and keeps the custom field IDs PlanKit wrote.
 
+Project replaces the plan's `CurrentDate` with the day it ran, and earned value
+without a status date is measured at that date, so the comparison gives PlanKit
+the `CurrentDate` from Project's result before the case's edits. That is an
+input to the calculation, not an answer.
+
 **The answer key now holds 161 results** (`Conformance/project`). Still to run
 in Project: the 53 damaged cases, K-005, K-011, K-013, K-020, K-021, the 3 P
 cases (their inserted plans went through the old repair only) and the 6 Y

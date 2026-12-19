@@ -47,7 +47,8 @@ final class ConformanceTests: XCTestCase {
             }
             compared += 1
             let expected = try Conformance.Expected(xml: Data(contentsOf: url))
-            differences += Conformance.compare(item.name, expected: expected, actual: try Conformance.run(item))
+            let today = expected.project["CurrentDate"].flatMap { WallTime(iso8601: $0) }
+            differences += Conformance.compare(item.name, expected: expected, actual: try Conformance.run(item, currentDate: today))
         }
         let known = Conformance.knownDifferences()
         let open = differences.filter { !known.contains($0.key) && !known.contains($0.anyCaseKey) }
@@ -147,8 +148,11 @@ enum Conformance {
     }
 
     /// PlanKit's result for a case: open the input, apply the edits.
-    static func run(_ item: Case) throws -> Project {
+    /// `currentDate`: Project replaces the plan's current date with the day it ran
+    /// (runs 1 and 2); earned value without a status date is measured at it (SPEC 5.9).
+    static func run(_ item: Case, currentDate: WallTime? = nil) throws -> Project {
         var project = try MSPDIReader.read(contentsOf: inputs.appendingPathComponent(item.name + ".xml")).project
+        if let currentDate { project.currentDate = currentDate }
         project.reschedule()
         // A phase not built yet can leave an action with nothing to act on (P-002 links
         // to a task the inserted plan would bring); those actions are skipped until the
