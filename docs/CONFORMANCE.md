@@ -243,6 +243,56 @@ in Project: the 53 damaged cases, K-005, K-011, K-013, K-020, K-021, the 3 P
 cases (their inserted plans went through the old repair only) and the 6 Y
 cases.
 
+### 3.8 Project run 2b (2026-12-20) and the answer key at 217
+
+Run 2b re-ran every case except Y with the new import repair: 222 saved, none
+failed. K-005, K-011 and K-013 logged "refused, as expected". `check_results.py`
+found 4 results still changed by the import, down from 53; a tightened check
+(below) found a fifth.
+
+**Cost-only tasks need their cost assignment added again.** A task whose only
+resource is a cost resource keeps 0 days after the duration is put back (R-001,
+R-012, R-015) and even after the case sets one (R-005: 3 days set, 0 saved). On
+a fixed-duration task the import turns the cost assignment into a work
+assignment (R-019: 96 hours of work, and Project refused the $400). The macro
+now removes each cost assignment, puts back the durations and adds the cost
+assignment again with its amount, as a person would. Those 5 cases are run 2c.
+
+**The repair no longer re-types a duration Project works out.** On a
+fixed-units or fixed-work task with people, Project sets the duration from the
+work, units and each person's calendar; that is the calculation under test.
+Run 2b's repair put the file's duration back on R-014 (a person on leave), and
+the case's later edit then gave the other person 48 hours instead of 40. The
+answer key keeps run 2's R-014, which Project calculated from the file
+unprompted, and the macro now puts durations back only on tasks nobody works
+on and on fixed-duration tasks, the only places the import changed one.
+
+**Three answers from run 2 were wrong and are replaced.** E-011, E-017 and
+E-020 save a baseline and then change task A's duration. Project's import had
+made A, whose only resource is a material, 1 hour long, the baseline recorded
+that, and the edit hid it from the checker. `check_results.py` now also
+checks:
+
+- a baseline saved before any other edit holds the input's durations;
+- a duration the case sets stays on a task nobody works on;
+- a cost resource's assignment has no work.
+
+With those checks run 2's results show 56 damaged, run 2b's 5, and the answer
+key none.
+
+**Project rules seen in run 2b**, which PlanKit must match (SPEC 6.13):
+
+- A fixed-duration task's work is units × each person's working time within
+  the task: R-004's 2 weeks at 50% gave 24 hours for a person who works 3 days
+  a week and 40 for one who works 5.
+- *Scheduling ignores resource calendars* has no effect on a task without its
+  own calendar: R-004 sets it and Project still used the part-time calendar.
+
+**The answer key now holds 217 results:** run 2's 161 (with E-011, E-017 and
+E-020 replaced) and 56 from run 2b (E-001, 18 K, R-004, R-006, R-007, R-013,
+R-017, 29 X, and P-001 to P-003). Still to run in Project: R-001, R-005,
+R-012, R-015 and R-019 (run 2c), and the 6 Y cases.
+
 ## 4. Fields compared and tolerances
 
 | Item | Fields | Tolerance |

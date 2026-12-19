@@ -185,16 +185,25 @@ Failed:
     RunCase = False
 End Function
 
-' Project's XML import changes values the file sets (docs/CONFORMANCE.md, 3.5
-' and 3.7). Run 1 opened 651 tasks at 0 days. Run 2 also opened tasks whose only
-' resource is a material at 1 hour, fixed-duration tasks at 1 day with their
-' units raised to match, cost-resource amounts at $0, summary constraints
-' dropped and other constraints rewritten. Before the case's edits, this puts
-' back each value the input file sets: assignment units and cost amounts first,
-' then durations, then constraints. Returns what it put back, for the log; a
-' value Project will not take is logged and left as Project has it.
+' Project's XML import changes values the file sets (docs/CONFORMANCE.md, 3.5,
+' 3.7 and 3.8). Run 1 opened 651 tasks at 0 days. Run 2 also opened tasks whose
+' only resource is a material at 1 hour, fixed-duration tasks at 1 day with
+' their units raised to match, summary constraints dropped and other
+' constraints rewritten. A task whose only resource is a cost resource opens at
+' 0 days with the amount at $0 and keeps 0 days even when the case sets a
+' duration (run 2b, R-001 and R-005); on a fixed-duration task the cost
+' assignment opens as work (R-019). Before the case's edits, this puts back
+' each value the input file sets, the way a person would in Project: cost
+' assignments are removed, then units, durations and constraints are put back,
+' then each cost assignment is added again with its amount.
+' A duration is put back only where the import changed it: on a task nobody
+' works on, or a fixed-duration task. On a fixed-units or fixed-work task with
+' people Project works the duration out from their work and calendars, which is
+' the calculation under test (run 2b, R-014).
+' Returns what it put back, for the log; a value Project will not take is
+' logged and left as Project has it.
 Private Function RepairImport(path As String) As String
-    Dim doc As Object, node As Object, dateNode As Object, fmtNode As Object
+    Dim doc As Object, node As Object, dateNode As Object, fmtNode As Object, person As Object
     Dim t As Task, a As Assignment, refused As String, ok As Boolean, needed As Boolean
     Dim units As Long, costs As Long, durations As Long, constraints As Long
     Dim taskUID As Long, resourceUID As Long, value As Double, stored As Double, fmt As Long, kind As Long
@@ -210,43 +219,65 @@ Private Function RepairImport(path As String) As String
     Dim fromFinish As Boolean
     fromFinish = (doc.SelectNodes("/p:Project[p:ScheduleFromStart='0']").Length > 0)
 
-    ' Cost resources, and tasks with a contoured assignment: Project stretches
-    ' those on purpose (run 2, family C), so their durations are left alone.
-    Dim costResources As String, contoured As String
+    ' Cost resources; tasks with a contoured assignment (Project stretches those
+    ' on purpose, run 2 family C); tasks people work on; fixed-duration tasks.
+    Dim costResources As String, contoured As String, worked As String, fixedDuration As String
     For Each node In doc.SelectNodes("/p:Project/p:Resources/p:Resource[p:IsCostResource='1' or p:Type='2']")
         costResources = costResources & "|" & node.SelectSingleNode("p:UID").Text & "|"
     Next node
     For Each node In doc.SelectNodes("/p:Project/p:Assignments/p:Assignment[p:WorkContour and p:WorkContour!='0']")
         contoured = contoured & "|" & node.SelectSingleNode("p:TaskUID").Text & "|"
     Next node
+    For Each node In doc.SelectNodes("/p:Project/p:Resources/p:Resource[p:Type='1' and not(p:IsCostResource='1')]")
+        For Each person In doc.SelectNodes("/p:Project/p:Assignments/p:Assignment[p:ResourceUID='" & _
+                                           node.SelectSingleNode("p:UID").Text & "']")
+            worked = worked & "|" & person.SelectSingleNode("p:TaskUID").Text & "|"
+        Next person
+    Next node
+    For Each node In doc.SelectNodes("/p:Project/p:Tasks/p:Task[p:Type='1']")
+        fixedDuration = fixedDuration & "|" & node.SelectSingleNode("p:UID").Text & "|"
+    Next node
 
-    ' 1. Assignment units (work and material resources) and cost amounts.
+    ' 1. Remove cost assignments; they are added again in step 4.
     For Each node In doc.SelectNodes("/p:Project/p:Assignments/p:Assignment")
-        taskUID = CLng(node.SelectSingleNode("p:TaskUID").Text)
         resourceUID = CLng(node.SelectSingleNode("p:ResourceUID").Text)
-        Set a = AssignmentByUID(taskUID, resourceUID)
-        If a Is Nothing Then
-            refused = refused & "; no assignment of resource " & resourceUID & " to task " & taskUID
-        ElseIf InStr(costResources, "|" & resourceUID & "|") > 0 Then
-            If Not node.SelectSingleNode("p:Cost") Is Nothing Then
-                value = Val(node.SelectSingleNode("p:Cost").Text) / 100   ' the file holds cents
-                If Abs(a.Cost - value) > 0.005 Then
-                    If PutBack(a, "Cost", value, a.TaskName & " cost", refused) Then costs = costs + 1
+        If InStr(costResources, "|" & resourceUID & "|") > 0 Then
+            Set a = AssignmentByUID(CLng(node.SelectSingleNode("p:TaskUID").Text), resourceUID)
+            If Not a Is Nothing Then
+                On Error Resume Next
+                a.Delete
+                If Err.Number <> 0 Then
+                    refused = refused & "; " & a.TaskName & " cost assignment not removed: " & Err.Description
+                    Err.Clear
                 End If
-            End If
-        ElseIf Not node.SelectSingleNode("p:Units") Is Nothing Then
-            value = Val(node.SelectSingleNode("p:Units").Text)
-            If Abs(a.Units - value) > 0.000001 Then
-                If PutBack(a, "Units", value, a.TaskName & " units", refused) Then units = units + 1
+                On Error GoTo 0
             End If
         End If
     Next node
 
-    ' 2. Durations of leaf tasks.
+    ' 2. Assignment units (work and material resources).
+    For Each node In doc.SelectNodes("/p:Project/p:Assignments/p:Assignment")
+        taskUID = CLng(node.SelectSingleNode("p:TaskUID").Text)
+        resourceUID = CLng(node.SelectSingleNode("p:ResourceUID").Text)
+        If InStr(costResources, "|" & resourceUID & "|") = 0 Then
+            Set a = AssignmentByUID(taskUID, resourceUID)
+            If a Is Nothing Then
+                refused = refused & "; no assignment of resource " & resourceUID & " to task " & taskUID
+            ElseIf Not node.SelectSingleNode("p:Units") Is Nothing Then
+                value = Val(node.SelectSingleNode("p:Units").Text)
+                If Abs(a.Units - value) > 0.000001 Then
+                    If PutBack(a, "Units", value, a.TaskName & " units", refused) Then units = units + 1
+                End If
+            End If
+        End If
+    Next node
+
+    ' 3. Durations of leaf tasks nobody works on, and of fixed-duration tasks.
     For Each node In doc.SelectNodes("/p:Project/p:Tasks/p:Task[p:Duration]")
         Set t = TaskByUID(CLng(node.SelectSingleNode("p:UID").Text))
         If Not t Is Nothing Then
-            If Not t.Summary And InStr(contoured, "|" & t.UniqueID & "|") = 0 Then
+            If Not t.Summary And InStr(contoured, "|" & t.UniqueID & "|") = 0 And _
+               (InStr(worked, "|" & t.UniqueID & "|") = 0 Or InStr(fixedDuration, "|" & t.UniqueID & "|") > 0) Then
                 stored = XsdMinutes(node.SelectSingleNode("p:Duration").Text)
                 fmt = 7
                 Set fmtNode = node.SelectSingleNode("p:DurationFormat")
@@ -267,7 +298,17 @@ Private Function RepairImport(path As String) As String
         End If
     Next node
 
-    ' 3. Constraints, on leaf and summary tasks. In a plan scheduled from its
+    ' 4. Cost assignments, added again with their amounts.
+    For Each node In doc.SelectNodes("/p:Project/p:Assignments/p:Assignment")
+        taskUID = CLng(node.SelectSingleNode("p:TaskUID").Text)
+        resourceUID = CLng(node.SelectSingleNode("p:ResourceUID").Text)
+        If InStr(costResources, "|" & resourceUID & "|") > 0 Then
+            Set t = TaskByUID(taskUID)
+            If AddCostAssignment(t, resourceUID, node, refused) Then costs = costs + 1
+        End If
+    Next node
+
+    ' 5. Constraints, on leaf and summary tasks. In a plan scheduled from its
     ' finish Project makes summaries As Late As Possible; that is left.
     For Each node In doc.SelectNodes("/p:Project/p:Tasks/p:Task[p:ConstraintType]")
         Set t = TaskByUID(CLng(node.SelectSingleNode("p:UID").Text))
@@ -293,7 +334,7 @@ Private Function RepairImport(path As String) As String
     If durations > 0 Then result = result & ", durations " & durations
     If constraints > 0 Then result = result & ", constraints " & constraints
     If units > 0 Then result = result & ", units " & units
-    If costs > 0 Then result = result & ", costs " & costs
+    If costs > 0 Then result = result & ", cost assignments " & costs
     If Len(result) > 0 Then result = "put back after import: " & Mid$(result, 3)
     result = result & refused
     If Left$(result, 2) = "; " Then result = Mid$(result, 3)
@@ -321,6 +362,34 @@ Private Function PutBackField(t As Task, field As Long, text As String, refused 
         Err.Clear
     Else
         PutBackField = True
+    End If
+End Function
+
+' Adds a cost resource to a task again and gives it the file's amount (in cents).
+Private Function AddCostAssignment(t As Task, resourceUID As Long, node As Object, refused As String) As Boolean
+    Dim r As Resource, a As Assignment
+    If t Is Nothing Then Exit Function
+    For Each r In ActiveProject.Resources
+        If Not r Is Nothing Then
+            If r.UniqueID = resourceUID Then Exit For
+        End If
+    Next r
+    If r Is Nothing Then
+        refused = refused & "; no resource " & resourceUID
+        Exit Function
+    End If
+    On Error Resume Next
+    Set a = t.Assignments.Add(ResourceID:=r.ID)
+    If Err.Number <> 0 Then
+        refused = refused & "; " & t.Name & " cost assignment not added: " & Err.Description
+        Err.Clear
+        Exit Function
+    End If
+    On Error GoTo 0
+    If Not node.SelectSingleNode("p:Cost") Is Nothing Then
+        AddCostAssignment = PutBack(a, "Cost", Val(node.SelectSingleNode("p:Cost").Text) / 100, t.Name & " cost", refused)
+    Else
+        AddCostAssignment = True
     End If
 End Function
 

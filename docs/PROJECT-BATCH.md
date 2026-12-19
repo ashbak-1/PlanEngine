@@ -50,26 +50,27 @@ minutes the first time, then a few minutes per run.
   type `Y*` in the second box: for each case it shows what to enter, then opens
   the Recurring Task Information dialog. Enter exactly what it showed and OK.
 
-## Run 2b: the cases to run again (December 2026)
+## Run 2c: the last 5 cases and the Y cases (December 2026)
 
-Run 2 found that Project's XML import changes more than durations
-(CONFORMANCE.md, 3.7). The new macro puts those values back. Run only the
-cases below; the others are already in the answer key.
+Run 2b put 56 more answers in the key (CONFORMANCE.md, 3.8). Five cases with a
+cost resource still opened wrong, so the macro now removes each cost
+assignment after opening, puts the task's duration back and adds the cost
+assignment again with its amount. The `inputs` folder has not changed.
 
-1. Copy the new `inputs` folder over `C:\PlanKit\Conformance\inputs`
-   (it adds K-020 and K-021 and changes `manifest.csv`).
-2. Re-import the macro (Remove the old *PlanKitConformance* first, as in step 5).
-3. Keep your `project` folder: the new results replace the old files and the
-   log now adds to `run-log.txt` instead of starting again.
-4. Run the macro and type this in the second box:
-   `E-001,K*,R*,X*,P*`
-   (about 75 cases, a few minutes).
-5. Run it again and type `Y*` for the 6 interactive recurring-task cases.
-6. Zip the `project` folder and upload it.
+1. Re-import the macro: Developer > Visual Basic, right-click
+   *PlanKitConformance* > Remove (don't export), then File > Import File… and
+   pick the new `PlanKitConformance.bas`.
+2. Keep your `project` folder; the new results replace those 5 files and the
+   log adds to `run-log.txt`.
+3. Run the macro and type this in the second box:
+   `R-001,R-005,R-012,R-015,R-019`
+4. Run it again and type `Y*` for the 6 interactive recurring-task cases
+   (about 5 minutes; see "Run 2 and later" above).
+5. Zip the `project` folder and upload it.
 
-In the log, `put back after import: ...` is expected, and so is
-`percent A 100% refused, as expected` on K-005, K-011 and K-013. A line with
-`not put back` means Project would not take a value; send the log as usual.
+In the log, `put back after import: durations 1, cost assignments 1` is
+expected on those 5 cases. A line with `not put back`, `not added` or
+`not removed` means Project would not take a value; send the log as usual.
 
 ## Run
 

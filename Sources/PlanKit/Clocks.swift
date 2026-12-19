@@ -62,12 +62,19 @@ final class ClockFactory {
 
     func resource(_ uid: Int) -> Resource? { resources[uid] }
 
-    /// Whether an assignment is scheduled on its resource's calendar.
+    /// Whether an assignment is scheduled on its resource's calendar. *Scheduling ignores
+    /// resource calendars* counts only on a task with its own calendar, as in Project
+    /// (run 2b, R-004: set on a task without one, Project still used the part-time calendar).
     func isScheduled(_ assignment: Assignment, of task: PlanTask) -> Bool {
-        guard !task.ignoresResourceCalendars, !task.duration.isElapsed, assignment.units > 0,
+        guard !ignoresResourceCalendars(task), !task.duration.isElapsed, assignment.units > 0,
               let resource = resources[assignment.resourceUID], resource.type == .work
         else { return false }
         return true
+    }
+
+    func ignoresResourceCalendars(_ task: PlanTask) -> Bool {
+        guard task.ignoresResourceCalendars, let uid = task.calendarUID else { return false }
+        return project.calendar(uid: uid) != nil
     }
 
     /// The resource's calendar, intersected with the task calendar when the task has one.

@@ -18,7 +18,25 @@ final class ResourceCalendarTests: XCTestCase {
         XCTAssertNotEqual(p.resource(uid: pat)?.calendarUID, p.calendarUID, "Pat now has an own calendar")
 
         p.updateTask(a) { $0.ignoresResourceCalendars = true }
-        XCTAssertEqual(p.t(a).finish, at(4, 17))
+        XCTAssertEqual(p.t(a).finish, at(5, 17), "without a task calendar the setting does nothing (run 2b, R-004)")
+    }
+
+    func testIgnoringResourceCalendarsNeedsATaskCalendar() {
+        var a = 0
+        var p = plan { p in
+            var sixDay = ProjectCalendar.standard(uid: 2)
+            sixDay.name = "Six-day"
+            sixDay.week[.saturday] = .standard
+            p.calendars.append(sixDay)
+            a = p.add("A", 3)
+        }
+        let pat = p.addResource(name: "Pat")
+        p.assign(resource: pat, to: a)
+        p.addResourceException(pat, .holiday("Leave", on: at(3, 0)))
+        p.updateTask(a) { $0.ignoresResourceCalendars = true }
+        XCTAssertEqual(p.t(a).finish, at(5, 17), "no task calendar: Pat's leave still counts")
+        p.updateTask(a) { $0.calendarUID = 2 }
+        XCTAssertEqual(p.t(a).finish, at(4, 17), "with a task calendar only that calendar counts")
     }
 
     func testTwoPeopleFinishWithTheLaterOne() {
