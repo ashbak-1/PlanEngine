@@ -106,7 +106,10 @@ struct CommitField: View {
     }
 
     private var field: some View {
+        // The title is the placeholder. On a Mac a form also shows a text field's
+        // title as a label, which would repeat the LabeledContent label.
         TextField(title, text: $text)
+            .labelsHidden()
             .focused($focused)
             .onAppear { text = value }
             .onChange(of: value) { _, newValue in

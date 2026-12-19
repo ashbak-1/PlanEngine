@@ -55,6 +55,10 @@ change it there if you need to).
   `[screenshots]` in its title, macOS): runs the app in the iPhone and iPad
   simulators on a built-in sample plan and publishes the pictures to the
   `screenshots` branch.
+- **Mac screenshots** (on request, or a pull request with `[mac-shots]` in its
+  title, macOS): takes the same pictures of the Mac app, opens the sample plan
+  as XML in the real Mac app, and publishes the results to the
+  `screenshots-mac` branch.
 
 Engine and App comment their result on the pull request. macOS runners use
 ten times the Actions minutes of Linux runners on a private repository.
