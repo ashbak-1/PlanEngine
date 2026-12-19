@@ -206,19 +206,19 @@ active task beside an inactive one, saved. PlanKit now refuses the same edit
 K-021 to cover the value pairs the refused edits left out (`k_allowed`,
 `REPAIRS` in `generate.py`).
 
-**Project's import changed 52 of the other results** (`check_results.py`), on
+**Project's import changed 53 of the other results** (`check_results.py`), on
 top of the durations the run-1 repair already put back:
 
 | What Project did on opening | Cases |
 |---|---|
 | A task whose only resource is a material opened at 1 hour (work ÷ quantity) | E-001, R-007, R-017, and tasks in X |
 | A task whose only resource is a cost resource opened at 0 days, and the cost amount at $0 | R-001, R-005, R-012, R-015, R-019 |
-| A fixed-duration task with people opened at 1 day, their units raised to keep the work | R-004, R-013 |
+| A fixed-duration task with people opened at 1 day, their units raised to keep the work | R-004, R-006, R-013 |
 | A constraint on a summary task was dropped | 13 K cases |
 | Constraints on linked tasks were rewritten, mostly as Finish No Earlier Than | 29 of the 30 X cases |
 
 None of these is a calculation: each changes the plan before Project calculates
-it, so those 52 results are not answers. The macro's repair now puts back every
+it, so those 53 results are not answers. The macro's repair now puts back every
 value the input sets (assignment units and cost amounts, then durations, then
 constraints) and logs what it put back or could not. `check_results.py` checks
 each result against its input and CI runs it on `Conformance/project`, so a
@@ -233,8 +233,8 @@ after the March change); summaries in a plan scheduled from its finish are As
 Late As Possible; Project writes formulas with field IDs (`[Duration]` becomes
 `[MSPJ188744967]`) and keeps the custom field IDs PlanKit wrote.
 
-**The answer key now holds 162 results** (`Conformance/project`). Still to run
-in Project: the 52 damaged cases, K-005, K-011, K-013, K-020, K-021, the 3 P
+**The answer key now holds 161 results** (`Conformance/project`). Still to run
+in Project: the 53 damaged cases, K-005, K-011, K-013, K-020, K-021, the 3 P
 cases (their inserted plans went through the old repair only) and the 6 Y
 cases.
 

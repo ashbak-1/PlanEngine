@@ -63,9 +63,21 @@ def check(name, edits, input_path, result_path):
                       if r.findtext(NS + "IsCostResource") == "1" or r.findtext(NS + "Type") == "2"}
     contoured = {k[0] for k, x in assignments_in.items() if (x.findtext(NS + "WorkContour") or "0") != "0"}
     kinds = {e[0] for e in edits}
-    # Edits that change a task's duration or units by Project's own rules.
-    duration_edited = {e[1] for e in edits if e[0] in ("duration", "split", "assign", "overtime")}
-    units_edited = {e[1] for e in edits if e[0] in ("assign", "overtime")}
+
+    def effort_driven(t):
+        # Project treats every fixed-work task as effort-driven (SPEC 5.5).
+        return t.findtext(NS + "EffortDriven") == "1" or t.findtext(NS + "Type") == "2"
+
+    by_name = {t.findtext(NS + "Name"): t for t in tasks_in.values()}
+    # Edits that change a task's duration or units by Project's own rules. Adding a
+    # person changes them only on an effort-driven task: the duration of a fixed-units
+    # or fixed-work task, the units of a fixed-duration one (SPEC 5.5).
+    duration_edited = {e[1] for e in edits if e[0] in ("duration", "split", "overtime")}
+    units_edited = set()
+    for e in edits:
+        t = by_name.get(e[1])
+        if e[0] == "assign" and t is not None and effort_driven(t):
+            (units_edited if t.findtext(NS + "Type") == "1" else duration_edited).add(e[1])
     issues = []
     for uid, t in tasks_in.items():
         u = tasks_out.get(uid)

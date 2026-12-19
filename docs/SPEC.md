@@ -356,8 +356,22 @@ as that share of the predecessor's duration: in K-001 an FF+100% link from a
 - When a task's duration changes, each assignment's work becomes
   units × duration (fixed units and fixed duration tasks). For fixed work
   tasks, each assignment's units become work ÷ duration.
-- Adding or removing an assignment never changes the task's duration in v1
-  (effort-driven rescheduling is a later version).
+- **Effort-driven tasks** (marked effort-driven, or fixed work, which Project
+  always treats as effort-driven: run 2 turned every fixed-work task's
+  `EffortDriven` to 1). Adding or removing a work resource keeps the task's
+  total work. The work is shared among the work assignments in proportion to
+  their units. A fixed-units or fixed-work task keeps the units and its
+  duration becomes total work ÷ total units; a fixed-duration task keeps its
+  duration and each assignment's units become its work ÷ duration. Confirmed
+  by run 2: R-008 (fixed units, Pat 200% with 160 h, add Extra at 100%: Pat
+  106 h 40, Extra 53 h 20, duration 53 h 20), R-009 (fixed work, two people
+  with 8 h each, add a third: 5 h 20 each, duration 5 h 20). The first
+  resource on a task, material and cost resources, elapsed durations and
+  tasks that are not effort-driven: work = units × duration, duration unchanged.
+- PlanKit gives every assignment the task's dates. Project schedules each
+  assignment on its resource's calendar, so with a part-time or on-leave
+  person the task can run longer than total work ÷ total units (R-002, R-018);
+  that is phase 5 work (assignment dates and timephased work).
 - A task's work = Σ assignment work. Assignment start and finish = the task's.
 - Assignment % work complete = the task's % complete.
 

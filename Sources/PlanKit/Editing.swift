@@ -340,9 +340,54 @@ extension Project {
         else { return nil }
         let uid = nextAssignmentUID
         let work = resource.type == .work ? Int((units * Double(task.duration.minutes)).rounded()) : 0
+        let shared = resource.type == .work && sharesWork(task) && workAssignments(of: taskUID).contains { assignments[$0].work > 0 }
         assignments.append(Assignment(uid: uid, taskUID: taskUID, resourceUID: resourceUID, units: units, work: work))
+        if shared {
+            // Effort-driven (SPEC 5.5): the task's work stays the same and is shared out.
+            let existing = workAssignments(of: taskUID).filter { assignments[$0].uid != uid }
+            shareWork(of: taskUID, total: existing.reduce(0) { $0 + assignments[$1].work })
+        }
         reschedule()
         return uid
+    }
+
+    /// Microsoft Project's effort-driven rule applies: the task is marked effort-driven,
+    /// or is fixed work, which Project always treats as effort-driven (run 2).
+    func sharesWork(_ task: PlanTask) -> Bool {
+        (task.isEffortDriven || task.type == .fixedWork) && !task.duration.isElapsed && !task.isSummary
+    }
+
+    func workAssignments(of taskUID: Int) -> [Int] {
+        assignments.indices.filter {
+            assignments[$0].taskUID == taskUID && resource(uid: assignments[$0].resourceUID)?.type == .work
+        }
+    }
+
+    /// Shares `total` minutes of work among the task's work assignments in proportion
+    /// to their units (SPEC 5.5). A fixed-duration task keeps its duration and its
+    /// assignments' units fall to fit; otherwise the units stay and the duration
+    /// becomes the work at the combined units.
+    mutating func shareWork(of taskUID: Int, total: Int) {
+        guard let index = taskIndex(uid: taskUID) else { return }
+        let rows = workAssignments(of: taskUID)
+        let units = rows.reduce(0.0) { $0 + assignments[$1].units }
+        guard !rows.isEmpty, units > 0, total > 0 else { return }
+        var given = 0
+        for (n, row) in rows.enumerated() {
+            // The last one takes what rounding leaves, so the total stays exact.
+            let share = n == rows.count - 1 ? total - given
+                : Int((Double(total) * assignments[row].units / units).rounded())
+            assignments[row].work = share
+            given += share
+        }
+        if tasks[index].type == .fixedDuration {
+            let length = tasks[index].duration.minutes
+            guard length > 0 else { return }
+            for row in rows { assignments[row].units = Double(assignments[row].work) / Double(length) }
+        } else {
+            tasks[index].duration.minutes = Int((Double(total) / units).rounded())
+            tasks[index].isMilestone = false
+        }
     }
 
     /// The amount of a cost resource's assignment (SPEC 5.6).
@@ -387,7 +432,15 @@ extension Project {
     }
 
     public mutating func unassign(_ assignmentUID: Int) {
+        guard let removed = assignments.first(where: { $0.uid == assignmentUID }) else { return }
+        let task = self.task(uid: removed.taskUID)
+        let isWork = resource(uid: removed.resourceUID)?.type == .work
+        let total = workAssignments(of: removed.taskUID).reduce(0) { $0 + assignments[$1].work }
         assignments.removeAll { $0.uid == assignmentUID }
+        if isWork, let task, sharesWork(task), !workAssignments(of: removed.taskUID).isEmpty {
+            // Effort-driven (SPEC 5.5): the others take on the removed assignment's work.
+            shareWork(of: removed.taskUID, total: total)
+        }
         reschedule()
     }
 

@@ -76,4 +76,73 @@ final class RunTwoTests: XCTestCase {
         XCTAssertEqual(q.t(a).finish, at(24, 17, month: 4), "the only task ends at the plan's finish")
         XCTAssertEqual(q.startDate, at(22, 8, month: 4), "and the start is calculated back from it")
     }
+
+    // MARK: Effort-driven assignments (SPEC 5.5), as Project did in run 2
+
+    func work(_ p: Project, _ assignment: Int) -> Int { p.assignments.first { $0.uid == assignment }!.work }
+    func units(_ p: Project, _ assignment: Int) -> Double { p.assignments.first { $0.uid == assignment }!.units }
+
+    /// R-008: fixed units, effort-driven, Pat at 200% for 2 weeks (160 h); add Extra at 100%.
+    func testAddingAPersonSharesTheWorkOfAnEffortDrivenTask() {
+        var job = 0
+        var p = plan { p in job = p.add("Job", 10) }
+        p.edit(job) { $0.isEffortDriven = true }
+        let pat = p.addResource(name: "Pat"), extra = p.addResource(name: "Extra")
+        let first = p.assign(resource: pat, to: job, units: 2)!
+        XCTAssertEqual(work(p, first), 9600, "the first person: units × duration")
+        let second = p.assign(resource: extra, to: job)!
+        XCTAssertEqual(work(p, first), 6400, "106 h 40")
+        XCTAssertEqual(work(p, second), 3200, "53 h 20")
+        XCTAssertEqual(p.t(job).duration.minutes, 3200, "53 h 20")
+        XCTAssertEqual(p.t(job).work, 9600, "the task's work stays the same")
+        XCTAssertEqual(units(p, first), 2)
+
+        p.unassign(second)
+        XCTAssertEqual(work(p, first), 9600, "Pat takes the work back")
+        XCTAssertEqual(p.t(job).duration.minutes, 4800)
+    }
+
+    /// R-009: fixed work (always effort-driven in Project), two people with 8 h each; add a third.
+    func testFixedWorkIsAlwaysEffortDriven() {
+        var job = 0
+        var p = plan { p in job = p.add("Job", 1) }
+        p.edit(job) { $0.type = .fixedWork }
+        let people = ["Pat", "Sam", "Extra"].map { p.addResource(name: $0) }
+        let a = p.assign(resource: people[0], to: job)!
+        _ = p.assign(resource: people[1], to: job)
+        XCTAssertEqual(p.t(job).work, 960)
+        XCTAssertEqual(p.t(job).duration.minutes, 480)
+        let c = p.assign(resource: people[2], to: job)!
+        XCTAssertEqual(work(p, a), 320, "5 h 20")
+        XCTAssertEqual(work(p, c), 320)
+        XCTAssertEqual(p.t(job).work, 960)
+        XCTAssertEqual(p.t(job).duration.minutes, 320, "5 h 20")
+    }
+
+    func testFixedDurationEffortDrivenKeepsTheDurationAndLowersUnits() {
+        var job = 0
+        var p = plan { p in job = p.add("Job", 3) }
+        p.edit(job) {
+            $0.type = .fixedDuration
+            $0.isEffortDriven = true
+        }
+        let pat = p.addResource(name: "Pat"), sam = p.addResource(name: "Sam")
+        let a = p.assign(resource: pat, to: job)!
+        let b = p.assign(resource: sam, to: job)!
+        XCTAssertEqual(p.t(job).duration.minutes, 1440)
+        XCTAssertEqual(work(p, a), 720)
+        XCTAssertEqual(work(p, b), 720)
+        XCTAssertEqual(units(p, a), 0.5, accuracy: 0.000_1)
+        XCTAssertEqual(units(p, b), 0.5, accuracy: 0.000_1)
+    }
+
+    func testNotEffortDrivenAddsWork() {
+        var job = 0
+        var p = plan { p in job = p.add("Job", 2) }
+        let pat = p.addResource(name: "Pat"), sam = p.addResource(name: "Sam")
+        _ = p.assign(resource: pat, to: job)
+        _ = p.assign(resource: sam, to: job)
+        XCTAssertEqual(p.t(job).work, 1920, "each person works the whole duration")
+        XCTAssertEqual(p.t(job).duration.minutes, 960)
+    }
 }
