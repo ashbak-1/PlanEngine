@@ -1,0 +1,4 @@
+# Differences between PlanKit and Microsoft Project that are explained and accepted.
+# One per line: case | item | field | reason
+# Use * as the case to match every case. Every line needs your approval before
+# release (docs/CONFORMANCE.md, section 5). Empty until the first Project run.
