@@ -7,7 +7,7 @@ import Foundation
 public enum CSVExport {
     public static let header = [
         "ID", "Outline", "Name", "Duration", "Start", "Finish", "% Complete", "Predecessors",
-        "Resources", "Baseline Start", "Baseline Finish", "Total Slack (days)", "Critical",
+        "Resources", "Cost", "Baseline Start", "Baseline Finish", "Total Slack (days)", "Critical",
     ]
 
     /// UTF-8 with a byte-order mark, so Excel reads the encoding correctly.
@@ -49,6 +49,7 @@ public enum CSVExport {
                 "\(task.percentComplete)%",
                 predecessors.joined(separator: ";"),
                 resources.joined(separator: ";"),
+                String(format: "%.2f", task.cost),
                 saved?.start?.dateTimeText ?? "",
                 saved?.finish?.dateTimeText ?? "",
                 PlanDuration.numberText(slackDays),

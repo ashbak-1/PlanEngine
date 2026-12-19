@@ -212,12 +212,46 @@ public enum MSPDIWriter {
         if let finish = task.actualFinish { owned.append(XMLItem.leaf("ActualFinish", finish)) }
         if let date = task.constraint.date, task.constraint.kind.needsDate { owned.append(XMLItem.leaf("ConstraintDate", date)) }
         if let deadline = task.deadline { owned.append(XMLItem.leaf("Deadline", deadline)) }
+        owned += [
+            XMLItem.leaf("FixedCost", money(task.fixedCost)),
+            XMLItem.leaf("FixedCostAccrual", task.fixedCostAccrual.rawValue),
+            XMLItem.leaf("Cost", money(task.cost)),
+            XMLItem.leaf("ActualCost", money(task.actualCost)),
+            XMLItem.leaf("RemainingCost", money(max(0, task.cost - task.actualCost))),
+        ]
+        if task.ignoresResourceCalendars { owned.append(XMLItem.leaf("IgnoreResourceCalendar", true)) }
+        if task.levelingDelay.minutes > 0 {
+            let (value, format) = levelingDelay(task.levelingDelay, sizes: sizes)
+            owned.append(XMLItem.leaf("LevelingDelay", value))
+            owned.append(XMLItem.leaf("LevelingDelayFormat", format))
+        }
         if !task.notes.isEmpty { owned.append(XMLItem.leaf("Notes", task.notes)) }
         for link in task.predecessors { owned.append(predecessorLink(link)) }
         for number in task.baselines.keys.sorted() {
             if let baseline = task.baselines[number] { owned.append(self.baseline(baseline, number: number)) }
         }
-        return XMLItem("Task", children: SchemaOrder.merge(owned, task.passThrough, order: MSPDISchema.taskOrder))
+        var kept = task.passThrough
+        if task.isManual {
+            // Not in Microsoft's published schema pages: written right after Name (SPEC 4.4) [verify].
+            let nameOrder = Double(MSPDISchema.taskOrder.firstIndex(of: "Name") ?? 2)
+            kept.append(PassThrough(node: XMLItem.leaf("Manual", true), order: nameOrder + 0.002))
+        }
+        return XMLItem("Task", children: SchemaOrder.merge(owned, kept, order: MSPDISchema.taskOrder))
+    }
+
+    /// Money with at most two decimals.
+    static func money(_ value: Double) -> Double {
+        (value * 100).rounded() / 100
+    }
+
+    /// A levelling delay in its format's unit, as Microsoft's example writes it,
+    /// falling back to minutes when it is not a whole number of that unit.
+    static func levelingDelay(_ delay: PlanDuration, sizes: UnitSizes) -> (Int, Int) {
+        let amount = delay.value(sizes)
+        if abs(amount - amount.rounded()) < 0.000_001 {
+            return (Int(amount.rounded()), DurationFormatCode.of(delay).code)
+        }
+        return (delay.minutes, delay.isElapsed ? 4 : 3)
     }
 
     static func predecessorLink(_ link: Dependency) -> XMLItem {
@@ -242,7 +276,7 @@ public enum MSPDIWriter {
             owned.append(XMLItem.leaf("DurationFormat", DurationFormatCode.of(duration).code))
         }
         if let work = baseline.work { owned.append(XMLItem.leaf("Work", XSDDuration.text(minutes: work))) }
-        if let cost = baseline.cost { owned.append(XMLItem.leaf("Cost", cost)) }
+        if let cost = baseline.cost { owned.append(XMLItem.leaf("Cost", money(cost))) }
         return XMLItem("Baseline", children: SchemaOrder.merge(owned, baseline.passThrough, order: MSPDISchema.taskBaselineOrder))
     }
 
@@ -253,7 +287,7 @@ public enum MSPDIWriter {
             XMLItem.leaf("UID", resource.uid),
             XMLItem.leaf("ID", id),
             XMLItem.leaf("Name", resource.name),
-            XMLItem.leaf("Type", resource.type == .material ? 0 : 1),
+            XMLItem.leaf("Type", resource.type.rawValue),
             XMLItem.leaf("IsNull", false),
             XMLItem.leaf("MaxUnits", resource.maxUnits),
         ]
@@ -266,6 +300,14 @@ public enum MSPDIWriter {
         if let calendarUID = resource.calendarUID { owned.append(XMLItem.leaf("CalendarUID", calendarUID)) }
         if !resource.notes.isEmpty { owned.append(XMLItem.leaf("Notes", resource.notes)) }
         if resource.type == .cost { owned.append(XMLItem.leaf("IsCostResource", true)) }
+        owned += [
+            XMLItem.leaf("StandardRate", resource.standardRate),
+            XMLItem.leaf("StandardRateFormat", resource.standardRateFormat),
+            XMLItem.leaf("OvertimeRate", resource.overtimeRate),
+            XMLItem.leaf("CostPerUse", money(resource.costPerUse)),
+            XMLItem.leaf("Cost", money(resource.cost)),
+            XMLItem.leaf("Work", XSDDuration.text(minutes: resource.work)),
+        ]
         return XMLItem("Resource", children: SchemaOrder.merge(owned, resource.passThrough, order: MSPDISchema.resourceOrder))
     }
 
@@ -284,6 +326,9 @@ public enum MSPDIWriter {
             XMLItem.leaf("Start", assignment.start),
             XMLItem.leaf("Units", assignment.units),
             XMLItem.leaf("Work", XSDDuration.text(minutes: assignment.work)),
+            XMLItem.leaf("Cost", money(assignment.cost)),
+            XMLItem.leaf("ActualCost", money(assignment.actualCost)),
+            XMLItem.leaf("RemainingCost", money(max(0, assignment.cost - assignment.actualCost))),
         ]
         if let start = task?.actualStart { owned.append(XMLItem.leaf("ActualStart", start)) }
         if let finish = task?.actualFinish { owned.append(XMLItem.leaf("ActualFinish", finish)) }

@@ -9,6 +9,8 @@
 public final class WorkingTime {
     private let chain: [ProjectCalendar]
     private let isElapsed: Bool
+    /// When set, working time is only where every part has working time.
+    private let parts: [WorkingTime]
     private var cache: [Int: DaySchedule] = [:]
 
     /// Set when a calculation found no working time within ten years and fell
@@ -32,6 +34,15 @@ public final class WorkingTime {
         }
         self.chain = chain
         self.isElapsed = false
+        self.parts = []
+    }
+
+    /// Working time common to all of `parts`, for a task calendar combined with
+    /// a resource calendar (SPEC 6.6).
+    public init(intersecting parts: [WorkingTime]) {
+        self.chain = []
+        self.isElapsed = false
+        self.parts = parts
     }
 
     public convenience init(calendar: ProjectCalendar, others: [ProjectCalendar] = []) {
@@ -41,6 +52,7 @@ public final class WorkingTime {
     private init(elapsed: Bool) {
         self.chain = []
         self.isElapsed = elapsed
+        self.parts = []
     }
 
     /// The 24 x 7 clock.
@@ -57,6 +69,13 @@ public final class WorkingTime {
     }
 
     private func resolve(_ day: Int) -> DaySchedule {
+        if !parts.isEmpty {
+            var common = parts[0].schedule(onDay: day).intervals
+            for part in parts.dropFirst() {
+                common = WorkingTime.intersect(common, part.schedule(onDay: day).intervals)
+            }
+            return DaySchedule(common)
+        }
         for calendar in chain {
             if let exception = calendar.exceptions.last(where: { $0.matches(day: day) }) {
                 return exception.schedule
@@ -76,6 +95,22 @@ public final class WorkingTime {
     }
 
     public func isWorkingDay(_ day: Int) -> Bool { schedule(onDay: day).isWorking }
+
+    /// Whether this clock or any of its parts gave up and counted 24 x 7.
+    public var anyFellBack: Bool { fellBackToElapsed || parts.contains { $0.anyFellBack } }
+
+    static func intersect(_ a: [WorkInterval], _ b: [WorkInterval]) -> [WorkInterval] {
+        var out: [WorkInterval] = []
+        var i = 0
+        var j = 0
+        while i < a.count && j < b.count {
+            let start = max(a[i].start, b[j].start)
+            let end = min(a[i].end, b[j].end)
+            if end > start { out.append(WorkInterval(start: start, end: end)) }
+            if a[i].end < b[j].end { i += 1 } else { j += 1 }
+        }
+        return out
+    }
 
     // MARK: Moving through working time
 

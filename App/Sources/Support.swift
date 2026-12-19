@@ -40,6 +40,27 @@ enum Format {
     static func percent(_ units: Double) -> String {
         "\(Int((units * 100).rounded()))%"
     }
+
+    private static let moneyFormatter: NumberFormatter = {
+        let formatter = NumberFormatter()
+        formatter.numberStyle = .decimal
+        formatter.minimumFractionDigits = 2
+        formatter.maximumFractionDigits = 2
+        return formatter
+    }()
+
+    /// "$1,234.56" with the plan's currency symbol.
+    static func money(_ value: Double, _ project: Project) -> String {
+        let text = moneyFormatter.string(from: NSNumber(value: value)) ?? String(format: "%.2f", value)
+        return project.currencySymbol + text
+    }
+
+    /// Reads "1,234.5", "$80" or "80/h" as a number; nil if it is not one.
+    static func number(_ text: String) -> Double? {
+        let cleaned = text.filter { $0.isNumber || $0 == "." || $0 == "-" }
+        guard !cleaned.isEmpty, let value = Double(cleaned), value.isFinite else { return nil }
+        return value
+    }
 }
 
 /// Picks a plan date. The picker runs in UTC so the wall-clock reading is what is stored.
@@ -61,18 +82,30 @@ struct WallTimePicker: View {
 struct CommitField: View {
     let title: String
     let value: String
+    let showsLabel: Bool
     let commit: (String) -> Bool
 
     @State private var text = ""
     @FocusState private var focused: Bool
 
-    init(title: String, value: String, commit: @escaping (String) -> Bool) {
+    init(title: String, value: String, showsLabel: Bool = true, commit: @escaping (String) -> Bool) {
         self.title = title
         self.value = value
+        self.showsLabel = showsLabel
         self.commit = commit
     }
 
     var body: some View {
+        if showsLabel {
+            LabeledContent(title) {
+                field.multilineTextAlignment(.trailing)
+            }
+        } else {
+            field
+        }
+    }
+
+    private var field: some View {
         TextField(title, text: $text)
             .focused($focused)
             .onAppear { text = value }
@@ -89,18 +122,6 @@ struct CommitField: View {
     private func save() {
         guard text != value else { return }
         if !commit(text) { text = value }
-    }
-}
-
-/// Shown above a plan that is scheduled from its finish date (SPEC 6.1).
-struct ReadOnlyBanner: View {
-    var body: some View {
-        Label("This plan is scheduled from its finish date. This version shows it read-only.",
-              systemImage: "lock.fill")
-            .font(.callout)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(8)
-            .background(Color.yellow.opacity(0.25))
     }
 }
 
@@ -129,4 +150,11 @@ enum Zoom: String, CaseIterable, Identifiable {
 enum PlanSheet: String, Identifiable {
     case settings, resources
     var id: String { rawValue }
+}
+
+enum PlanDurationText {
+    /// "40", "2.5": a number without trailing zeros.
+    static func number(_ value: Double) -> String {
+        value == value.rounded() ? String(Int(value)) : String(value)
+    }
 }

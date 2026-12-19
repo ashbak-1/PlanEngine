@@ -16,6 +16,7 @@ struct CompactPlanView: View {
     @State private var sheet: PlanSheet?
     @State private var csv: CSVFile?
     @State private var exportingCSV = false
+    @State private var levelingReport: LevelingReport?
 
     init(project: Binding<Project>) {
         _project = project
@@ -24,9 +25,6 @@ struct CompactPlanView: View {
     var body: some View {
         NavigationStack(path: $path) {
             List {
-                if project.isReadOnly {
-                    ReadOnlyBanner().listRowInsets(EdgeInsets())
-                }
                 ForEach(project.tasks) { task in
                     NavigationLink(value: task.uid) {
                         CompactTaskRow(task: task, sizes: project.unitSizes)
@@ -35,7 +33,6 @@ struct CompactPlanView: View {
                 .onDelete { offsets in
                     project.deleteTasks(Set(offsets.map { project.tasks[$0].uid }))
                 }
-                .deleteDisabled(project.isReadOnly)
             }
             .listStyle(.plain)
             .overlay {
@@ -58,12 +55,13 @@ struct CompactPlanView: View {
                     } label: {
                         Label("Add Task", systemImage: "plus")
                     }
-                    .disabled(project.isReadOnly)
                 }
                 ToolbarItem(placement: .topBarLeading) {
                     Menu {
                         Button("Gantt Chart") { showingChart = true }
                         Button("Set Baseline") { project.setBaseline(0) }
+                        Button("Level Resources") { levelingReport = project.levelResources() }
+                        Button("Clear Levelling") { project.clearLeveling() }
                         Button("Project Settings…") { sheet = .settings }
                         Button("Resources…") { sheet = .resources }
                         Button("Export Task List as CSV…") {
@@ -87,6 +85,11 @@ struct CompactPlanView: View {
         }
         .fileExporter(isPresented: $exportingCSV, document: csv, contentType: .commaSeparatedText,
                       defaultFilename: "\(project.name) tasks") { _ in }
+        .alert("Levelling", isPresented: Binding(get: { levelingReport != nil }, set: { if !$0 { levelingReport = nil } })) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text(levelingReport?.summary ?? "")
+        }
     }
 }
 

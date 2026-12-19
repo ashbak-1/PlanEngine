@@ -28,6 +28,7 @@ extension Project {
         let length = duration ?? PlanDuration(minutes: minutesPerDay, unit: .days, isEstimated: true)
         var task = PlanTask(uid: newUID, name: name, outlineLevel: level, duration: length, start: startDate)
         task.isMilestone = length.minutes == 0
+        if !scheduleFromStart { task.constraint = Constraint(.asLateAsPossible) }
         tasks.insert(task, at: position)
         reschedule()
         return newUID
@@ -213,6 +214,37 @@ extension Project {
         return false
     }
 
+    // MARK: Manual scheduling (SPEC 6.9)
+
+    /// Switches a task between manual and automatic scheduling. A task switched
+    /// to manual keeps its current start.
+    public mutating func setManual(_ uid: Int, _ isManual: Bool) {
+        guard let index = taskIndex(uid: uid), !tasks[index].isSummary else { return }
+        tasks[index].isManual = isManual
+        tasks[index].manualStart = isManual ? tasks[index].start : nil
+        reschedule()
+    }
+
+    /// Moves a manually scheduled task.
+    public mutating func setManualStart(_ uid: Int, _ start: WallTime) {
+        guard let index = taskIndex(uid: uid), tasks[index].isManual else { return }
+        tasks[index].manualStart = start
+        reschedule()
+    }
+
+    /// Switches between scheduling from the start date and from the finish date (SPEC 6.11).
+    public mutating func setScheduleFromStart(_ fromStart: Bool) {
+        guard fromStart != scheduleFromStart else { return }
+        scheduleFromStart = fromStart
+        reschedule()
+    }
+
+    /// The fixed finish of a plan scheduled from its finish date.
+    public mutating func setFinishDate(_ date: WallTime) {
+        finishDate = date
+        reschedule()
+    }
+
     // MARK: Baselines
 
     /// Copies each task's current start, finish, duration and work into baseline `number` (0 to 10).
@@ -221,7 +253,7 @@ extension Project {
         for index in tasks.indices {
             let task = tasks[index]
             tasks[index].baselines[number] = Baseline(start: task.start, finish: task.finish,
-                                                      duration: task.duration, work: task.work)
+                                                      duration: task.duration, work: task.work, cost: task.cost)
         }
     }
 
@@ -263,6 +295,47 @@ extension Project {
         assignments.append(Assignment(uid: uid, taskUID: taskUID, resourceUID: resourceUID, units: units, work: work))
         reschedule()
         return uid
+    }
+
+    /// The amount of a cost resource's assignment (SPEC 5.6).
+    public mutating func setCostAmount(_ assignmentUID: Int, _ amount: Double) {
+        guard let index = assignments.firstIndex(where: { $0.uid == assignmentUID }) else { return }
+        assignments[index].costAmount = max(0, amount)
+        reschedule()
+    }
+
+    /// Adds days off (or other changed time) to a resource's own calendar,
+    /// creating it from the project calendar if the resource has none.
+    public mutating func addResourceException(_ resourceUID: Int, _ exception: CalendarException) {
+        guard let index = resources.firstIndex(where: { $0.uid == resourceUID }) else { return }
+        let calendarIndex: Int
+        if let uid = resources[index].calendarUID,
+           let existing = calendars.firstIndex(where: { $0.uid == uid }), !calendars[existing].isBaseCalendar {
+            calendarIndex = existing
+        } else {
+            let uid = nextCalendarUID
+            calendars.append(ProjectCalendar(uid: uid, name: resources[index].name,
+                                             baseCalendarUID: resources[index].calendarUID ?? calendarUID))
+            resources[index].calendarUID = uid
+            calendarIndex = calendars.count - 1
+        }
+        calendars[calendarIndex].exceptions.append(exception)
+        reschedule()
+    }
+
+    /// The days off and other exceptions on a resource's own calendar.
+    public func resourceExceptions(_ resourceUID: Int) -> [CalendarException] {
+        guard let uid = resource(uid: resourceUID)?.calendarUID, let own = self.calendar(uid: uid),
+              !own.isBaseCalendar else { return [] }
+        return own.exceptions
+    }
+
+    public mutating func removeResourceException(_ resourceUID: Int, at position: Int) {
+        guard let uid = resource(uid: resourceUID)?.calendarUID,
+              let index = calendars.firstIndex(where: { $0.uid == uid }), !calendars[index].isBaseCalendar,
+              calendars[index].exceptions.indices.contains(position) else { return }
+        calendars[index].exceptions.remove(at: position)
+        reschedule()
     }
 
     public mutating func unassign(_ assignmentUID: Int) {

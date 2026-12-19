@@ -26,6 +26,7 @@ public struct GanttChart: Sendable {
         public var baselineEnd: Double?
         public var deadline: Double?
         public var isCritical: Bool
+        public var isManual: Bool
         public var isLate: Bool
         public var hasChildren: Bool
         public var isCollapsed: Bool
@@ -77,6 +78,7 @@ public struct GanttChart: Sendable {
                 baselineStart: saved?.start.map(x), baselineEnd: saved?.finish.map(x),
                 deadline: task.deadline.map(x),
                 isCritical: task.isCritical,
+                isManual: task.isManual,
                 isLate: task.deadline.map { task.finish > $0 } ?? false,
                 hasChildren: task.isSummary,
                 isCollapsed: task.isSummary && collapsed.contains(task.uid)))

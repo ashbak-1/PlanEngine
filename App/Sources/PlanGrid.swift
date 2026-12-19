@@ -53,6 +53,7 @@ struct PlanGrid: View {
                     .frame(maxWidth: .infinity, minHeight: Self.headerHeight, maxHeight: Self.headerHeight)
                     .clipped()
             }
+            .frame(height: Self.headerHeight)
             Divider()
             if chart.bars.isEmpty {
                 ContentUnavailableView("No Tasks", systemImage: "calendar.badge.plus",
