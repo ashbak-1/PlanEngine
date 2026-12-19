@@ -515,9 +515,11 @@ A deadline limits the late finish: LF ≤ deadline. It never moves the task.
 
 ### 6.6 Calendars used
 
-- A task without work-resource assignments, or with
-  `ignoresResourceCalendars` set, is scheduled on its task calendar if it has
-  one, otherwise the project calendar.
+- A task without work-resource assignments is scheduled on its task calendar
+  if it has one, otherwise the project calendar. So is a task with
+  `ignoresResourceCalendars` set, but only when it has a task calendar: without
+  one the setting does nothing, as in Project (run 2b, R-004 set it on a task
+  without a calendar and Project still used a part-time person's calendar).
 - Otherwise each work assignment with units above 0 is scheduled on its
   resource's calendar (the project calendar if the resource has none),
   intersected with the task calendar when the task has one. The task starts
@@ -600,6 +602,16 @@ What run 2 shows about scheduling, to be implemented in phase 2:
 - It is never critical; its total slack is its late finish (from its
   successors, as a zero-length task) minus its own early finish, so it is
   often negative (K-002: −2 days).
+
+### 6.13 Fixed-duration work on people's calendars (phase 5)
+
+Run 2b, R-004: a fixed-duration task of 2 weeks with two people at 50% saved
+24 hours for the person who works Monday to Wednesday and 40 for the one who
+works every weekday. Project keeps the duration and units and gives each
+assignment units × that person's working time within the task, finishing on
+their last working day (11 March for the part-time person). The file said 40
+hours each; Project's figure wins. PlanKit today gives both people the task's
+dates and units × duration; phase 5 changes that.
 
 ## 7. Editing operations
 

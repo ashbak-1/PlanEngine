@@ -38,6 +38,25 @@ def number(text, default=0.0):
         return default
 
 
+def minutes(text):
+    """Minutes in an XML duration such as PT80H0M0S; 0 for none."""
+    if not text:
+        return 0.0
+    sign = -1.0 if text.startswith("-") else 1.0
+    total, num, in_time = 0.0, "", False
+    for ch in text.lstrip("-").upper():
+        if ch == "T":
+            in_time = True
+        elif ch.isdigit() or ch == ".":
+            num += ch
+        else:
+            value = float(num or 0)
+            num = ""
+            total += {"D": 1440.0, "H": 60.0, "S": 1 / 60.0}.get(ch, 1.0 if in_time else 43200.0) * value \
+                if ch in "DHMS" else 0.0
+    return sign * total
+
+
 def actions():
     out = collections.defaultdict(list)
     with open(os.path.join(INPUTS, "manifest.csv"), encoding="utf-8") as f:
@@ -78,7 +97,42 @@ def check(name, edits, input_path, result_path):
         t = by_name.get(e[1])
         if e[0] == "assign" and t is not None and effort_driven(t):
             (units_edited if t.findtext(NS + "Type") == "1" else duration_edited).add(e[1])
+    resources_in = {r.findtext(NS + "UID"): r for r in children(a, "Resources", "Resource")}
+
+    def work_resource(uid):
+        r = resources_in.get(uid)
+        return r is not None and uid not in cost_resources and r.findtext(NS + "Type") != "0"
+
+    people = {k[0] for k in assignments_in if work_resource(k[1])}
     issues = []
+    # A duration the case sets must stay, on a task no person works on (with people
+    # the case's own rules apply). Project dropped them on cost-only tasks (run 2b).
+    for e in edits:
+        t = by_name.get(e[1])
+        if e[0] != "duration" or t is None or t.findtext(NS + "UID") in people or "level" in kinds:
+            continue
+        u = tasks_out.get(t.findtext(NS + "UID"))
+        if u is not None and abs(minutes(u.findtext(NS + "Duration")) - number(e[2])) > 0.5:
+            issues.append(f"{e[1]}: the case sets duration {e[2]} minutes; Project saved {u.findtext(NS + 'Duration')}")
+    # A baseline the case saves before any other edit records the plan as the input
+    # file describes it: run 2's E-011, E-017 and E-020 recorded the 1-hour duration
+    # Project's import gave a material-only task, then the edit hid it.
+    before = []
+    for e in edits:
+        if e[0] in ("duration", "assign", "split", "overtime", "level", "link", "consolidate", "recurring"):
+            break
+        if e[0] == "baseline":
+            before.append(e[1])
+    for number_text in before:
+        for uid, t in tasks_in.items():
+            u = tasks_out.get(uid)
+            if u is None or u.findtext(NS + "Summary") == "1" or uid in contoured or t.findtext(NS + "Duration") is None:
+                continue
+            for bl in u.findall(NS + "Baseline"):
+                if (bl.findtext(NS + "Number") or "0") == number_text and bl.findtext(NS + "Duration") is not None \
+                        and abs(minutes(bl.findtext(NS + "Duration")) - minutes(t.findtext(NS + "Duration"))) > 0.5:
+                    issues.append(f"{t.findtext(NS + 'Name')}: baseline {number_text} duration "
+                                  f"{bl.findtext(NS + 'Duration')}, the input says {t.findtext(NS + 'Duration')}")
     for uid, t in tasks_in.items():
         u = tasks_out.get(uid)
         task = t.findtext(NS + "Name")
@@ -105,6 +159,9 @@ def check(name, edits, input_path, result_path):
         if k[1] in cost_resources:
             if abs(number(x.findtext(NS + "Cost")) - number(y.findtext(NS + "Cost"))) > 0.5:
                 issues.append(f"{task}: cost amount {x.findtext(NS + 'Cost')} became {y.findtext(NS + 'Cost')} (cents)")
+            if minutes(y.findtext(NS + "Work")) > 0:
+                # R-019 in run 2b: the import made the cost assignment a work assignment.
+                issues.append(f"{task}: cost resource {k[1]} given work {y.findtext(NS + 'Work')}")
             continue
         if task in units_edited or k[0] in contoured or x.findtext(NS + "Units") is None:
             continue
