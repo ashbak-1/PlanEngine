@@ -90,6 +90,179 @@ M-009,open,,,,position=last; start=earlier; successor=auto
 M-010,open,,,,position=last; start=earlier; successor=none
 M-011,open,,,,position=last; start=later; successor=auto
 M-012,open,,,,position=last; start=later; successor=none
+E-001,baseline,0,,,status=before; method=physical; evBaseline=0; progress=100; physical=0; costs=material; change=none; summary=no
+E-001,percent,A,100,,
+E-001,percent,C,100,,
+E-001,statusdate,2026-02-27T17:00:00,,,
+E-002,baseline,1,,,status=after; method=percent; evBaseline=1; progress=30; physical=60; costs=fixed start; change=longer; summary=no
+E-002,duration,A,3360,,
+E-002,percent,A,30,,
+E-002,percent,C,30,,
+E-002,statusdate,2026-03-31T17:00:00,,,
+E-003,baseline,0,,,status=during; method=percent; evBaseline=0; progress=0; physical=0; costs=rate+perUse; change=shorter; summary=yes
+E-003,duration,A,1440,,
+E-003,statusdate,2026-03-04T17:00:00,,,
+E-004,baseline,1,,,status=during; method=physical; evBaseline=1; progress=30; physical=60; costs=rate; change=none; summary=yes
+E-004,percent,A,30,,
+E-004,percent,C,30,,
+E-004,statusdate,2026-03-04T17:00:00,,,
+E-005,baseline,1,,,status=before; method=percent; evBaseline=1; progress=100; physical=60; costs=fixed prorated; change=shorter; summary=yes
+E-005,duration,A,1440,,
+E-005,percent,A,100,,
+E-005,percent,C,100,,
+E-005,statusdate,2026-02-27T17:00:00,,,
+E-006,baseline,0,,,status=after; method=physical; evBaseline=0; progress=0; physical=0; costs=fixed end; change=longer; summary=yes
+E-006,duration,A,3360,,
+E-006,statusdate,2026-03-31T17:00:00,,,
+E-007,baseline,0,,,status=during; method=physical; evBaseline=0; progress=30; physical=0; costs=fixed prorated; change=shorter; summary=no
+E-007,duration,A,1440,,
+E-007,percent,A,30,,
+E-007,percent,C,30,,
+E-007,statusdate,2026-03-04T17:00:00,,,
+E-008,baseline,1,,,status=before; method=percent; evBaseline=1; progress=0; physical=60; costs=fixed end; change=none; summary=no
+E-008,statusdate,2026-02-27T17:00:00,,,
+E-009,baseline,1,,,status=before; method=physical; evBaseline=1; progress=30; physical=60; costs=rate+perUse; change=longer; summary=no
+E-009,duration,A,3360,,
+E-009,percent,A,30,,
+E-009,percent,C,30,,
+E-009,statusdate,2026-02-27T17:00:00,,,
+E-010,baseline,1,,,status=after; method=percent; evBaseline=1; progress=100; physical=0; costs=rate; change=shorter; summary=no
+E-010,duration,A,1440,,
+E-010,percent,A,100,,
+E-010,percent,C,100,,
+E-010,statusdate,2026-03-31T17:00:00,,,
+E-011,baseline,1,,,status=during; method=percent; evBaseline=1; progress=100; physical=60; costs=material; change=longer; summary=yes
+E-011,duration,A,3360,,
+E-011,percent,A,100,,
+E-011,percent,C,100,,
+E-011,statusdate,2026-03-04T17:00:00,,,
+E-012,baseline,0,,,status=after; method=physical; evBaseline=0; progress=100; physical=0; costs=fixed start; change=none; summary=yes
+E-012,percent,A,100,,
+E-012,percent,C,100,,
+E-012,statusdate,2026-03-31T17:00:00,,,
+E-013,baseline,0,,,status=before; method=percent; evBaseline=0; progress=0; physical=60; costs=rate; change=longer; summary=no
+E-013,duration,A,3360,,
+E-013,statusdate,2026-02-27T17:00:00,,,
+E-014,baseline,0,,,status=during; method=physical; evBaseline=0; progress=100; physical=60; costs=fixed end; change=shorter; summary=no
+E-014,duration,A,1440,,
+E-014,percent,A,100,,
+E-014,percent,C,100,,
+E-014,statusdate,2026-03-04T17:00:00,,,
+E-015,baseline,0,,,status=after; method=percent; evBaseline=0; progress=0; physical=60; costs=fixed prorated; change=longer; summary=yes
+E-015,duration,A,3360,,
+E-015,statusdate,2026-03-31T17:00:00,,,
+E-016,baseline,0,,,status=before; method=percent; evBaseline=0; progress=0; physical=0; costs=fixed start; change=shorter; summary=yes
+E-016,duration,A,1440,,
+E-016,statusdate,2026-02-27T17:00:00,,,
+E-017,baseline,0,,,status=after; method=physical; evBaseline=0; progress=0; physical=60; costs=material; change=shorter; summary=no
+E-017,duration,A,1440,,
+E-017,statusdate,2026-03-31T17:00:00,,,
+E-018,baseline,0,,,status=after; method=physical; evBaseline=0; progress=100; physical=0; costs=rate+perUse; change=none; summary=yes
+E-018,percent,A,100,,
+E-018,percent,C,100,,
+E-018,statusdate,2026-03-31T17:00:00,,,
+E-019,baseline,0,,,status=after; method=percent; evBaseline=0; progress=30; physical=0; costs=fixed end; change=none; summary=no
+E-019,percent,A,30,,
+E-019,percent,C,30,,
+E-019,statusdate,2026-03-31T17:00:00,,,
+E-020,baseline,1,,,status=during; method=percent; evBaseline=1; progress=30; physical=0; costs=material; change=longer; summary=no
+E-020,duration,A,3360,,
+E-020,percent,A,30,,
+E-020,percent,C,30,,
+E-020,statusdate,2026-03-04T17:00:00,,,
+E-021,baseline,1,,,status=during; method=physical; evBaseline=1; progress=100; physical=0; costs=fixed prorated; change=none; summary=no
+E-021,percent,A,100,,
+E-021,percent,C,100,,
+E-021,statusdate,2026-03-04T17:00:00,,,
+E-022,baseline,1,,,status=during; method=percent; evBaseline=1; progress=0; physical=60; costs=fixed start; change=shorter; summary=yes
+E-022,duration,A,1440,,
+E-022,statusdate,2026-03-04T17:00:00,,,
+K-001,lag,B,A,100%,pctLag=FF+100%; inactive=middle; multiCritical=off; slackLimit=0; progress=100; summaryConstraint=SNET; paths=one
+K-001,percent,A,100,,
+K-002,lag,B,A,100%,pctLag=FF+100%; inactive=first; multiCritical=on; slackLimit=1; progress=0; summaryConstraint=none; paths=two
+K-003,lag,B,A,-25%,pctLag=FS-25%; inactive=none; multiCritical=off; slackLimit=2; progress=50; summaryConstraint=FNLT; paths=two
+K-003,percent,A,50,,
+K-004,lag,B,A,25%,pctLag=SS+25%; inactive=none; multiCritical=on; slackLimit=0; progress=50; summaryConstraint=none; paths=one
+K-004,percent,A,50,,
+K-005,lag,B,A,50%,pctLag=FS+50%; inactive=first; multiCritical=on; slackLimit=2; progress=100; summaryConstraint=FNLT; paths=one; Project refuses the edit
+K-005,percent,A,100,reject,
+K-006,open,,,,pctLag=none; inactive=none; multiCritical=off; slackLimit=1; progress=0; summaryConstraint=SNET; paths=one
+K-007,open,,,,pctLag=none; inactive=middle; multiCritical=on; slackLimit=0; progress=0; summaryConstraint=FNLT; paths=two
+K-008,lag,B,A,25%,pctLag=SS+25%; inactive=first; multiCritical=off; slackLimit=2; progress=0; summaryConstraint=SNET; paths=two
+K-009,lag,B,A,50%,pctLag=FS+50%; inactive=middle; multiCritical=off; slackLimit=1; progress=100; summaryConstraint=none; paths=two
+K-009,percent,A,100,,
+K-010,lag,B,A,-25%,pctLag=FS-25%; inactive=middle; multiCritical=on; slackLimit=1; progress=50; summaryConstraint=SNET; paths=one
+K-010,percent,A,50,,
+K-011,percent,A,50,reject,pctLag=none; inactive=first; multiCritical=on; slackLimit=2; progress=50; summaryConstraint=none; paths=one; Project refuses the edit
+K-012,lag,B,A,25%,pctLag=SS+25%; inactive=middle; multiCritical=off; slackLimit=1; progress=100; summaryConstraint=FNLT; paths=one
+K-012,percent,A,100,,
+K-013,lag,B,A,-25%,pctLag=FS-25%; inactive=first; multiCritical=off; slackLimit=0; progress=100; summaryConstraint=none; paths=two; Project refuses the edit
+K-013,percent,A,100,reject,
+K-014,lag,B,A,100%,pctLag=FF+100%; inactive=none; multiCritical=off; slackLimit=2; progress=100; summaryConstraint=FNLT; paths=one
+K-014,percent,A,100,,
+K-015,lag,B,A,50%,pctLag=FS+50%; inactive=none; multiCritical=on; slackLimit=0; progress=50; summaryConstraint=SNET; paths=one
+K-015,percent,A,50,,
+K-016,lag,B,A,50%,pctLag=FS+50%; inactive=middle; multiCritical=on; slackLimit=2; progress=0; summaryConstraint=FNLT; paths=one
+K-017,lag,B,A,-25%,pctLag=FS-25%; inactive=middle; multiCritical=on; slackLimit=1; progress=0; summaryConstraint=FNLT; paths=two
+K-018,percent,A,100,,pctLag=none; inactive=middle; multiCritical=off; slackLimit=2; progress=100; summaryConstraint=SNET; paths=one
+K-019,lag,B,A,100%,pctLag=FF+100%; inactive=middle; multiCritical=on; slackLimit=0; progress=50; summaryConstraint=FNLT; paths=two
+K-019,percent,A,50,,
+K-020,lag,B,A,-25%,pctLag=FS-25%; inactive=none; multiCritical=on; slackLimit=1; progress=100; summaryConstraint=FNLT; paths=one
+K-020,percent,A,100,,
+K-021,percent,A,50,,pctLag=none; inactive=middle; multiCritical=on; slackLimit=0; progress=50; summaryConstraint=SNET; paths=two
+V-001,level,id,1,10,order=id; withinSlack=1; canSplit=1; individual=0; tasks=4; priorities=one 1000; links=one FS; units=one 50%
+V-002,level,priority,0,11,order=priority; withinSlack=0; canSplit=1; individual=1; tasks=3; priorities=equal; links=none; units=all 100%
+V-003,level,standard,1,00,order=standard; withinSlack=1; canSplit=0; individual=0; tasks=3; priorities=one higher; links=none; units=all 100%
+V-004,level,standard,0,01,order=standard; withinSlack=0; canSplit=0; individual=1; tasks=4; priorities=equal; links=one FS; units=one 50%
+V-005,level,id,0,01,order=id; withinSlack=0; canSplit=0; individual=1; tasks=3; priorities=one 1000; links=none; units=all 100%
+V-006,level,priority,1,11,order=priority; withinSlack=1; canSplit=1; individual=1; tasks=4; priorities=one higher; links=one FS; units=all 100%
+V-007,level,priority,0,00,order=priority; withinSlack=0; canSplit=0; individual=0; tasks=4; priorities=one higher; links=none; units=one 50%
+V-008,level,id,1,10,order=id; withinSlack=1; canSplit=1; individual=0; tasks=3; priorities=equal; links=one FS; units=one 50%
+V-009,level,standard,1,11,order=standard; withinSlack=1; canSplit=1; individual=1; tasks=4; priorities=one 1000; links=none; units=all 100%
+V-010,level,priority,1,10,order=priority; withinSlack=1; canSplit=1; individual=0; tasks=4; priorities=one 1000; links=one FS; units=one 50%
+V-011,level,id,1,11,order=id; withinSlack=1; canSplit=1; individual=1; tasks=3; priorities=one higher; links=one FS; units=all 100%
+O-001,overtime,Job,Pat,480,table=B; rateChange=none; overtime=8h; otRate=150/h; perUse=0; material=yes; progress=0; dur=2d
+O-002,overtime,Job,Pat,240,table=E; rateChange=mid-task; overtime=4h; otRate=150/h; perUse=25; material=no; progress=50; dur=5d
+O-002,percent,Job,50,,
+O-003,open,,,,table=A; rateChange=none; overtime=0; otRate=0; perUse=25; material=yes; progress=0; dur=5d
+O-004,percent,Job,50,,table=C; rateChange=mid-task; overtime=0; otRate=0; perUse=0; material=no; progress=50; dur=2d
+O-005,overtime,Job,Pat,480,table=D; rateChange=mid-task; overtime=8h; otRate=0; perUse=25; material=yes; progress=50; dur=5d
+O-005,percent,Job,50,,
+O-006,overtime,Job,Pat,240,table=D; rateChange=none; overtime=4h; otRate=0; perUse=0; material=no; progress=0; dur=2d
+O-007,overtime,Job,Pat,240,table=C; rateChange=none; overtime=4h; otRate=150/h; perUse=25; material=yes; progress=0; dur=5d
+O-008,overtime,Job,Pat,480,table=A; rateChange=mid-task; overtime=8h; otRate=150/h; perUse=25; material=no; progress=0; dur=2d
+O-009,percent,Job,50,,table=B; rateChange=none; overtime=0; otRate=0; perUse=0; material=no; progress=50; dur=5d
+O-010,open,,,,table=E; rateChange=none; overtime=0; otRate=0; perUse=0; material=yes; progress=0; dur=2d
+O-011,overtime,Job,Pat,240,table=B; rateChange=mid-task; overtime=4h; otRate=150/h; perUse=25; material=no; progress=0; dur=2d
+O-012,percent,Job,50,,table=D; rateChange=none; overtime=0; otRate=150/h; perUse=25; material=yes; progress=50; dur=2d
+O-013,overtime,Job,Pat,240,table=A; rateChange=none; overtime=4h; otRate=0; perUse=0; material=no; progress=50; dur=5d
+O-013,percent,Job,50,,
+O-014,overtime,Job,Pat,480,table=C; rateChange=none; overtime=8h; otRate=0; perUse=25; material=no; progress=0; dur=2d
+O-015,overtime,Job,Pat,480,table=E; rateChange=none; overtime=8h; otRate=150/h; perUse=0; material=yes; progress=0; dur=5d
+C-001,split,Job,2026-03-04T08:00:00,2026-03-06T08:00:00,contour=flat; split=2 days; availability=full; units=50%; dur=5d; type=fixed work
+C-002,split,Job,2026-03-04T08:00:00,2026-03-05T08:00:00,contour=late; split=1 day; availability=50% week 2; units=100%; dur=5d; type=fixed units
+C-003,open,,,,contour=early; split=none; availability=none on day 3; units=100%; dur=10d; type=fixed work
+C-004,split,Job,2026-03-04T08:00:00,2026-03-06T08:00:00,contour=double; split=2 days; availability=50% week 2; units=50%; dur=10d; type=fixed units
+C-005,open,,,,contour=turtle; split=none; availability=none on day 3; units=50%; dur=5d; type=fixed units
+C-006,split,Job,2026-03-04T08:00:00,2026-03-05T08:00:00,contour=bell; split=1 day; availability=full; units=50%; dur=10d; type=fixed units
+C-007,open,,,,contour=double; split=none; availability=full; units=100%; dur=5d; type=fixed work
+C-008,split,Job,2026-03-04T08:00:00,2026-03-05T08:00:00,contour=front; split=1 day; availability=none on day 3; units=50%; dur=5d; type=fixed work
+C-009,split,Job,2026-03-04T08:00:00,2026-03-06T08:00:00,contour=bell; split=2 days; availability=none on day 3; units=100%; dur=5d; type=fixed work
+C-010,open,,,,contour=back; split=none; availability=50% week 2; units=100%; dur=5d; type=fixed work
+C-011,open,,,,contour=late; split=none; availability=full; units=50%; dur=10d; type=fixed work
+C-012,split,Job,2026-03-04T08:00:00,2026-03-06T08:00:00,contour=front; split=2 days; availability=50% week 2; units=100%; dur=10d; type=fixed units
+C-013,open,,,,contour=flat; split=none; availability=50% week 2; units=100%; dur=10d; type=fixed units
+C-014,split,Job,2026-03-04T08:00:00,2026-03-05T08:00:00,contour=early; split=1 day; availability=full; units=50%; dur=5d; type=fixed units
+C-015,split,Job,2026-03-04T08:00:00,2026-03-06T08:00:00,contour=turtle; split=2 days; availability=50% week 2; units=100%; dur=10d; type=fixed work
+C-016,split,Job,2026-03-04T08:00:00,2026-03-05T08:00:00,contour=back; split=1 day; availability=full; units=50%; dur=10d; type=fixed units
+C-017,split,Job,2026-03-04T08:00:00,2026-03-05T08:00:00,contour=turtle; split=1 day; availability=full; units=100%; dur=10d; type=fixed work
+C-018,open,,,,contour=front; split=none; availability=full; units=100%; dur=10d; type=fixed units
+C-019,open,,,,contour=bell; split=none; availability=50% week 2; units=50%; dur=10d; type=fixed units
+C-020,split,Job,2026-03-04T08:00:00,2026-03-05T08:00:00,contour=double; split=1 day; availability=none on day 3; units=50%; dur=5d; type=fixed units
+C-021,split,Job,2026-03-04T08:00:00,2026-03-06T08:00:00,contour=early; split=2 days; availability=50% week 2; units=50%; dur=10d; type=fixed units
+C-022,split,Job,2026-03-04T08:00:00,2026-03-06T08:00:00,contour=late; split=2 days; availability=none on day 3; units=100%; dur=10d; type=fixed units
+C-023,split,Job,2026-03-04T08:00:00,2026-03-06T08:00:00,contour=back; split=2 days; availability=none on day 3; units=50%; dur=10d; type=fixed work
+C-024,split,Job,2026-03-04T08:00:00,2026-03-05T08:00:00,contour=flat; split=1 day; availability=none on day 3; units=100%; dur=10d; type=fixed work
 X-001,percent,Task 3,100,,"random plan, seed 1, 26 tasks"
 X-001,percent,Task 21,50,,
 X-001,percent,Task 24,25,,
@@ -180,3 +353,39 @@ X-029,percent,Task 35,25,,
 X-030,percent,Task 4,100,,"random plan, seed 30, 49 tasks"
 X-030,percent,Task 22,25,,
 X-030,percent,Task 44,25,,
+F-001,percent,Alpha,100,,formula Number1 = [Duration]/480
+F-001,percent,Beta,40,,
+F-002,percent,Alpha,100,,formula Number1 = [Cost]*1.1
+F-002,percent,Beta,40,,
+F-003,percent,Alpha,100,,"formula Text1 = IIf([% Complete]=100;""Done"";IIf([% Complete]>0;""Started"";""Not started""))"
+F-003,percent,Beta,40,,
+F-004,percent,Alpha,100,,formula Flag1 = [Total Slack]<=0
+F-004,percent,Beta,40,,
+F-005,percent,Alpha,100,,formula Duration1 = [Duration]*2
+F-005,percent,Beta,40,,
+F-006,percent,Alpha,100,,formula Date1 = ProjDateAdd([Start];2400)
+F-006,percent,Beta,40,,
+F-007,percent,Alpha,100,,formula Number1 = ProjDateDiff([Start];[Finish])/480
+F-007,percent,Beta,40,,
+F-008,percent,Alpha,100,,"formula Text1 = [Name] & "" ("" & Format([Duration]/480;""0.0"") & ""d)"""
+F-008,percent,Beta,40,,
+F-009,percent,Alpha,100,,"formula Number1 = DateDiff(""d"";[Start];[Finish])"
+F-009,percent,Beta,40,,
+F-010,percent,Alpha,100,,formula Number1 = Switch([Priority]>=700;3;[Priority]>=500;2;True;1)
+F-010,percent,Beta,40,,
+F-011,percent,Alpha,100,,formula Text1 = UCase(Left([Name];3))
+F-011,percent,Beta,40,,
+F-012,percent,Alpha,100,,formula Cost1 = IIf([Duration]>0;[Cost]/([Duration]/480);0)
+F-012,percent,Beta,40,,
+Y-001,recurring,Daily check,60,daily/2/count=5,Insert recurring task 'Daily check' of 1 hours: Daily every 2 days; 5 occurrences; start 2 March 2026
+Y-002,recurring,Standup,60,weekly/1/Mon+Wed/count=6,Insert recurring task 'Standup' of 1 hours: Weekly every 1 week on Monday and Wednesday; 6 occurrences; start 2 March 2026
+Y-003,recurring,Friday report,120,weekly/1/Fri/until=2026-04-03,Insert recurring task 'Friday report' of 2 hours: Weekly every 1 week on Friday; start 2 March 2026; end by 3 April 2026
+Y-004,recurring,Mid-month review,240,monthly/1/day=15/count=4,Insert recurring task 'Mid-month review' of 4 hours: Monthly on day 15 of every 1 month; 4 occurrences; start 2 March 2026
+Y-005,recurring,First Monday,480,monthly/1/first=Mon/count=3,Insert recurring task 'First Monday' of 8 hours: Monthly on the First Monday of every 1 month; 3 occurrences; start 2 March 2026
+Y-006,recurring,Holiday clash,60,weekly/1/Wed/count=4,Insert recurring task 'Holiday clash' of 1 hours: Weekly every 1 week on Wednesday; 4 occurrences; start 2 March 2026 (11 March is a holiday: keep Project's default)
+P-001,consolidate,P-001-a,P-001-b,,inserted projects; same person in both
+P-002,consolidate,P-002-a,P-002-b,,inserted projects; cross-project link; separate people
+P-002,link,Test,Build,,
+P-003,consolidate,P-003-a,P-003-b,,inserted projects; cross-project link; same person in both; progress
+P-003,link,Test,Build,,
+P-003,percent,Design,50,,
