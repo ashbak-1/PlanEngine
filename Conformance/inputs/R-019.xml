@@ -135,7 +135,7 @@
       <Duration>PT80H0M0S</Duration>
       <DurationFormat>9</DurationFormat>
       <EffortDriven>0</EffortDriven>
-      <FixedCost>1234.56</FixedCost>
+      <FixedCost>123456.00</FixedCost>
       <FixedCostAccrual>1</FixedCostAccrual>
       <ConstraintType>0</ConstraintType>
       <CalendarUID>-1</CalendarUID>
@@ -192,7 +192,7 @@
       <UID>2</UID>
       <TaskUID>1</TaskUID>
       <ResourceUID>2</ResourceUID>
-      <Cost>400.00</Cost>
+      <Cost>40000.00</Cost>
       <Units>1.0</Units>
     </Assignment>
   </Assignments>

@@ -137,7 +137,7 @@
       <Duration>PT80H0M0S</Duration>
       <DurationFormat>9</DurationFormat>
       <EffortDriven>1</EffortDriven>
-      <FixedCost>1234.56</FixedCost>
+      <FixedCost>123456.00</FixedCost>
       <FixedCostAccrual>3</FixedCostAccrual>
       <ConstraintType>0</ConstraintType>
       <CalendarUID>-1</CalendarUID>
@@ -171,7 +171,7 @@
       <MaxUnits>1.00</MaxUnits>
       <StandardRate>0.0</StandardRate>
       <StandardRateFormat>2</StandardRateFormat>
-      <CostPerUse>50.00</CostPerUse>
+      <CostPerUse>5000.00</CostPerUse>
       <CalendarUID>2</CalendarUID>
     </Resource>
     <Resource>
@@ -183,7 +183,7 @@
       <MaxUnits>1.00</MaxUnits>
       <StandardRate>0.0</StandardRate>
       <StandardRateFormat>2</StandardRateFormat>
-      <CostPerUse>50.00</CostPerUse>
+      <CostPerUse>5000.00</CostPerUse>
       <CalendarUID>3</CalendarUID>
     </Resource>
   </Resources>

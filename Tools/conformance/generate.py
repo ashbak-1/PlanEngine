@@ -116,7 +116,8 @@ def iso(day, hour=8, minute=0, month=3):
 
 
 def money(value):
-    return f"{value:.2f}"
+    """Project XML holds money in cents (SPEC 4.7; confirmed by Project run 1)."""
+    return f"{value * 100:.2f}"
 
 # ---------------------------------------------------------------- calendars
 

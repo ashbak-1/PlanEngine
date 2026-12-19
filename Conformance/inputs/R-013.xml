@@ -154,7 +154,7 @@
       <MaxUnits>1.00</MaxUnits>
       <StandardRate>85.0</StandardRate>
       <StandardRateFormat>2</StandardRateFormat>
-      <CostPerUse>50.00</CostPerUse>
+      <CostPerUse>5000.00</CostPerUse>
       <CalendarUID>2</CalendarUID>
     </Resource>
   </Resources>

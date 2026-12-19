@@ -273,8 +273,13 @@ Microsoft's Type element page), `IsCostResource`, `Initials`, `Group`,
 `Notes`, `StandardRate`, `StandardRateFormat`, `OvertimeRate`, `CostPerUse`.
 A cost resource is written as `Type` 2 with `IsCostResource` 1. Rates are read
 and written per hour for work resources (the format element only says how
-Project shows the rate) and per unit for material resources **[verify]**.
-Money is in currency units, not cents **[verify]**. `Cost` and `Work` are
+Project shows the rate) and per unit for material resources (confirmed by
+Project run 1: a $600/day rate is held as 75 with format 3). Every other money
+element (`Cost`, `FixedCost`, `CostPerUse`, `ActualCost`, `RemainingCost`,
+baseline `Cost`, the earned value amounts) is held in **cents**: Project run 1
+saved 16 hours at $85/h as `136000`. PlanKit divides by 100 on read and
+multiplies by 100 on write. Project writes a cost resource as `Type` 1 with
+`IsCostResource` 1 and reads PlanKit's `Type` 2 the same way. `Cost` and `Work` are
 written, calculated. UID 0 (Project's unassigned placeholder) is skipped on
 read.
 
@@ -351,8 +356,11 @@ written back unchanged but scheduled as zero lag with a warning
 
 ### 5.6 Costs
 
-- Work resource assignment: work in hours × standard rate + cost per use.
-- Material resource assignment: units × standard rate (per unit) + cost per use.
+- Work resource assignment: work in hours × standard rate + cost per use ×
+  units (a person at 150% is charged 1.5 per-use costs; Project run 1, R-013
+  and R-018).
+- Material resource assignment: units × standard rate (per unit) + cost per use,
+  charged once.
 - Cost resource assignment: the amount entered on the assignment.
 - Task cost = its assignments' costs + its fixed cost. A summary adds its
   subtasks' costs to its own fixed cost. The project's cost is the sum of the

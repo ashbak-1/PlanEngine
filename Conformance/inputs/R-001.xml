@@ -179,7 +179,7 @@
       <UID>2</UID>
       <TaskUID>1</TaskUID>
       <ResourceUID>2</ResourceUID>
-      <Cost>100.00</Cost>
+      <Cost>10000.00</Cost>
       <Units>1.0</Units>
     </Assignment>
   </Assignments>

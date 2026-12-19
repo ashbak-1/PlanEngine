@@ -87,6 +87,10 @@ Private Function RunCase(folder As String, outDir As String, caseName As String,
         Err.Raise vbObjectError + 1, , "Project did not open the file"
     End If
 
+    stage = "put back durations"
+    Dim repaired As Long
+    repaired = RepairDurations(folder & caseName & ".xml")
+
     For k = first To last
         action = FieldAt(lines(k), 1)
         stage = action & " " & FieldAt(lines(k), 2)
@@ -117,7 +121,11 @@ Private Function RunCase(folder As String, outDir As String, caseName As String,
     stage = "save as .mpp"
     FileSaveAs Name:=outDir & caseName & ".mpp", FormatID:="MSProject.mpp"
     FileCloseEx Save:=pjDoNotSave
-    Print #logFile, caseName & vbTab & "saved"
+    If repaired > 0 Then
+        Print #logFile, caseName & vbTab & "saved" & vbTab & "durations put back after import: " & repaired
+    Else
+        Print #logFile, caseName & vbTab & "saved"
+    End If
     RunCase = True
     Exit Function
 
@@ -126,6 +134,117 @@ Failed:
     On Error Resume Next
     FileCloseEx Save:=pjDoNotSave
     RunCase = False
+End Function
+
+' Project's XML import drops the duration of a task that has no work to drive
+' it: run 1 opened 651 such tasks at 0 days (docs/CONFORMANCE.md, 3.5). This
+' puts back the duration of each leaf task that opened at 0 but has one in the
+' input file, before the case's edits. Returns how many it put back.
+Private Function RepairDurations(path As String) As Long
+    Dim doc As Object, node As Object, uidNode As Object, durNode As Object, fmtNode As Object
+    Dim t As Task, stored As Double, fmt As Long, count As Long
+
+    Set doc = CreateObject("MSXML2.DOMDocument.6.0")
+    doc.async = False
+    doc.validateOnParse = False
+    doc.setProperty "SelectionLanguage", "XPath"
+    doc.setProperty "SelectionNamespaces", "xmlns:p='http://schemas.microsoft.com/project'"
+    If Not doc.Load(path) Then
+        Err.Raise vbObjectError + 5, , "Could not read " & path & ": " & doc.parseError.reason
+    End If
+
+    For Each node In doc.SelectNodes("/p:Project/p:Tasks/p:Task")
+        Set uidNode = node.SelectSingleNode("p:UID")
+        Set durNode = node.SelectSingleNode("p:Duration")
+        If Not (uidNode Is Nothing Or durNode Is Nothing) Then
+            stored = XsdMinutes(durNode.Text)
+            Set t = TaskByUID(CLng(uidNode.Text))
+            If Not t Is Nothing Then
+                If stored > 0 And Not t.Summary Then
+                    If t.Duration = 0 Then
+                        fmt = 7
+                        Set fmtNode = node.SelectSingleNode("p:DurationFormat")
+                        If Not fmtNode Is Nothing Then fmt = CLng(fmtNode.Text)
+                        If ElapsedMinutes(fmt) > 0 Then
+                            t.SetField pjTaskDuration, Trim$(Str$(stored / ElapsedMinutes(fmt))) & " " & ElapsedLabel(fmt)
+                        Else
+                            t.Duration = CLng(stored)
+                        End If
+                        t.Milestone = False
+                        count = count + 1
+                    End If
+                End If
+            End If
+        End If
+    Next node
+    RepairDurations = count
+End Function
+
+' Minutes in one unit of an elapsed duration format, or 0 for a working-time format.
+Private Function ElapsedMinutes(fmt As Long) As Double
+    Select Case fmt
+        Case 4, 36: ElapsedMinutes = 1          ' elapsed minutes
+        Case 6, 38: ElapsedMinutes = 60         ' elapsed hours
+        Case 8, 40: ElapsedMinutes = 1440       ' elapsed days
+        Case 10, 42: ElapsedMinutes = 10080     ' elapsed weeks
+        Case 12, 44: ElapsedMinutes = 43200     ' elapsed months of 30 days
+        Case Else: ElapsedMinutes = 0
+    End Select
+End Function
+
+Private Function ElapsedLabel(fmt As Long) As String
+    Select Case fmt
+        Case 4, 36: ElapsedLabel = "emins"
+        Case 6, 38: ElapsedLabel = "ehrs"
+        Case 8, 40: ElapsedLabel = "edays"
+        Case 10, 42: ElapsedLabel = "ewks"
+        Case Else: ElapsedLabel = "emons"
+    End Select
+End Function
+
+' Minutes in an XML duration such as PT80H0M0S or -PT4H30M0S.
+Private Function XsdMinutes(text As String) As Double
+    Dim s As String, i As Long, ch As String, num As String, total As Double, sign As Double, inTime As Boolean
+    s = UCase$(Trim$(text))
+    sign = 1
+    If Left$(s, 1) = "-" Then
+        sign = -1
+        s = Mid$(s, 2)
+    End If
+    For i = 1 To Len(s)
+        ch = Mid$(s, i, 1)
+        Select Case ch
+            Case "T"
+                inTime = True
+            Case "0" To "9", "."
+                num = num & ch
+            Case "D"
+                total = total + Val(num) * 1440
+                num = ""
+            Case "H"
+                total = total + Val(num) * 60
+                num = ""
+            Case "M"
+                If inTime Then total = total + Val(num) Else total = total + Val(num) * 43200
+                num = ""
+            Case "S"
+                total = total + Val(num) / 60
+                num = ""
+        End Select
+    Next i
+    XsdMinutes = sign * total
+End Function
+
+Private Function TaskByUID(uid As Long) As Task
+    Dim t As Task
+    For Each t In ActiveProject.Tasks
+        If Not t Is Nothing Then
+            If t.UniqueID = uid Then
+                Set TaskByUID = t
+                Exit Function
+            End If
+        End If
+    Next t
 End Function
 
 Private Function LevelOrder(orderName As String) As Long

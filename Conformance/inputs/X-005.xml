@@ -274,7 +274,7 @@
       <Duration>PT6H0M0S</Duration>
       <DurationFormat>5</DurationFormat>
       <EffortDriven>0</EffortDriven>
-      <FixedCost>1000.00</FixedCost>
+      <FixedCost>100000.00</FixedCost>
       <FixedCostAccrual>1</FixedCostAccrual>
       <ConstraintType>0</ConstraintType>
       <CalendarUID>-1</CalendarUID>
@@ -297,7 +297,7 @@
       <Duration>PT24H0M0S</Duration>
       <DurationFormat>7</DurationFormat>
       <EffortDriven>0</EffortDriven>
-      <FixedCost>1000.00</FixedCost>
+      <FixedCost>100000.00</FixedCost>
       <FixedCostAccrual>2</FixedCostAccrual>
       <ConstraintType>4</ConstraintType>
       <CalendarUID>-1</CalendarUID>
@@ -478,7 +478,7 @@
       <Duration>PT16H0M0S</Duration>
       <DurationFormat>7</DurationFormat>
       <EffortDriven>0</EffortDriven>
-      <FixedCost>250.00</FixedCost>
+      <FixedCost>25000.00</FixedCost>
       <FixedCostAccrual>2</FixedCostAccrual>
       <ConstraintType>0</ConstraintType>
       <CalendarUID>-1</CalendarUID>
@@ -584,7 +584,7 @@
       <Duration>PT6H0M0S</Duration>
       <DurationFormat>5</DurationFormat>
       <EffortDriven>0</EffortDriven>
-      <FixedCost>250.00</FixedCost>
+      <FixedCost>25000.00</FixedCost>
       <FixedCostAccrual>2</FixedCostAccrual>
       <ConstraintType>0</ConstraintType>
       <CalendarUID>-1</CalendarUID>
@@ -741,7 +741,7 @@
       <Duration>PT48H0M0S</Duration>
       <DurationFormat>8</DurationFormat>
       <EffortDriven>0</EffortDriven>
-      <FixedCost>250.00</FixedCost>
+      <FixedCost>25000.00</FixedCost>
       <FixedCostAccrual>2</FixedCostAccrual>
       <ConstraintType>0</ConstraintType>
       <CalendarUID>-1</CalendarUID>
@@ -782,7 +782,7 @@
       <DurationFormat>7</DurationFormat>
       <EffortDriven>0</EffortDriven>
       <Milestone>1</Milestone>
-      <FixedCost>1000.00</FixedCost>
+      <FixedCost>100000.00</FixedCost>
       <FixedCostAccrual>3</FixedCostAccrual>
       <ConstraintType>0</ConstraintType>
       <CalendarUID>2</CalendarUID>
@@ -805,7 +805,7 @@
       <Duration>PT24H0M0S</Duration>
       <DurationFormat>7</DurationFormat>
       <EffortDriven>0</EffortDriven>
-      <FixedCost>250.00</FixedCost>
+      <FixedCost>25000.00</FixedCost>
       <FixedCostAccrual>1</FixedCostAccrual>
       <ConstraintType>0</ConstraintType>
       <CalendarUID>-1</CalendarUID>
@@ -932,7 +932,7 @@
       <Duration>PT8H0M0S</Duration>
       <DurationFormat>7</DurationFormat>
       <EffortDriven>0</EffortDriven>
-      <FixedCost>1000.00</FixedCost>
+      <FixedCost>100000.00</FixedCost>
       <FixedCostAccrual>2</FixedCostAccrual>
       <ConstraintType>0</ConstraintType>
       <CalendarUID>-1</CalendarUID>
@@ -955,7 +955,7 @@
       <Duration>PT16H0M0S</Duration>
       <DurationFormat>7</DurationFormat>
       <EffortDriven>0</EffortDriven>
-      <FixedCost>250.00</FixedCost>
+      <FixedCost>25000.00</FixedCost>
       <FixedCostAccrual>1</FixedCostAccrual>
       <ConstraintType>1</ConstraintType>
       <CalendarUID>-1</CalendarUID>

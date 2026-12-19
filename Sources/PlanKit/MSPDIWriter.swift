@@ -239,9 +239,10 @@ public enum MSPDIWriter {
         return XMLItem("Task", children: SchemaOrder.merge(owned, kept, order: MSPDISchema.taskOrder))
     }
 
-    /// Money with at most two decimals.
+    /// Money as Project XML holds it: in cents, with at most two decimals
+    /// (SPEC 4.7). 12.34 is written as 1234.
     static func money(_ value: Double) -> Double {
-        (value * 100).rounded() / 100
+        (value * 10_000).rounded() / 100
     }
 
     /// A levelling delay in its format's unit, as Microsoft's example writes it,

@@ -140,6 +140,36 @@ the `Manual` element is still unconfirmed, VERIFICATION item 7).
 Each phase follows the same order: SPEC section first, then engine, unit tests,
 generated cases, a Project run, comparison, fixes.
 
+### 3.4 Files Project wrote
+
+`Conformance/project-files/` keeps XML files saved by Microsoft Project
+itself, with personal properties removed. `testRecalculatesFilesProjectWrote`
+opens each with PlanKit, recalculates it and compares every value with what
+Project saved in the same file. It reports only; it shows how PlanKit handles
+real Project output (reader warnings, money in cents, Project's own data) while
+the answer key is built. `run1/` holds the 114 files from the first Project run
+(see 3.5); their timephased data is kept.
+
+### 3.5 Project run 1 (2026-12-19) and the import repair
+
+The macro ran all 114 cases without a failure (Project 16.0, build
+16.0.20527.20112), but the results are **not a valid answer key**: Project's XML
+import opened every task that has no work to drive it (no assignment, or only a
+cost resource) at 0 days, 651 leaf tasks in all. Tasks with work assignments
+kept their durations. From run 2 the macro puts back the duration of every leaf
+task that opened at 0 but has one in the input, before the case's edits, and
+logs how many it put back (`durations put back after import: n`).
+
+Run 1 also settled:
+
+- Money is held in cents (`Cost`, `FixedCost`, `CostPerUse` and the rest);
+  rates are per hour in currency units. PlanKit had money in currency units.
+- A work resource's per-use cost is multiplied by its units; a material
+  resource's is charged once.
+- Project writes a cost resource as `Type` 1 with `IsCostResource` 1.
+- Project writes `Manual` after `Active`, and `SaveVersion` 14.
+- The macro's `FileOpenEx` and `LevelingOptions` arguments work as written.
+
 ## 4. Fields compared and tolerances
 
 | Item | Fields | Tolerance |
