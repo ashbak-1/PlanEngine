@@ -12,9 +12,10 @@ import QuartzCore
 /// sample plan on the screen named by the `-screen` launch argument.
 ///
 /// Launch arguments:
-/// - `-screen <name>`: list, chart, task, settings, resources, editor (the default) or
-///   roundtrip (the sample written as Microsoft Project XML, read back and opened the
-///   way the document app opens a file).
+/// - `-screen <name>`: list, chart, task, settings, resources, editor (the default),
+///   inspector (the task inspector at its usual column width, outlined) or roundtrip
+///   (the sample written as Microsoft Project XML, read back and opened the way the
+///   document app opens a file).
 /// - `-exportXML <path>`: also write the sample plan to `path` as Microsoft Project XML.
 /// - `-shotPath <path>` (Mac only): save the window as a PNG at `path`, then quit.
 /// - `-shotDelay <seconds>` (Mac only): how long to wait before saving; 5 by default.
@@ -75,6 +76,13 @@ struct DemoHost: View {
             ResourcesView(project: $project, expandedResource: focusResource)
         case "roundtrip":
             RoundTripHost(project: project)
+        case "inspector":
+            // The task inspector at its usual column width, outlined, to show
+            // whether anything in it is wider than the column.
+            TaskInspector(project: $project, uid: focusTask)
+                .frame(width: 330)
+                .border(Color.red)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
         default:
             editor
         }
