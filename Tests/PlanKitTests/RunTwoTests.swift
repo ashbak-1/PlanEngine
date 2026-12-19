@@ -58,4 +58,22 @@ final class RunTwoTests: XCTestCase {
         XCTAssertTrue(xml.contains("<LinkLag>-25</LinkLag>"))
         XCTAssertTrue(xml.contains("<LagFormat>19</LagFormat>"))
     }
+
+    /// Found by run 2: the reader never read FinishDate, so every plan scheduled from
+    /// its finish was scheduled back from its start date (S-002: 2 March, not 24 April).
+    func testPlanScheduledFromItsFinishKeepsTheFinishDate() throws {
+        var a = 0
+        var p = plan { p in a = p.add("A", 3) }
+        p.scheduleFromStart = false
+        p.finishDate = at(24, 17, month: 4)
+        p.reschedule()
+        let back = try MSPDIReader.read(Data(MSPDIWriter.xml(p).utf8))
+        var q = back.project
+        XCTAssertFalse(q.scheduleFromStart)
+        XCTAssertEqual(q.finishDate, at(24, 17, month: 4))
+        q.reschedule()
+        XCTAssertEqual(q.finishDate, at(24, 17, month: 4), "the finish stays as entered")
+        XCTAssertEqual(q.t(a).finish, at(24, 17, month: 4), "the only task ends at the plan's finish")
+        XCTAssertEqual(q.startDate, at(22, 8, month: 4), "and the start is calculated back from it")
+    }
 }

@@ -117,6 +117,15 @@ private struct Reading {
         var project = Project(name: root.string("Name") ?? "Untitled", startDate: start!)
         project.title = root.string("Title") ?? ""
         project.scheduleFromStart = root.bool("ScheduleFromStart") ?? true
+        if !project.scheduleFromStart {
+            // The fixed date the plan is scheduled back from (SPEC 6.11). A plan scheduled
+            // from its start calculates its finish, so the stored one is not read.
+            if let finish = root.date("FinishDate") {
+                project.finishDate = finish
+            } else {
+                warn("The plan is scheduled from its finish date but has none; its start date was used.")
+            }
+        }
         project.statusDate = root.date("StatusDate")
         project.currentDate = root.date("CurrentDate")
         project.earnedValueBaseline = min(10, max(0, root.int("BaselineForEarnedValue") ?? 0))
