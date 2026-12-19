@@ -617,7 +617,10 @@ The engine computes what the Gantt chart shows; the app only draws it.
   with a summary of what moved; a Cost column in the CSV.
 - A screenshot harness (a second app target that opens a built-in sample plan
   on a chosen screen) lets CI launch the app in the iPhone and iPad simulators
-  and capture each main screen.
+  and capture each main screen. A Mac build of the harness saves a picture of
+  its own window, needing no screen-recording permission, and can write the
+  sample plan as XML. CI then opens that XML file in the real Mac app to check
+  the document path.
 
 ## 11. Testing
 
@@ -629,7 +632,7 @@ The engine computes what the Gantt chart shows; the app only draws it.
   survive unchanged.
 - Hand-written XML fixtures only, written from the schema. No test file is
   taken from another project.
-- Screens are checked from simulator screenshots taken in CI (10).
+- Screens are checked from simulator and Mac screenshots taken in CI (10).
 - Items marked **[verify]** are checked by saving plans from Microsoft Project
   as XML, opening them in PlanKit and comparing dates; differences are
   recorded in `docs/VERIFICATION.md`.

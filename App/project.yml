@@ -84,6 +84,27 @@ targets:
         UISupportedInterfaceOrientations~iphone:
           - UIInterfaceOrientationPortrait
     scheme: {}
+  PlansMacScreenshots:
+    # The Mac version of PlansScreenshots: saves its own window as a PNG. Not shipped.
+    type: application
+    platform: macOS
+    sources:
+      - path: Sources
+        excludes:
+          - PlansApp.swift
+      - path: Screenshots
+    dependencies:
+      - package: PlanKit
+    settings:
+      base:
+        PRODUCT_NAME: PlansMacScreenshots
+        PRODUCT_BUNDLE_IDENTIFIER: com.ashbak.plans.mac-screenshots
+        CODE_SIGN_IDENTITY: "-"
+    info:
+      path: Generated/Screenshots-macOS-Info.plist
+      properties:
+        CFBundleDisplayName: Plans Shots
+    scheme: {}
   PlansMac:
     type: application
     platform: macOS
