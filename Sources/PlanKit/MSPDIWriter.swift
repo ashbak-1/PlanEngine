@@ -37,6 +37,9 @@ public enum MSPDIWriter {
             XMLItem.leaf("HonorConstraints", project.honorConstraints),
         ]
         if let status = project.statusDate { owned.append(XMLItem.leaf("StatusDate", status)) }
+        if let current = project.currentDate { owned.append(XMLItem.leaf("CurrentDate", current)) }
+        owned.append(XMLItem.leaf("BaselineForEarnedValue", project.earnedValueBaseline))
+        owned.append(XMLItem.leaf("DefaultTaskEVMethod", project.defaultEarnedValueMethod.rawValue))
         owned.append(XMLItem("Calendars", children: project.calendars.map(calendar)))
         owned.append(XMLItem("Tasks", children: tasks(project)))
         owned.append(XMLItem("Resources", children: project.resources.enumerated().map { resource($0.element, id: $0.offset + 1) }))
@@ -218,7 +221,10 @@ public enum MSPDIWriter {
             XMLItem.leaf("Cost", money(task.cost)),
             XMLItem.leaf("ActualCost", money(task.actualCost)),
             XMLItem.leaf("RemainingCost", money(max(0, task.cost - task.actualCost))),
+            XMLItem.leaf("PhysicalPercentComplete", task.physicalPercentComplete),
+            XMLItem.leaf("EarnedValueMethod", task.earnedValueMethod.rawValue),
         ]
+        owned += earnedValue(task.earnedValue, variances: [.cv])
         if task.ignoresResourceCalendars { owned.append(XMLItem.leaf("IgnoreResourceCalendar", true)) }
         if task.levelingDelay.minutes > 0 {
             let (value, format) = levelingDelay(task.levelingDelay, sizes: sizes)
@@ -231,12 +237,31 @@ public enum MSPDIWriter {
             if let baseline = task.baselines[number] { owned.append(self.baseline(baseline, number: number)) }
         }
         var kept = task.passThrough
+        // Not in Microsoft's published schema pages: Project writes Name, Active, Manual (SPEC 4.4).
+        let nameOrder = Double(MSPDISchema.taskOrder.firstIndex(of: "Name") ?? 2)
+        if !task.isActive {
+            kept.append(PassThrough(node: XMLItem.leaf("Active", false), order: nameOrder + 0.001))
+        }
         if task.isManual {
-            // Not in Microsoft's published schema pages: written right after Name (SPEC 4.4) [verify].
-            let nameOrder = Double(MSPDISchema.taskOrder.firstIndex(of: "Name") ?? 2)
             kept.append(PassThrough(node: XMLItem.leaf("Manual", true), order: nameOrder + 0.002))
         }
         return XMLItem("Task", children: SchemaOrder.merge(owned, kept, order: MSPDISchema.taskOrder))
+    }
+
+    enum Variance { case sv, cv, vac }
+
+    /// The earned value elements, in cents (SPEC 5.9). Each parent holds a different set of variances.
+    static func earnedValue(_ value: EarnedValue, variances: [Variance]) -> [XMLItem] {
+        var out = [XMLItem.leaf("BCWS", money(value.bcws)), XMLItem.leaf("BCWP", money(value.bcwp)),
+                   XMLItem.leaf("ACWP", money(value.acwp))]
+        for variance in variances {
+            switch variance {
+            case .sv: out.append(XMLItem.leaf("SV", money(value.sv)))
+            case .cv: out.append(XMLItem.leaf("CV", money(value.cv)))
+            case .vac: out.append(XMLItem.leaf("VAC", money(value.vac)))
+            }
+        }
+        return out
     }
 
     /// Money as Project XML holds it: in cents, with at most two decimals
@@ -245,14 +270,10 @@ public enum MSPDIWriter {
         (value * 10_000).rounded() / 100
     }
 
-    /// A levelling delay in its format's unit, as Microsoft's example writes it,
-    /// falling back to minutes when it is not a whole number of that unit.
+    /// A levelling delay in tenths of a minute with its format, as Project 16
+    /// writes it (Project run 1), not in the format's unit as Microsoft's example shows.
     static func levelingDelay(_ delay: PlanDuration, sizes: UnitSizes) -> (Int, Int) {
-        let amount = delay.value(sizes)
-        if abs(amount - amount.rounded()) < 0.000_001 {
-            return (Int(amount.rounded()), DurationFormatCode.of(delay).code)
-        }
-        return (delay.minutes, delay.isElapsed ? 4 : 3)
+        (delay.minutes * 10, DurationFormatCode.of(delay).code)
     }
 
     static func predecessorLink(_ link: Dependency) -> XMLItem {
@@ -309,6 +330,7 @@ public enum MSPDIWriter {
             XMLItem.leaf("Cost", money(resource.cost)),
             XMLItem.leaf("Work", XSDDuration.text(minutes: resource.work)),
         ]
+        owned += earnedValue(resource.earnedValue, variances: [.sv, .cv])
         return XMLItem("Resource", children: SchemaOrder.merge(owned, resource.passThrough, order: MSPDISchema.resourceOrder))
     }
 
@@ -333,6 +355,10 @@ public enum MSPDIWriter {
         ]
         if let start = task?.actualStart { owned.append(XMLItem.leaf("ActualStart", start)) }
         if let finish = task?.actualFinish { owned.append(XMLItem.leaf("ActualFinish", finish)) }
+        owned += earnedValue(assignment.earnedValue, variances: [.sv, .cv, .vac])
+        for number in assignment.baselines.keys.sorted() {
+            if let baseline = assignment.baselines[number] { owned.append(self.baseline(baseline, number: number)) }
+        }
         return XMLItem("Assignment", children: SchemaOrder.merge(owned, assignment.passThrough, order: MSPDISchema.assignmentOrder))
     }
 }

@@ -169,6 +169,74 @@ Run 1 also settled:
 - Project writes a cost resource as `Type` 1 with `IsCostResource` 1.
 - Project writes `Manual` after `Active`, and `SaveVersion` 14.
 - The macro's `FileOpenEx` and `LevelingOptions` arguments work as written.
+- Project 16 writes `LevelingDelay` in tenths of a minute whatever its format
+  (3 elapsed days is `43200`); Microsoft's element page shows the format's unit.
+
+### 3.6 Cases for phases 1 to 8 (run 2)
+
+Run 2 carries every phase's factors at once, so one Project run answers them
+all while the engine work goes on phase by phase:
+
+| Family | Phase | Cases | How the feature reaches Project |
+|---|---|---|---|
+| E | 1 Earned value | 22 (all 225 pairs) | `baseline`, `percent`, `duration`, `statusdate` actions; `BaselineForEarnedValue`, `EarnedValueMethod`, `PhysicalPercentComplete` in the XML |
+| K | 2 Scheduling extras | 21 (all 184 allowed pairs) | `lag` action for percentage lags; `Active`, `MultipleCriticalPaths`, `CriticalSlackLimit`, summary constraints in the XML. K-005, K-011 and K-013 ask for progress on an inactive task, which Project refuses (3.7): their `percent` action says `reject`, and K-020 and K-021 cover the pairs that left out |
+| V | 3 Levelling options | 11 (all 141 pairs) | `level <order> <withinSlack> <canSplit><individual>` |
+| O | 4 Overtime and rates | 15 (all 171 pairs) | `Rates` tables A to E with a mid-task change, `OvertimeRate`, `CostRateTable` in the XML; `overtime` action |
+| C | 5 Load, splits, contours | 24 (all 153 pairs) | `WorkContour` and `AvailabilityPeriods` in the XML; `split` action |
+| Y | 6 Recurring tasks | 6 | interactive: the macro shows the pattern and opens Project's dialog |
+| F | 7 Formulas | 12 | one formula each in `ExtendedAttributes` |
+| P | 8 Inserted projects | 3 | `consolidate` action (copies, not linked) and a cross-plan `link`; shared resource pools follow in run 3 |
+
+PlanKit runs the same actions; until a phase's engine work lands, its actions
+are no-ops in PlanKit and its differences are reported, not failed
+(`Conformance.pendingFamilies`).
+
+### 3.7 Project run 2 (2026-12-20) and what it changed
+
+Run 2 used Project 16.0 build 16.0.20625.20254 (run 1 was 16.0.20527.20112).
+220 cases ran: 217 saved and 3 failed; the 6 interactive Y cases were not run.
+
+**The 3 failures are a Project rule, not a fault.** K-005, K-011 and K-013 are
+the only cases that set % complete on an *inactive* task, and Project refused
+each with "The argument value is not valid"; K-018, which sets progress on an
+active task beside an inactive one, saved. PlanKit now refuses the same edit
+(SPEC 6.12). The generator keeps those cases, marks their `percent` action
+`reject` (the macro then expects the refusal and logs it), and adds K-020 and
+K-021 to cover the value pairs the refused edits left out (`k_allowed`,
+`REPAIRS` in `generate.py`).
+
+**Project's import changed 52 of the other results** (`check_results.py`), on
+top of the durations the run-1 repair already put back:
+
+| What Project did on opening | Cases |
+|---|---|
+| A task whose only resource is a material opened at 1 hour (work ÷ quantity) | E-001, R-007, R-017, and tasks in X |
+| A task whose only resource is a cost resource opened at 0 days, and the cost amount at $0 | R-001, R-005, R-012, R-015, R-019 |
+| A fixed-duration task with people opened at 1 day, their units raised to keep the work | R-004, R-013 |
+| A constraint on a summary task was dropped | 13 K cases |
+| Constraints on linked tasks were rewritten, mostly as Finish No Earlier Than | 29 of the 30 X cases |
+
+None of these is a calculation: each changes the plan before Project calculates
+it, so those 52 results are not answers. The macro's repair now puts back every
+value the input sets (assignment units and cost amounts, then durations, then
+constraints) and logs what it put back or could not. `check_results.py` checks
+each result against its input and CI runs it on `Conformance/project`, so a
+damaged result cannot become an answer.
+
+Changes that are Project's own rules, which PlanKit must match rather than
+repair: a fixed-work task is always effort-driven; splitting an assignment
+makes its contour *contoured* (8); a contour stretches the duration to fit the
+work (C-003: 10 days became 20); a material resource's rate format is 8;
+`StandardRate` is the rate in force on the current date (O-008: 80 became 130
+after the March change); summaries in a plan scheduled from its finish are As
+Late As Possible; Project writes formulas with field IDs (`[Duration]` becomes
+`[MSPJ188744967]`) and keeps the custom field IDs PlanKit wrote.
+
+**The answer key now holds 162 results** (`Conformance/project`). Still to run
+in Project: the 52 damaged cases, K-005, K-011, K-013, K-020, K-021, the 3 P
+cases (their inserted plans went through the old repair only) and the 6 Y
+cases.
 
 ## 4. Fields compared and tolerances
 

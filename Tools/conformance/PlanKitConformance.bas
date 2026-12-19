@@ -10,10 +10,22 @@ Attribute VB_Name = "PlanKitConformance"
 '
 ' Actions in manifest.csv (columns case, action, arg1, arg2, arg3):
 '   open                          nothing to do after opening
-'   percent   <task> <percent>    set the task's % complete
+'   percent   <task> <percent> [reject]  set the task's % complete; with reject, the case
+'                                 expects Project to refuse it (an inactive task, run 2)
 '   duration  <task> <minutes>    set the task's duration, in working minutes
 '   assign    <task> <resource>   assign the resource to the task at its default units
-'   level     <order> <withinSlack 0/1> <canSplit 0/1>   level resources; order is id, standard or priority
+'   level     <order> <withinSlack 0/1> <canSplit 0/1><individual 0/1>
+'                                 level resources; order is id, standard or priority
+'   baseline  <number>            save baseline 0 to 10 for all tasks
+'   statusdate <yyyy-mm-ddThh:nn:ss>   set the status date
+'   lag       <successor> <predecessor> <text>   set the link's lag, for example 50%
+'   overtime  <task> <resource> <minutes>        set the assignment's overtime work
+'   split     <task> <from> <to>  split the task: no work between the two times
+'   link      <successor> <predecessor>          add a finish-to-start link
+'   consolidate <plan a> <plan b> insert two plans (copies, not linked) after the last task
+'   recurring <name> <minutes> <pattern>         INTERACTIVE: shows what to enter, then
+'                                 opens Project's Recurring Task dialog. Run these cases on
+'                                 their own by typing Y* when asked which case to run.
 
 Option Explicit
 
@@ -29,8 +41,10 @@ Public Sub RunPlanKitCases()
     End If
 
     Dim onlyCase As String
-    onlyCase = Trim$(InputBox("To run one case only, type its name (for example S-001). " & _
-                              "Leave it blank to run every case.", "PlanKit conformance", ""))
+    onlyCase = Trim$(InputBox("To run some cases only, type their names separated by commas " & _
+                              "(for example K-005,K-011); for a group, type its letter and * (for example Y*). " & _
+                              "Leave it blank to run every case except the interactive Y cases.", _
+                              "PlanKit conformance", ""))
 
     Dim outDir As String
     outDir = Left$(folder, Len(folder) - 1)
@@ -39,7 +53,8 @@ Public Sub RunPlanKitCases()
 
     Dim logFile As Integer
     logFile = FreeFile
-    Open outDir & "run-log.txt" For Output As #logFile
+    ' Each run adds to the log, so a re-run of some cases keeps the earlier lines.
+    Open outDir & "run-log.txt" For Append As #logFile
     Print #logFile, "PlanKit conformance run, " & Format$(Now, "yyyy-mm-dd hh:nn:ss")
     Print #logFile, "Microsoft Project version " & Application.Version
     Print #logFile, "Inputs: " & folder
@@ -58,7 +73,7 @@ Public Sub RunPlanKitCases()
             j = j + 1
         Loop
         If Len(caseName) > 0 Then
-            If Len(onlyCase) = 0 Or StrComp(caseName, onlyCase, vbTextCompare) = 0 Then
+            If Wanted(caseName, onlyCase, FieldAt(lines(i), 1)) Then
                 If RunCase(folder, outDir, caseName, lines, i, j, logFile) Then
                     passed = passed + 1
                 Else
@@ -78,7 +93,7 @@ End Sub
 
 Private Function RunCase(folder As String, outDir As String, caseName As String, lines() As String, _
                          first As Long, last As Long, logFile As Integer) As Boolean
-    Dim stage As String, k As Long, action As String
+    Dim stage As String, k As Long, action As String, notes As String
     On Error GoTo Failed
 
     stage = "open"
@@ -87,9 +102,10 @@ Private Function RunCase(folder As String, outDir As String, caseName As String,
         Err.Raise vbObjectError + 1, , "Project did not open the file"
     End If
 
-    stage = "put back durations"
-    Dim repaired As Long
-    repaired = RepairDurations(folder & caseName & ".xml")
+    stage = "put back values the import changed"
+    Dim repaired As String
+    repaired = RepairImport(folder & caseName & ".xml")
+    If Len(repaired) > 0 Then notes = "; " & repaired
 
     For k = first To last
         action = FieldAt(lines(k), 1)
@@ -98,7 +114,14 @@ Private Function RunCase(folder As String, outDir As String, caseName As String,
             Case "open", ""
                 ' Nothing to do.
             Case "percent"
-                FindTask(FieldAt(lines(k), 2)).PercentComplete = CLng(FieldAt(lines(k), 3))
+                If FieldAt(lines(k), 4) = "reject" Then
+                    If Not PercentRefused(FindTask(FieldAt(lines(k), 2)), CLng(FieldAt(lines(k), 3))) Then
+                        Err.Raise vbObjectError + 7, , "Project accepted an edit the case expects it to refuse"
+                    End If
+                    notes = notes & "; " & stage & " " & FieldAt(lines(k), 3) & "% refused, as expected"
+                Else
+                    FindTask(FieldAt(lines(k), 2)).PercentComplete = CLng(FieldAt(lines(k), 3))
+                End If
             Case "duration"
                 FindTask(FieldAt(lines(k), 2)).Duration = CLng(FieldAt(lines(k), 3))
             Case "assign"
@@ -106,9 +129,35 @@ Private Function RunCase(folder As String, outDir As String, caseName As String,
             Case "level"
                 LevelingOptions Automatic:=False, DelayInSlack:=(FieldAt(lines(k), 3) = "1"), _
                                 AutoClearLeveling:=True, Order:=LevelOrder(FieldAt(lines(k), 2)), _
-                                LevelEntireProject:=True, LevelIndividualAssignments:=False, _
-                                LevelingCanSplit:=(FieldAt(lines(k), 4) = "1"), LevelProposedBookings:=True
+                                LevelEntireProject:=True, _
+                                LevelIndividualAssignments:=(Mid$(FieldAt(lines(k), 4) & "00", 2, 1) = "1"), _
+                                LevelingCanSplit:=(Left$(FieldAt(lines(k), 4), 1) = "1"), LevelProposedBookings:=True
                 LevelNow All:=True
+            Case "baseline"
+                ' PjSaveBaselineTo: pjIntoBaseline is 0, pjIntoBaseline1 to 10 are 11 to 20.
+                If CLng(FieldAt(lines(k), 2)) = 0 Then
+                    BaselineSave All:=True, Into:=0
+                Else
+                    BaselineSave All:=True, Into:=10 + CLng(FieldAt(lines(k), 2))
+                End If
+            Case "statusdate"
+                ActiveProject.StatusDate = IsoDate(FieldAt(lines(k), 2))
+            Case "lag"
+                FindLink(FieldAt(lines(k), 2), FieldAt(lines(k), 3)).Lag = FieldAt(lines(k), 4)
+            Case "overtime"
+                FindAssignment(FieldAt(lines(k), 2), FieldAt(lines(k), 3)).OvertimeWork = CLng(FieldAt(lines(k), 4))
+            Case "split"
+                FindTask(FieldAt(lines(k), 2)).Split IsoDate(FieldAt(lines(k), 3)), IsoDate(FieldAt(lines(k), 4))
+            Case "link"
+                FindTask(FieldAt(lines(k), 2)).TaskDependencies.Add From:=FindTask(FieldAt(lines(k), 3)), Type:=1
+            Case "consolidate"
+                Consolidate folder, outDir, FieldAt(lines(k), 2), FieldAt(lines(k), 3)
+            Case "recurring"
+                MsgBox "Case " & caseName & vbCrLf & vbCrLf & FieldAt(lines(first), 5) & vbCrLf & vbCrLf & _
+                       "Press OK, then fill in Project's Recurring Task dialog exactly as above and press OK there.", _
+                       vbInformation, "PlanKit conformance"
+                SelectRow Row:=ActiveProject.Tasks.Count + 1, RowRelative:=False
+                If Not RecurringTaskInsert Then Err.Raise vbObjectError + 6, , "the recurring task dialog was cancelled"
             Case Else
                 Err.Raise vbObjectError + 2, , "Unknown action: " & action
         End Select
@@ -121,8 +170,8 @@ Private Function RunCase(folder As String, outDir As String, caseName As String,
     stage = "save as .mpp"
     FileSaveAs Name:=outDir & caseName & ".mpp", FormatID:="MSProject.mpp"
     FileCloseEx Save:=pjDoNotSave
-    If repaired > 0 Then
-        Print #logFile, caseName & vbTab & "saved" & vbTab & "durations put back after import: " & repaired
+    If Len(notes) > 0 Then
+        Print #logFile, caseName & vbTab & "saved" & vbTab & Mid$(notes, 3)
     Else
         Print #logFile, caseName & vbTab & "saved"
     End If
@@ -136,13 +185,19 @@ Failed:
     RunCase = False
 End Function
 
-' Project's XML import drops the duration of a task that has no work to drive
-' it: run 1 opened 651 such tasks at 0 days (docs/CONFORMANCE.md, 3.5). This
-' puts back the duration of each leaf task that opened at 0 but has one in the
-' input file, before the case's edits. Returns how many it put back.
-Private Function RepairDurations(path As String) As Long
-    Dim doc As Object, node As Object, uidNode As Object, durNode As Object, fmtNode As Object
-    Dim t As Task, stored As Double, fmt As Long, count As Long
+' Project's XML import changes values the file sets (docs/CONFORMANCE.md, 3.5
+' and 3.7). Run 1 opened 651 tasks at 0 days. Run 2 also opened tasks whose only
+' resource is a material at 1 hour, fixed-duration tasks at 1 day with their
+' units raised to match, cost-resource amounts at $0, summary constraints
+' dropped and other constraints rewritten. Before the case's edits, this puts
+' back each value the input file sets: assignment units and cost amounts first,
+' then durations, then constraints. Returns what it put back, for the log; a
+' value Project will not take is logged and left as Project has it.
+Private Function RepairImport(path As String) As String
+    Dim doc As Object, node As Object, dateNode As Object, fmtNode As Object
+    Dim t As Task, a As Assignment, refused As String, ok As Boolean, needed As Boolean
+    Dim units As Long, costs As Long, durations As Long, constraints As Long
+    Dim taskUID As Long, resourceUID As Long, value As Double, stored As Double, fmt As Long, kind As Long
 
     Set doc = CreateObject("MSXML2.DOMDocument.6.0")
     doc.async = False
@@ -152,32 +207,133 @@ Private Function RepairDurations(path As String) As Long
     If Not doc.Load(path) Then
         Err.Raise vbObjectError + 5, , "Could not read " & path & ": " & doc.parseError.reason
     End If
+    Dim fromFinish As Boolean
+    fromFinish = (doc.SelectNodes("/p:Project[p:ScheduleFromStart='0']").Length > 0)
 
-    For Each node In doc.SelectNodes("/p:Project/p:Tasks/p:Task")
-        Set uidNode = node.SelectSingleNode("p:UID")
-        Set durNode = node.SelectSingleNode("p:Duration")
-        If Not (uidNode Is Nothing Or durNode Is Nothing) Then
-            stored = XsdMinutes(durNode.Text)
-            Set t = TaskByUID(CLng(uidNode.Text))
-            If Not t Is Nothing Then
-                If stored > 0 And Not t.Summary Then
-                    If t.Duration = 0 Then
-                        fmt = 7
-                        Set fmtNode = node.SelectSingleNode("p:DurationFormat")
-                        If Not fmtNode Is Nothing Then fmt = CLng(fmtNode.Text)
-                        If ElapsedMinutes(fmt) > 0 Then
-                            t.SetField pjTaskDuration, Trim$(Str$(stored / ElapsedMinutes(fmt))) & " " & ElapsedLabel(fmt)
-                        Else
-                            t.Duration = CLng(stored)
-                        End If
-                        t.Milestone = False
-                        count = count + 1
+    ' Cost resources, and tasks with a contoured assignment: Project stretches
+    ' those on purpose (run 2, family C), so their durations are left alone.
+    Dim costResources As String, contoured As String
+    For Each node In doc.SelectNodes("/p:Project/p:Resources/p:Resource[p:IsCostResource='1' or p:Type='2']")
+        costResources = costResources & "|" & node.SelectSingleNode("p:UID").Text & "|"
+    Next node
+    For Each node In doc.SelectNodes("/p:Project/p:Assignments/p:Assignment[p:WorkContour and p:WorkContour!='0']")
+        contoured = contoured & "|" & node.SelectSingleNode("p:TaskUID").Text & "|"
+    Next node
+
+    ' 1. Assignment units (work and material resources) and cost amounts.
+    For Each node In doc.SelectNodes("/p:Project/p:Assignments/p:Assignment")
+        taskUID = CLng(node.SelectSingleNode("p:TaskUID").Text)
+        resourceUID = CLng(node.SelectSingleNode("p:ResourceUID").Text)
+        Set a = AssignmentByUID(taskUID, resourceUID)
+        If a Is Nothing Then
+            refused = refused & "; no assignment of resource " & resourceUID & " to task " & taskUID
+        ElseIf InStr(costResources, "|" & resourceUID & "|") > 0 Then
+            If Not node.SelectSingleNode("p:Cost") Is Nothing Then
+                value = Val(node.SelectSingleNode("p:Cost").Text) / 100   ' the file holds cents
+                If Abs(a.Cost - value) > 0.005 Then
+                    If PutBack(a, "Cost", value, a.TaskName & " cost", refused) Then costs = costs + 1
+                End If
+            End If
+        ElseIf Not node.SelectSingleNode("p:Units") Is Nothing Then
+            value = Val(node.SelectSingleNode("p:Units").Text)
+            If Abs(a.Units - value) > 0.000001 Then
+                If PutBack(a, "Units", value, a.TaskName & " units", refused) Then units = units + 1
+            End If
+        End If
+    Next node
+
+    ' 2. Durations of leaf tasks.
+    For Each node In doc.SelectNodes("/p:Project/p:Tasks/p:Task[p:Duration]")
+        Set t = TaskByUID(CLng(node.SelectSingleNode("p:UID").Text))
+        If Not t Is Nothing Then
+            If Not t.Summary And InStr(contoured, "|" & t.UniqueID & "|") = 0 Then
+                stored = XsdMinutes(node.SelectSingleNode("p:Duration").Text)
+                fmt = 7
+                Set fmtNode = node.SelectSingleNode("p:DurationFormat")
+                If Not fmtNode Is Nothing Then fmt = CLng(fmtNode.Text)
+                If Abs(t.Duration - stored) > 0.5 Then
+                    If ElapsedMinutes(fmt) > 0 Then
+                        ok = PutBackField(t, pjTaskDuration, Trim$(Str$(stored / ElapsedMinutes(fmt))) & " " & _
+                                          ElapsedLabel(fmt), refused)
+                    Else
+                        ok = PutBack(t, "Duration", CLng(stored), t.Name & " duration", refused)
+                    End If
+                    If ok Then
+                        If stored > 0 Then t.Milestone = False
+                        durations = durations + 1
                     End If
                 End If
             End If
         End If
     Next node
-    RepairDurations = count
+
+    ' 3. Constraints, on leaf and summary tasks. In a plan scheduled from its
+    ' finish Project makes summaries As Late As Possible; that is left.
+    For Each node In doc.SelectNodes("/p:Project/p:Tasks/p:Task[p:ConstraintType]")
+        Set t = TaskByUID(CLng(node.SelectSingleNode("p:UID").Text))
+        If Not t Is Nothing Then
+            kind = CLng(node.SelectSingleNode("p:ConstraintType").Text)
+            Set dateNode = node.SelectSingleNode("p:ConstraintDate")
+            needed = (t.ConstraintType <> kind)
+            If needed And t.Summary And fromFinish And kind = 0 And t.ConstraintType = 1 Then needed = False
+            If Not needed And kind > 1 And Not dateNode Is Nothing Then
+                needed = (CDate(t.ConstraintDate) <> IsoDate(dateNode.Text))
+            End If
+            If needed Then
+                ok = PutBack(t, "ConstraintType", kind, t.Name & " constraint", refused)
+                If ok And kind > 1 And Not dateNode Is Nothing Then
+                    ok = PutBack(t, "ConstraintDate", IsoDate(dateNode.Text), t.Name & " constraint date", refused)
+                End If
+                If ok Then constraints = constraints + 1
+            End If
+        End If
+    Next node
+
+    Dim result As String
+    If durations > 0 Then result = result & ", durations " & durations
+    If constraints > 0 Then result = result & ", constraints " & constraints
+    If units > 0 Then result = result & ", units " & units
+    If costs > 0 Then result = result & ", costs " & costs
+    If Len(result) > 0 Then result = "put back after import: " & Mid$(result, 3)
+    result = result & refused
+    If Left$(result, 2) = "; " Then result = Mid$(result, 3)
+    RepairImport = result
+End Function
+
+' Sets a property; if Project refuses, notes why and returns False.
+Private Function PutBack(target As Object, propertyName As String, ByVal value As Variant, label As String, _
+                         refused As String) As Boolean
+    On Error Resume Next
+    CallByName target, propertyName, VbLet, value
+    If Err.Number <> 0 Then
+        refused = refused & "; " & label & " not put back: " & Err.Description
+        Err.Clear
+    Else
+        PutBack = True
+    End If
+End Function
+
+Private Function PutBackField(t As Task, field As Long, text As String, refused As String) As Boolean
+    On Error Resume Next
+    t.SetField field, text
+    If Err.Number <> 0 Then
+        refused = refused & "; " & t.Name & " duration not put back: " & Err.Description
+        Err.Clear
+    Else
+        PutBackField = True
+    End If
+End Function
+
+Private Function AssignmentByUID(taskUID As Long, resourceUID As Long) As Assignment
+    Dim t As Task, a As Assignment
+    Set t = TaskByUID(taskUID)
+    If t Is Nothing Then Exit Function
+    For Each a In t.Assignments
+        If a.ResourceUniqueID = resourceUID Then
+            Set AssignmentByUID = a
+            Exit Function
+        End If
+    Next a
 End Function
 
 ' Minutes in one unit of an elapsed duration format, or 0 for a working-time format.
@@ -246,6 +402,85 @@ Private Function TaskByUID(uid As Long) As Task
         End If
     Next t
 End Function
+
+' Whether to run a case: every case except the interactive ones when no case is
+' given, one case by name, or a group such as Y*.
+Private Function Wanted(caseName As String, onlyCase As String, firstAction As String) As Boolean
+    If Len(onlyCase) = 0 Then
+        Wanted = (firstAction <> "recurring")
+        Exit Function
+    End If
+    Dim item As Variant, pattern As String
+    For Each item In Split(Replace(onlyCase, " ", ","), ",")
+        pattern = Trim$(CStr(item))
+        If Len(pattern) = 0 Then
+            ' An empty entry between two commas.
+        ElseIf Right$(pattern, 1) = "*" Then
+            If StrComp(Left$(caseName, Len(pattern) - 1), Left$(pattern, Len(pattern) - 1), vbTextCompare) = 0 Then Wanted = True
+        ElseIf StrComp(caseName, pattern, vbTextCompare) = 0 Then
+            Wanted = True
+        End If
+    Next item
+End Function
+
+' True when Project refuses to set the task's % complete. Project 16 refuses it
+' on an inactive task with "The argument value is not valid" (run 2).
+Private Function PercentRefused(t As Task, value As Long) As Boolean
+    On Error Resume Next
+    t.PercentComplete = value
+    PercentRefused = (Err.Number <> 0)
+    Err.Clear
+End Function
+
+' A date and time written as yyyy-mm-ddThh:nn:ss.
+Private Function IsoDate(text As String) As Date
+    IsoDate = DateSerial(CInt(Mid$(text, 1, 4)), CInt(Mid$(text, 6, 2)), CInt(Mid$(text, 9, 2))) + _
+              TimeSerial(CInt(Mid$(text, 12, 2)), CInt(Mid$(text, 15, 2)), 0)
+End Function
+
+Private Function FindLink(successor As String, predecessor As String) As TaskDependency
+    Dim d As TaskDependency
+    For Each d In FindTask(successor).TaskDependencies
+        If d.From.Name = predecessor And d.To.Name = successor Then
+            Set FindLink = d
+            Exit Function
+        End If
+    Next d
+    Err.Raise vbObjectError + 7, , "No link from " & predecessor & " to " & successor
+End Function
+
+Private Function FindAssignment(taskName As String, resourceName As String) As Assignment
+    Dim a As Assignment
+    For Each a In FindTask(taskName).Assignments
+        If a.ResourceName = resourceName Then
+            Set FindAssignment = a
+            Exit Function
+        End If
+    Next a
+    Err.Raise vbObjectError + 8, , "No assignment of " & resourceName & " to " & taskName
+End Function
+
+' Saves each plan to insert as .mpp (after the same duration repair), then
+' inserts copies of both after the last task of the open plan.
+Private Sub Consolidate(folder As String, outDir As String, planA As String, planB As String)
+    Dim master As String, part As Variant, names As String
+    master = ActiveProject.Name
+    For Each part In Array(planA, planB)
+        If Not FileOpenEx(Name:=folder & part & ".xml", FormatID:="MSProject.xml", DoNotLoadFromEnterprise:=True) Then
+            Err.Raise vbObjectError + 9, , "Project did not open " & part
+        End If
+        RepairImport folder & part & ".xml"
+        FileSaveAs Name:=outDir & part & ".mpp", FormatID:="MSProject.mpp"
+        FileCloseEx Save:=pjDoNotSave
+        If Len(names) > 0 Then names = names & ListSeparator
+        names = names & outDir & part & ".mpp"
+    Next part
+    Projects(master).Activate
+    SelectRow Row:=ActiveProject.Tasks.Count + 1, RowRelative:=False
+    If Not ConsolidateProjects(Filenames:=names, NewWindow:=False, AttachToSources:=False, HideSubtasks:=False) Then
+        Err.Raise vbObjectError + 10, , "Project did not insert the plans"
+    End If
+End Sub
 
 Private Function LevelOrder(orderName As String) As Long
     Select Case LCase$(orderName)

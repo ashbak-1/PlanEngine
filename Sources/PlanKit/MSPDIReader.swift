@@ -32,7 +32,7 @@ public enum MSPDIReader {
         "SaveVersion", "Name", "Title", "ScheduleFromStart", "StartDate", "FinishDate", "StatusDate",
         "CalendarUID", "DefaultStartTime", "DefaultFinishTime", "MinutesPerDay", "MinutesPerWeek",
         "DaysPerMonth", "HonorConstraints", "CriticalSlackLimit", "CurrencySymbol",
-        "Calendars", "Tasks", "Resources", "Assignments",
+        "Calendars", "Tasks", "Resources", "Assignments", "CurrentDate", "BaselineForEarnedValue", "DefaultTaskEVMethod",
     ]
     static let calendarOwned: Set<String> = ["UID", "Name", "IsBaseCalendar", "BaseCalendarUID", "WeekDays", "Exceptions", "WorkWeeks"]
     static let taskOwned: Set<String> = [
@@ -40,13 +40,14 @@ public enum MSPDIReader {
         "Duration", "DurationFormat", "Work", "EffortDriven", "Estimated", "Milestone", "Summary", "Critical",
         "EarlyStart", "EarlyFinish", "LateStart", "LateFinish", "FreeSlack", "TotalSlack", "PercentComplete",
         "ActualStart", "ActualFinish", "ActualDuration", "RemainingDuration", "ConstraintType", "CalendarUID",
-        "ConstraintDate", "Deadline", "Notes", "PredecessorLink", "Baseline", "Manual", "IgnoreResourceCalendar",
+        "ConstraintDate", "Deadline", "Notes", "PredecessorLink", "Baseline", "Manual", "Active", "IgnoreResourceCalendar",
         "LevelingDelay", "LevelingDelayFormat", "FixedCost", "FixedCostAccrual", "Cost", "ActualCost", "RemainingCost",
+        "PhysicalPercentComplete", "EarnedValueMethod", "ACWP", "BCWS", "BCWP", "CV",
     ]
     static let taskDropped: Set<String> = [
         "WBS", "WBSLevel", "Stop", "Resume", "ResumeValid", "OverAllocated", "StartVariance", "FinishVariance",
         "WorkVariance", "OvertimeCost", "ActualOvertimeCost", "RemainingOvertimeCost", "ActualWork",
-        "RemainingWork", "RegularWork", "PercentWorkComplete", "ACWP", "BCWS", "BCWP", "CV", "TimephasedData",
+        "RemainingWork", "RegularWork", "PercentWorkComplete", "TimephasedData",
         "PreLeveledStart", "PreLeveledFinish",
     ]
     static let linkOwned: Set<String> = ["PredecessorUID", "Type", "LinkLag", "LagFormat"]
@@ -54,20 +55,20 @@ public enum MSPDIReader {
     static let resourceOwned: Set<String> = [
         "UID", "ID", "Name", "Type", "IsNull", "Initials", "MaterialLabel", "Group", "EmailAddress", "MaxUnits",
         "CalendarUID", "Notes", "IsCostResource", "StandardRate", "StandardRateFormat", "OvertimeRate", "CostPerUse",
-        "Cost", "Work",
+        "Cost", "Work", "SV", "CV", "ACWP", "BCWS", "BCWP",
     ]
     static let resourceDropped: Set<String> = [
         "RegularWork", "ActualWork", "RemainingWork", "ActualCost", "RemainingCost", "PeakUnits",
-        "OverAllocated", "Start", "Finish", "PercentWorkComplete", "WorkVariance", "CostVariance", "SV", "CV",
-        "ACWP", "BCWS", "BCWP", "TimephasedData",
+        "OverAllocated", "Start", "Finish", "PercentWorkComplete", "WorkVariance", "CostVariance", "TimephasedData",
     ]
     static let assignmentOwned: Set<String> = [
         "UID", "TaskUID", "ResourceUID", "Units", "Work", "Start", "Finish", "ActualStart", "ActualFinish",
         "PercentWorkComplete", "ActualWork", "RemainingWork", "Cost", "ActualCost", "RemainingCost",
+        "SV", "CV", "VAC", "ACWP", "BCWS", "BCWP", "Baseline",
     ]
     static let assignmentDropped: Set<String> = [
         "CostVariance", "WorkVariance", "StartVariance", "FinishVariance",
-        "RegularWork", "PeakUnits", "Overallocated", "SV", "CV", "VAC", "ACWP", "BCWS", "BCWP", "Stop", "Resume",
+        "RegularWork", "PeakUnits", "Overallocated", "Stop", "Resume",
         "TimephasedData",
     ]
 
@@ -117,6 +118,10 @@ private struct Reading {
         project.title = root.string("Title") ?? ""
         project.scheduleFromStart = root.bool("ScheduleFromStart") ?? true
         project.statusDate = root.date("StatusDate")
+        project.currentDate = root.date("CurrentDate")
+        project.earnedValueBaseline = min(10, max(0, root.int("BaselineForEarnedValue") ?? 0))
+        project.defaultEarnedValueMethod = root.int("DefaultTaskEVMethod").flatMap(EarnedValueMethod.init(rawValue:))
+            ?? .percentComplete
         project.defaultStartTime = root.string("DefaultStartTime").flatMap(WallTime.minutesOfDay) ?? 480
         project.defaultFinishTime = root.string("DefaultFinishTime").flatMap(WallTime.minutesOfDay) ?? 1020
         project.minutesPerDay = positive(root.int("MinutesPerDay")) ?? 480
@@ -353,19 +358,18 @@ private struct Reading {
             task.isManual = true
             task.manualStart = node.date("Start")
         }
+        task.isActive = node.bool("Active") ?? true
         task.ignoresResourceCalendars = node.bool("IgnoreResourceCalendar") ?? false
         if let delay = node.int("LevelingDelay"), delay > 0 {
             let delayFormat = DurationFormatCode(code: node.int("LevelingDelayFormat") ?? 8)
             if !delayFormat.isPercent {
-                var minutes = delay * sizes.minutes(per: delayFormat.unit, elapsed: delayFormat.isElapsed)
-                if minutes > 5_256_000 {
-                    // More than ten years: the value must be in tenths of a minute (SPEC 4.4).
-                    minutes = delay / 10
-                    warnOnce("leveling-delay", "A levelling delay looked like tenths of a minute and was read that way.")
-                }
-                task.levelingDelay = PlanDuration(minutes: minutes, unit: delayFormat.unit, isElapsed: delayFormat.isElapsed)
+                // Tenths of a minute, whatever the format, as Project 16 writes it (Project run 1:
+                // 3 elapsed days is 43200). The format only says how Project shows it (SPEC 4.4).
+                task.levelingDelay = PlanDuration(minutes: delay / 10, unit: delayFormat.unit, isElapsed: delayFormat.isElapsed)
             }
         }
+        task.physicalPercentComplete = min(100, max(0, node.int("PhysicalPercentComplete") ?? 0))
+        task.earnedValueMethod = node.int("EarnedValueMethod").flatMap(EarnedValueMethod.init(rawValue:)) ?? .percentComplete
         task.fixedCost = node.money("FixedCost") ?? 0
         task.fixedCostAccrual = node.int("FixedCostAccrual").flatMap(CostAccrual.init(rawValue:)) ?? .prorated
 
@@ -485,6 +489,10 @@ private struct Reading {
                                     work: node.string("Work").flatMap(XSDDuration.minutes) ?? 0)
         if project.resource(uid: resourceUID)?.type == .cost {
             assignment.costAmount = node.money("Cost") ?? 0
+        }
+        for baselineNode in node.children(named: "Baseline") {
+            guard let number = baselineNode.int("Number"), (0...10).contains(number) else { continue }
+            assignment.baselines[number] = baseline(baselineNode)
         }
         assignment.start = node.date("Start") ?? task.start
         assignment.finish = node.date("Finish") ?? task.finish

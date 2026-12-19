@@ -122,8 +122,11 @@ extension Project {
     }
 
     /// Sets % complete and the actual dates that go with it (SPEC 6.5).
-    public mutating func setPercentComplete(_ uid: Int, _ percent: Int) {
-        guard let index = taskIndex(uid: uid), !tasks[index].isSummary else { return }
+    /// Returns false, changing nothing, for a summary or an inactive task: Microsoft
+    /// Project refuses progress on an inactive task (SPEC 6.12).
+    @discardableResult
+    public mutating func setPercentComplete(_ uid: Int, _ percent: Int) -> Bool {
+        guard let index = taskIndex(uid: uid), !tasks[index].isSummary, tasks[index].isActive else { return false }
         let value = min(100, max(0, percent))
         tasks[index].percentComplete = value
         if value == 0 {
@@ -138,6 +141,7 @@ extension Project {
             }
         }
         reschedule()
+        return true
     }
 
     // MARK: Links
@@ -255,10 +259,54 @@ extension Project {
             tasks[index].baselines[number] = Baseline(start: task.start, finish: task.finish,
                                                       duration: task.duration, work: task.work, cost: task.cost)
         }
+        for index in assignments.indices {
+            let assignment = assignments[index]
+            assignments[index].baselines[number] = Baseline(start: assignment.start, finish: assignment.finish,
+                                                            work: assignment.work, cost: assignment.cost)
+        }
+        reschedule()
+    }
+
+    // MARK: Earned value (SPEC 5.9)
+
+    /// Sets the date earned value is measured at; nil to use the current date.
+    public mutating func setStatusDate(_ date: WallTime?) {
+        statusDate = date
+        reschedule()
+    }
+
+    public mutating func setEarnedValueBaseline(_ number: Int) {
+        guard (0...10).contains(number) else { return }
+        earnedValueBaseline = number
+        reschedule()
+    }
+
+    public mutating func setPhysicalPercentComplete(_ uid: Int, _ percent: Int) {
+        guard let index = taskIndex(uid: uid), !tasks[index].isSummary else { return }
+        tasks[index].physicalPercentComplete = min(100, max(0, percent))
+        reschedule()
+    }
+
+    public mutating func setEarnedValueMethod(_ uid: Int, _ method: EarnedValueMethod) {
+        guard let index = taskIndex(uid: uid) else { return }
+        tasks[index].earnedValueMethod = method
+        reschedule()
+    }
+
+    /// Makes the link's lag a percentage of the predecessor's duration (SPEC 5.4).
+    public mutating func setPercentLag(from predecessor: Int, to successor: Int, percent: Double) {
+        guard let index = taskIndex(uid: successor),
+              let row = tasks[index].predecessors.firstIndex(where: { $0.predecessorUID == predecessor }) else { return }
+        // Project writes the percentage itself: 50% is LinkLag 50, format 19 (run 2).
+        tasks[index].predecessors[row].percentLag = PercentLag(linkLag: Int(percent.rounded()), format: 19)
+        tasks[index].predecessors[row].lag = .zero
+        reschedule()
     }
 
     public mutating func clearBaseline(_ number: Int) {
         for index in tasks.indices { tasks[index].baselines[number] = nil }
+        for index in assignments.indices { assignments[index].baselines[number] = nil }
+        reschedule()
     }
 
     // MARK: Resources and assignments

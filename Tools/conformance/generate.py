@@ -41,8 +41,9 @@ ORDER_OF = {
     "Task": "task", "PredecessorLink": "predecessorLink", "Resource": "resource",
     "Assignment": "assignment",
 }
-# Not in Microsoft's published schema pages; placed right after Name, as PlanKit writes it (SPEC 4.4).
-AFTER = {("Task", "Manual"): "Name"}
+# Not in Microsoft's published schema pages; placed after Name as Project 16 writes them:
+# Name, Active, Manual (Project run 1).
+AFTER = {("Task", "Active"): ("Name", 0.3), ("Task", "Manual"): ("Name", 0.6)}
 
 
 class E:
@@ -66,7 +67,7 @@ class E:
         def rank(child):
             anchor = AFTER.get((self.name, child.name))
             if anchor:
-                return order.index(anchor) + 0.5
+                return order.index(anchor[0]) + anchor[1]
             if child.name not in order:
                 raise ValueError(f"{child.name} is not a child of {self.name} in the schema")
             return order.index(child.name)
@@ -192,6 +193,13 @@ class Plan:
         self.calendars = [standard(holiday)]
         self.tasks, self.resources, self.assignments = [], [], []
         self.task_uid, self.resource_uid, self.assignment_uid, self.calendar_uid = 1, 1, 1, 2
+        self.project_extra = []  # extra project-level elements (later phases)
+        self.critical_slack = 0
+
+    def extra(self, kind, uid, *items):
+        """Adds elements to the task, resource or assignment with this UID (later phases)."""
+        rows = {"task": self.tasks, "resource": self.resources, "assignment": self.assignments}[kind]
+        rows[uid - 1].add(*items)
 
     def calendar(self, make):
         uid = self.calendar_uid
@@ -269,12 +277,13 @@ class Plan:
         p = E("Project").add(
             leaf("SaveVersion", 14), leaf("Name", self.name), leaf("Title", self.name),
             leaf("ScheduleFromStart", self.finish is None), leaf("StartDate", self.start),
-            leaf("CriticalSlackLimit", 0), leaf("CurrencySymbol", "$"), leaf("CalendarUID", 1),
+            leaf("CriticalSlackLimit", self.critical_slack), leaf("CurrencySymbol", "$"), leaf("CalendarUID", 1),
             leaf("DefaultStartTime", "08:00:00"), leaf("DefaultFinishTime", "17:00:00"),
             leaf("MinutesPerDay", MIN_PER_DAY), leaf("MinutesPerWeek", MIN_PER_WEEK), leaf("DaysPerMonth", 20),
             leaf("HonorConstraints", self.honor), leaf("CurrentDate", iso(2)))
         if self.finish:
             p.add(leaf("FinishDate", self.finish))
+        p.add(*self.project_extra)
         p.add(E("Calendars", children=self.calendars), E("Tasks", children=self.tasks))
         if self.resources:
             p.add(E("Resources", children=self.resources))
@@ -291,8 +300,9 @@ class Plan:
 # ---------------------------------------------------------------- pairwise
 
 
-def pairwise(factors, seed, allowed=lambda row: True, candidates=60):
-    """Rows (dicts) that cover every allowed pair of values of any two factors."""
+def pairwise(factors, seed, allowed=lambda row: True, candidates=60, existing=()):
+    """Rows (dicts) that cover every allowed pair of values of any two factors
+    that the existing rows do not cover already."""
     names = list(factors)
     rng = random.Random(seed)
 
@@ -303,7 +313,7 @@ def pairwise(factors, seed, allowed=lambda row: True, candidates=60):
     for i, j in itertools.combinations(range(len(names)), 2):
         for a in factors[names[i]]:
             for b in factors[names[j]]:
-                if pair_ok(i, a, j, b):
+                if pair_ok(i, a, j, b) and not any(r[names[i]] == a and r[names[j]] == b for r in existing):
                     uncovered.add((i, a, j, b))
     rows = []
     while uncovered:
@@ -613,7 +623,320 @@ def x_case(seed):
         actions.append(("percent", f"Task {i + 1}", str(rng.choice([25, 50, 100]))))
     return plan, actions
 
+
+# ================================================================ later phases (CONFORMANCE 3.2)
+# Each family is one phase's factors, pairwise, built on a small plan. The
+# phase's engine work may come after the Project run: until then PlanKit reports
+# its differences for these cases (ConformanceTests.pendingFamilies).
+
+def status_iso(day, month=3):
+    return iso(day, 17, month=month)
+
+# ---------------------------------------------------------------- E: earned value (phase 1)
+
+E_FACTORS = {
+    "status": ["before", "during", "after"],
+    "method": ["percent", "physical"],
+    "evBaseline": ["0", "1"],
+    "progress": ["0", "30", "100"],
+    "physical": ["0", "60"],
+    "costs": ["rate", "rate+perUse", "fixed start", "fixed prorated", "fixed end", "material"],
+    "change": ["none", "longer", "shorter"],
+    "summary": ["no", "yes"],
+}
+
+
+def e_case(n, f):
+    plan = Plan(f"E-{n:03d}")
+    number = f["evBaseline"]
+    plan.project_extra.append(leaf("BaselineForEarnedValue", int(number)))
+    method = 1 if f["method"] == "physical" else 0
+    accrual = {"fixed start": 1, "fixed prorated": 2, "fixed end": 3}.get(f["costs"], 2)
+    fixed = 1000.0 if f["costs"].startswith("fixed") else 0.0
+    if f["summary"] == "yes":
+        plan.task("Phase", "1d")
+    level = 2 if f["summary"] == "yes" else 1
+    a = plan.task("A", "5d", level=level, fixed_cost=fixed, accrual=accrual)
+    b = plan.task("B", "3d", level=level)
+    c = plan.task("C", "2d", fixed_cost=500.0, accrual=2)
+    plan.link(b, a)
+    for uid in (a, b, c):
+        plan.extra("task", uid, leaf("EarnedValueMethod", method))
+    plan.extra("task", a, leaf("PhysicalPercentComplete", int(f["physical"])))
+    per_use = 20.0 if f["costs"] == "rate+perUse" else 0.0
+    pat = plan.resource("Pat", rate=100.0, cost_per_use=per_use)
+    if f["costs"] in ("rate", "rate+perUse"):
+        plan.assign(a, pat, 1.0, 5 * MIN_PER_DAY)
+    if f["costs"] == "material":
+        boxes = plan.resource("Boxes", kind="material", rate=4.0, label="box")
+        plan.assign(a, boxes, 50, 50 * 60)
+    plan.assign(b, pat, 1.0, 3 * MIN_PER_DAY)
+
+    actions = [("baseline", number)]
+    if f["change"] != "none":
+        days = 7 if f["change"] == "longer" else 3
+        actions.append(("duration", "A", str(days * MIN_PER_DAY)))
+    if f["progress"] != "0":
+        actions.append(("percent", "A", f["progress"]))
+        actions.append(("percent", "C", f["progress"]))
+    status = {"before": iso(27, 17, month=2), "during": status_iso(4), "after": status_iso(31)}[f["status"]]
+    actions.append(("statusdate", status))
+    return plan, actions
+
+# ---------------------------------------------------------------- K: scheduling extras (phase 2)
+
+K_FACTORS = {
+    "pctLag": ["none", "FS+50%", "SS+25%", "FF+100%", "FS-25%"],
+    "inactive": ["none", "middle", "first"],
+    "multiCritical": ["off", "on"],
+    "slackLimit": ["0", "1", "2"],
+    "progress": ["0", "50", "100"],
+    "summaryConstraint": ["none", "SNET", "FNLT"],
+    "paths": ["one", "two"],
+}
+
+
+def k_allowed(row):
+    """Project refuses progress on an inactive task ("The argument value is not
+    valid", run 2: K-005, K-011, K-013), so that pair of values cannot be covered."""
+    return not (row.get("inactive") == "first" and row.get("progress", "0") != "0")
+
+
+def k_effective(row):
+    """The values that take effect: a refused progress edit leaves the task at 0%."""
+    return row if k_allowed(row) else dict(row, progress="0")
+
+
+def k_case(n, f):
+    plan = Plan(f"K-{n:03d}")
+    plan.project_extra.append(leaf("MultipleCriticalPaths", f["multiCritical"] == "on"))
+    # CriticalSlackLimit is written by Plan as 0; the factor replaces it.
+    plan.critical_slack = int(f["slackLimit"])
+    a = plan.task("A", "3d")
+    grouped = f["summaryConstraint"] != "none"
+    if grouped:
+        cdate = iso(5, 8) if f["summaryConstraint"] == "SNET" else iso(13, 17)
+        plan.task("Work", "1d", constraint=f["summaryConstraint"], cdate=cdate)
+    level = 2 if grouped else 1
+    b = plan.task("B", "4d", level=level)
+    c = plan.task("C", "2d", level=level)
+    d = plan.task("Done", "0d")
+    kind, pct = "FS", 0
+    if f["pctLag"] != "none":
+        kind, pct = f["pctLag"][:2], int(f["pctLag"][2:-1])
+    plan.link(b, a, kind)
+    plan.link(d, b)
+    if f["paths"] == "two":
+        plan.link(c, a)
+        plan.link(d, c)
+    if f["inactive"] != "none":
+        plan.extra("task", {"middle": b, "first": a}[f["inactive"]], leaf("Active", False))
+    actions = []
+    if pct:
+        actions.append(("lag", "B", "A", f"{pct}%"))
+    if f["progress"] != "0":
+        # On an inactive task the edit must be refused, by Project and by PlanKit.
+        actions.append(("percent", "A", f["progress"]) + (() if k_allowed(f) else ("reject",)))
+    return plan, actions
+
+# ---------------------------------------------------------------- V: levelling options (phase 3)
+
+V_FACTORS = {
+    "order": ["id", "standard", "priority"],
+    "withinSlack": ["0", "1"],
+    "canSplit": ["0", "1"],
+    "individual": ["0", "1"],
+    "tasks": ["3", "4"],
+    "priorities": ["equal", "one higher", "one 1000"],
+    "links": ["none", "one FS"],
+    "units": ["all 100%", "one 50%"],
+}
+
+
+def v_case(n, f):
+    plan, _ = l_case(n, {"tasks": f["tasks"], "priorities": f["priorities"], "units": f["units"],
+                         "links": f["links"], "slack": "one has slack", "people": "two, one shared"})
+    plan.name = f"V-{n:03d}"
+    return plan, [("level", f["order"], f["withinSlack"], f["canSplit"] + f["individual"])]
+
+# ---------------------------------------------------------------- O: overtime and rates (phase 4)
+
+O_FACTORS = {
+    "table": ["A", "B", "C", "D", "E"],
+    "rateChange": ["none", "mid-task"],
+    "overtime": ["0", "4h", "8h"],
+    "otRate": ["0", "150/h"],
+    "perUse": ["0", "25"],
+    "material": ["no", "yes"],
+    "progress": ["0", "50"],
+    "dur": ["2d", "5d"],
+}
+RATE_START, RATE_END = "1984-01-01T00:00:00", "2049-12-31T23:59:00"
+
+
+def rate_entry(start, end, table, standard, overtime, per_use):
+    return E("Rate", children=[leaf("RatesFrom", start), leaf("RatesTo", end), leaf("RateTable", table),
+                               leaf("StandardRate", standard), leaf("StandardRateFormat", 2),
+                               leaf("OvertimeRate", overtime), leaf("OvertimeRateFormat", 2),
+                               leaf("CostPerUse", money(per_use))])
+
+
+def o_case(n, f):
+    plan = Plan(f"O-{n:03d}")
+    table = "ABCDE".index(f["table"])
+    minutes, _ = duration(f["dur"])
+    job = plan.task("Job", f["dur"])
+    other = plan.task("Other job", "1d")
+    per_use = float(f["perUse"])
+    ot = 150.0 if f["otRate"] == "150/h" else 0.0
+    pat = plan.resource("Pat", rate=80.0, cost_per_use=per_use)
+    rates = E("Rates")
+    for t in range(5):
+        standard, overtime = 80.0 + 10 * t, (ot + 10 * t if ot else 0.0)
+        if f["rateChange"] == "mid-task" and t == table:
+            change = iso(4, 8)
+            rates.add(rate_entry(RATE_START, change, t, standard, overtime, per_use),
+                      rate_entry(change, RATE_END, t, standard + 50, overtime + 50 if ot else 0.0, per_use))
+        else:
+            rates.add(rate_entry(RATE_START, RATE_END, t, standard, overtime, per_use))
+    plan.extra("resource", pat, leaf("OvertimeRate", ot), leaf("OvertimeRateFormat", 2), rates)
+    a = plan.assign(job, pat, 1.0, minutes)
+    plan.extra("assignment", a, leaf("CostRateTable", table))
+    plan.assign(other, pat, 1.0, MIN_PER_DAY)
+    if f["material"] == "yes":
+        boxes = plan.resource("Boxes", kind="material", rate=4.0, label="box")
+        plan.extra("resource", boxes, E("Rates", children=[
+            rate_entry(RATE_START, iso(4, 8), 0, 4.0, 0.0, 0.0), rate_entry(iso(4, 8), RATE_END, 0, 6.0, 0.0, 0.0)]))
+        plan.assign(job, boxes, 30, 30 * 60)
+    actions = []
+    if f["overtime"] != "0":
+        actions.append(("overtime", "Job", "Pat", str(int(duration(f["overtime"])[0]))))
+    if f["progress"] != "0":
+        actions.append(("percent", "Job", f["progress"]))
+    return plan, actions
+
+# ---------------------------------------------------------------- C: load, splits and contours (phase 5)
+
+C_FACTORS = {
+    "contour": ["flat", "back", "front", "double", "early", "late", "bell", "turtle"],
+    "split": ["none", "1 day", "2 days"],
+    "availability": ["full", "50% week 2", "none on day 3"],
+    "units": ["100%", "50%"],
+    "dur": ["5d", "10d"],
+    "type": ["fixed units", "fixed work"],
+}
+CONTOUR = {"flat": 0, "back": 1, "front": 2, "double": 3, "early": 4, "late": 5, "bell": 6, "turtle": 7}
+
+
+def c_case(n, f):
+    plan = Plan(f"C-{n:03d}")
+    minutes, _ = duration(f["dur"])
+    units = 1.0 if f["units"] == "100%" else 0.5
+    job = plan.task("Job", f["dur"], type_={"fixed units": 0, "fixed work": 2}[f["type"]])
+    side = plan.task("Side job", "3d")
+    pat = plan.resource("Pat", rate=60.0)
+    periods = {"full": [], "50% week 2": [(iso(9, 0), iso(13, 23, 59), 0.5)],
+               "none on day 3": [(iso(4, 0), iso(4, 23, 59), 0.0)]}[f["availability"]]
+    if periods:
+        (start, end, amount), = periods
+        plan.extra("resource", pat, E("AvailabilityPeriods", children=[
+            E("AvailabilityPeriod", children=[leaf("AvailableFrom", RATE_START), leaf("AvailableTo", start),
+                                              leaf("AvailableUnits", "1.00")]),
+            E("AvailabilityPeriod", children=[leaf("AvailableFrom", start), leaf("AvailableTo", end),
+                                              leaf("AvailableUnits", f"{amount:.2f}")]),
+            E("AvailabilityPeriod", children=[leaf("AvailableFrom", end), leaf("AvailableTo", RATE_END),
+                                              leaf("AvailableUnits", "1.00")])]))
+    a = plan.assign(job, pat, units, minutes * units)
+    plan.extra("assignment", a, leaf("WorkContour", CONTOUR[f["contour"]]))
+    plan.assign(side, pat, 1.0, 3 * MIN_PER_DAY)
+    actions = []
+    if f["split"] != "none":
+        actions.append(("split", "Job", iso(4, 8), iso(5 if f["split"] == "1 day" else 6, 8)))
+    return plan, actions or [("open",)]
+
+# ---------------------------------------------------------------- F: custom field formulas (phase 7)
+
+FIELD = {"Text1": 188743731, "Number1": 188743767, "Flag1": 188743752, "Duration1": 188743783,
+         "Cost1": 188743786, "Date1": 188743945}
+FORMULAS = [
+    ("Number1", "Days", "[Duration]/480"),
+    ("Number1", "Cost plus ten percent", "[Cost]*1.1"),
+    ("Text1", "State", 'IIf([% Complete]=100,"Done",IIf([% Complete]>0,"Started","Not started"))'),
+    ("Flag1", "No slack", "[Total Slack]<=0"),
+    ("Duration1", "Double", "[Duration]*2"),
+    ("Date1", "Five days on", "ProjDateAdd([Start],2400)"),
+    ("Number1", "Working days", "ProjDateDiff([Start],[Finish])/480"),
+    ("Text1", "Label", '[Name] & " (" & Format([Duration]/480,"0.0") & "d)"'),
+    ("Number1", "Calendar days", 'DateDiff("d",[Start],[Finish])'),
+    ("Number1", "Band", "Switch([Priority]>=700,3,[Priority]>=500,2,True,1)"),
+    ("Text1", "Code", "UCase(Left([Name],3))"),
+    ("Cost1", "Per day", "IIf([Duration]>0,[Cost]/([Duration]/480),0)"),
+]
+
+
+def f_case(n, formula):
+    field, alias, text = formula
+    plan = Plan(f"F-{n:03d}")
+    plan.project_extra.append(E("ExtendedAttributes", children=[E("ExtendedAttribute", children=[
+        leaf("FieldID", FIELD[field]), leaf("FieldName", field), leaf("Alias", alias), leaf("Formula", text)])]))
+    plan.task("Stage", "1d")
+    a = plan.task("Alpha", "3d", level=2, fixed_cost=300.0, priority=800)
+    b = plan.task("Beta", "2.5d", level=2, priority=500)
+    c = plan.task("Gamma", "0d", priority=200)
+    plan.link(b, a)
+    plan.link(c, b)
+    pat = plan.resource("Pat", rate=50.0)
+    plan.assign(b, pat, 1.0, 2.5 * MIN_PER_DAY)
+    return plan, [("percent", "Alpha", "100"), ("percent", "Beta", "40")]
+
+# ---------------------------------------------------------------- Y: recurring tasks (phase 6)
+# Project's VBA cannot create a recurring task without its dialog, so these
+# cases are interactive: the macro shows what to enter and opens the dialog.
+
+# (name, duration, pattern for both engines, what the person running Project enters)
+RECURRING = [
+    ("Daily check", "60", "daily/2/count=5", "Daily every 2 days; 5 occurrences; start 2 March 2026"),
+    ("Standup", "60", "weekly/1/Mon+Wed/count=6", "Weekly every 1 week on Monday and Wednesday; 6 occurrences; start 2 March 2026"),
+    ("Friday report", "120", "weekly/1/Fri/until=2026-04-03", "Weekly every 1 week on Friday; start 2 March 2026; end by 3 April 2026"),
+    ("Mid-month review", "240", "monthly/1/day=15/count=4", "Monthly on day 15 of every 1 month; 4 occurrences; start 2 March 2026"),
+    ("First Monday", "480", "monthly/1/first=Mon/count=3", "Monthly on the First Monday of every 1 month; 3 occurrences; start 2 March 2026"),
+    ("Holiday clash", "60", "weekly/1/Wed/count=4", "Weekly every 1 week on Wednesday; 4 occurrences; start 2 March 2026 (11 March is a holiday: keep Project's default)"),
+]
+
+
+def y_case(n, item):
+    name, dur, pattern, instructions = item
+    plan = Plan(f"Y-{n:03d}", holiday=n == 6)
+    plan.task("Setup", "2d")
+    return plan, [("recurring", name, dur, pattern)]
+
+# ---------------------------------------------------------------- P: inserted projects (phase 8)
+
+def p_case(n):
+    """Returns the master and its two inserted plans."""
+    master = Plan(f"P-{n:03d}")
+    master.task("Kickoff", "1d")
+    subs = []
+    for part, (first, second) in zip("ab", [("Design", "Build"), ("Test", "Release")]):
+        sub = Plan(f"P-{n:03d}-{part}")
+        t1 = sub.task(first, "3d" if part == "a" else "2d")
+        t2 = sub.task(second, "4d" if part == "a" else "1d")
+        sub.link(t2, t1)
+        person = sub.resource("Pat" if n != 2 else f"Pat {part.upper()}", rate=70.0)
+        sub.assign(t1, person, 1.0, (3 if part == "a" else 2) * MIN_PER_DAY)
+        subs.append(sub)
+    actions = [("consolidate", f"P-{n:03d}-a", f"P-{n:03d}-b")]
+    if n >= 2:
+        actions.append(("link", "Test", "Build"))
+    if n == 3:
+        actions.append(("percent", "Design", "50"))
+    return master, subs, actions
+
 # ---------------------------------------------------------------- main
+
+
+# Families whose first cases included edits Project refuses: (allowed, effective).
+REPAIRS = {"K": (k_allowed, k_effective)}
 
 
 def build():
@@ -632,24 +955,51 @@ def build():
         ("R", R_FACTORS, r_case, 202, r_allowed),
         ("L", L_FACTORS, l_case, 303, lambda r: True),
         ("M", M_FACTORS, m_case, 404, lambda r: True),
+        ("E", E_FACTORS, e_case, 505, lambda r: True),
+        ("K", K_FACTORS, k_case, 606, lambda r: True),
+        ("V", V_FACTORS, v_case, 707, lambda r: True),
+        ("O", O_FACTORS, o_case, 808, lambda r: True),
+        ("C", C_FACTORS, c_case, 909, lambda r: True),
     ]:
         if name == "M":  # small enough to take every combination
             keys = list(factors)
             rows = [dict(zip(keys, values)) for values in itertools.product(*factors.values())]
         else:
             rows = pairwise(factors, seed, allowed)
-        have, want = coverage(factors, rows, allowed)
+        valid, effective = REPAIRS.get(name, (allowed, lambda r: r))
+        if name in REPAIRS:
+            # Cases Project has already run keep their numbers; new cases at the end
+            # cover the pairs that a refused edit left out.
+            rows += pairwise(factors, seed + 1, valid, existing=[effective(r) for r in rows])
+        have, want = coverage(factors, [effective(r) for r in rows], valid)
         if have != want:
             raise RuntimeError(f"{name}: {want - have} pairs uncovered")
         for n, row in enumerate(rows, 1):
             plan, actions = make(n, row)
-            add(plan, actions, "; ".join(f"{k}={v}" for k, v in row.items()))
+            note = "" if effective(row) == row else "; Project refuses the edit"
+            add(plan, actions, "; ".join(f"{k}={v}" for k, v in row.items()) + note)
         summary.append((name, len(rows), want))
 
     for seed in range(1, 31):
         plan, actions = x_case(seed)
         add(plan, actions, f"random plan, seed {seed}, {len(plan.tasks)} tasks")
     summary.append(("X", 30, 0))
+
+    for n, formula in enumerate(FORMULAS, 1):
+        plan, actions = f_case(n, formula)
+        add(plan, actions, f"formula {formula[0]} = {formula[2]}".replace(",", ";"))
+    summary.append(("F", len(FORMULAS), 0))
+    for n, item in enumerate(RECURRING, 1):
+        plan, actions = y_case(n, item)
+        add(plan, actions, f"Insert recurring task '{item[0]}' of {int(item[1]) // 60} hours: {item[3]}")
+    summary.append(("Y", len(RECURRING), 0))
+    for n in range(1, 4):
+        master, subs, actions = p_case(n)
+        for sub in subs:
+            files[sub.name + ".xml"] = sub.xml()
+        add(master, actions, "inserted projects" + ("; cross-project link" if n >= 2 else "")
+            + ("; separate people" if n == 2 else "; same person in both") + ("; progress" if n == 3 else ""))
+    summary.append(("P", 3, 0))
 
     out = io.StringIO()
     writer = csv.writer(out, lineterminator="\n")
@@ -659,8 +1009,10 @@ def build():
 
     lines = ["# Conformance cases", "", "Written by `Tools/conformance/generate.py`; do not edit.", "",
              "| Area | Cases | Value pairs covered |", "|---|---|---|"]
+    kinds = {"X": "random plans", "F": "one formula each", "Y": "interactive (recurring task dialog)",
+             "P": "two inserted plans each"}
     for name, cases, pairs in summary:
-        lines.append(f"| {name} | {cases} | {'all ' + str(pairs) if pairs else 'random plans'} |")
+        lines.append(f"| {name} | {cases} | {'all ' + str(pairs) if pairs else kinds[name]} |")
     lines += ["", f"Total: {sum(s[1] for s in summary)} cases.", ""]
     files["README.md"] = "\n".join(lines)
     return files, summary

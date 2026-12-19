@@ -10,6 +10,7 @@ public enum Scheduler {
         var run = SchedulingRun(project: project)
         run.run()
         run.apply(to: &project)
+        EarnedValueCalculator.apply(to: &project)
     }
 }
 
@@ -532,20 +533,23 @@ struct SchedulingRun {
                     project.assignments[index].finish = earlyFinish[task]
                 }
                 let cost: Double
-                switch resourceByUID[assignment.resourceUID]?.type ?? .work {
+                let resource = resourceByUID[assignment.resourceUID]
+                // The per-use cost of a work resource scales with its units (Project run 1: R-013, R-018).
+                let upFront = resource?.perUseCost(units: assignment.units) ?? 0
+                switch resource?.type ?? .work {
                 case .work:
-                    let rate = resourceByUID[assignment.resourceUID]?.standardRate ?? 0
-                    // The per-use cost of a work resource scales with its units (CONFORMANCE run 1: R-013, R-018).
-                    cost = Double(assignment.work) / 60 * rate
-                        + (resourceByUID[assignment.resourceUID]?.costPerUse ?? 0) * assignment.units
+                    cost = Double(assignment.work) / 60 * (resource?.standardRate ?? 0) + upFront
                 case .material:
-                    let rate = resourceByUID[assignment.resourceUID]?.standardRate ?? 0
-                    cost = assignment.units * rate + (resourceByUID[assignment.resourceUID]?.costPerUse ?? 0)
+                    cost = assignment.units * (resource?.standardRate ?? 0) + upFront
                 case .cost:
                     cost = assignment.costAmount
                 }
                 project.assignments[index].cost = cost
-                project.assignments[index].actualCost = cost * Double(item.percentComplete) / 100
+                // The per-use cost is charged in full once the task starts; the rest
+                // accrues with % complete (Project run 1: R-006).
+                let started = item.actualStart != nil || item.percentComplete > 0
+                project.assignments[index].actualCost = (started ? upFront : 0)
+                    + (cost - upFront) * Double(item.percentComplete) / 100
             }
         }
 
@@ -553,7 +557,8 @@ struct SchedulingRun {
         for task in 0..<count where !isSummary[task] {
             let item = project.tasks[task]
             let own = assignmentsOf[task].map { project.assignments[$0] }
-            project.tasks[task].work = own.reduce(0) { $0 + $1.work }
+            // A material resource's "work" is its quantity; it is not part of the task's work (Project run 1: R-003).
+            project.tasks[task].work = own.filter { resourceByUID[$0.resourceUID]?.type == .work }.reduce(0) { $0 + $1.work }
             let assignmentCost = own.reduce(0.0) { $0 + $1.cost }
             let assignmentActual = own.reduce(0.0) { $0 + $1.actualCost }
             project.tasks[task].cost = assignmentCost + item.fixedCost
@@ -636,8 +641,10 @@ struct SchedulingRun {
         for assignment in project.assignments {
             cost[assignment.resourceUID, default: 0] += assignment.cost
             work[assignment.resourceUID, default: 0] += assignment.work
-            guard let task = taskByUID[assignment.taskUID], clocks.isScheduled(assignment, of: task) else { continue }
-            let clock = clocks.clock(for: assignment, of: task)
+            guard let task = taskByUID[assignment.taskUID], clocks.resource(assignment.resourceUID)?.type == .work
+            else { continue }
+            // An assignment that ignores its resource's calendar still loads the resource (Project run 1: R-004).
+            let clock = clocks.isScheduled(assignment, of: task) ? clocks.clock(for: assignment, of: task) : clocks.base(task)
             for day in ClockFactory.workingDays(from: assignment.start, to: assignment.finish, on: clock) {
                 load[assignment.resourceUID, default: [:]][day, default: 0] += assignment.units
             }

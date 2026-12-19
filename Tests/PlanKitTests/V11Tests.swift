@@ -216,7 +216,7 @@ final class LevellingTests: XCTestCase {
         var (p, _, b, _) = twoParallelTasks()
         p.levelResources()
         let xml = MSPDIWriter.xml(p)
-        XCTAssertTrue(xml.contains("<LevelingDelay>2</LevelingDelay>"))
+        XCTAssertTrue(xml.contains("<LevelingDelay>28800</LevelingDelay>"), "2 elapsed days in tenths of a minute")
         XCTAssertTrue(xml.contains("<LevelingDelayFormat>8</LevelingDelayFormat>"))
         var back = try MSPDIReader.read(Data(xml.utf8)).project
         back.reschedule()
