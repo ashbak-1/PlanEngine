@@ -13,7 +13,8 @@ import QuartzCore
 ///
 /// Launch arguments:
 /// - `-screen <name>`: list, chart, task, settings, resources, editor (the default),
-///   inspector (the task inspector at its usual column width, outlined) or roundtrip
+///   inspector (the task inspector at its usual column width, outlined), inspector-parts
+///   (each inspector section on its own at that width) or roundtrip
 ///   (the sample written as Microsoft Project XML, read back and opened the way the
 ///   document app opens a file).
 /// - `-exportXML <path>`: also write the sample plan to `path` as Microsoft Project XML.
@@ -76,6 +77,8 @@ struct DemoHost: View {
             ResourcesView(project: $project, expandedResource: focusResource)
         case "roundtrip":
             RoundTripHost(project: project)
+        case "inspector-parts":
+            InspectorParts(project: $project, uid: focusTask)
         case "inspector":
             // The task inspector at its usual column width, outlined, to show
             // whether anything in it is wider than the column.
@@ -111,6 +114,43 @@ struct DemoHost: View {
             PlanEditorView(project: $project, initialSelection: [focusTask])
         }
         #endif
+    }
+}
+
+/// Each section of the task inspector in a form of its own at the inspector's
+/// usual width, outlined, to show which section is wider than the column.
+struct InspectorParts: View {
+    @Binding var project: Project
+    let uid: Int
+
+    var body: some View {
+        if let task = project.task(uid: uid) {
+            let form = TaskForm(project: $project, task: task)
+            VStack(spacing: 4) {
+                part("Task") { form.taskSection }
+                part("Progress") { form.progressSection }
+                part("Scheduling") { form.schedulingSection }
+                part("Cost") { form.costSection }
+                part("Predecessors") { form.predecessorSection }
+                part("Resources") { form.resourceSection }
+                part("Baseline") { form.baselineSection }
+                part("Notes") { form.notesSection }
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+    }
+
+    private func part<Content: View>(_ name: String, @ViewBuilder content: () -> Content) -> some View {
+        HStack(spacing: 0) {
+            Text(name).font(.caption).frame(width: 110, alignment: .leading).padding(.leading, 8)
+            Spacer(minLength: 0)
+            Form { content() }
+                .formStyle(.grouped)
+                .frame(width: 330, height: 74)
+                .border(Color.red)
+            Spacer(minLength: 0)
+            Color.clear.frame(width: 118)
+        }
     }
 }
 

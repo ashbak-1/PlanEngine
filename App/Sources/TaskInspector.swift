@@ -39,18 +39,14 @@ struct TaskForm: View {
             predecessorSection
             if !task.isSummary { resourceSection }
             baselineSection
-            Section("Notes") {
-                NotesEditor(text: task.notes) { notes in
-                    project.updateTask(task.uid) { $0.notes = notes }
-                }
-            }
+            notesSection
         }
         .formStyle(.grouped)
     }
 
-    // MARK: Sections
+    // MARK: Sections (internal so the screenshot harness can measure each one)
 
-    private var taskSection: some View {
+    var taskSection: some View {
         Section("Task") {
             CommitField(title: "Name", value: task.name) { text in
                 project.renameTask(task.uid, to: text)
@@ -84,7 +80,7 @@ struct TaskForm: View {
         }
     }
 
-    private var progressSection: some View {
+    var progressSection: some View {
         Section("Progress") {
             Stepper(value: Binding(get: { task.percentComplete }, set: { project.setPercentComplete(task.uid, $0) }),
                     in: 0...100, step: 10) {
@@ -99,7 +95,7 @@ struct TaskForm: View {
         }
     }
 
-    private var schedulingSection: some View {
+    var schedulingSection: some View {
         Section("Scheduling") {
             Picker("Constraint", selection: Binding(get: { task.constraint.kind }, set: { kind in
                 project.updateTask(task.uid) { item in
@@ -146,7 +142,7 @@ struct TaskForm: View {
         }
     }
 
-    private var summarySection: some View {
+    var summarySection: some View {
         Section("Summary") {
             LabeledContent("% Complete", value: "\(task.percentComplete)%")
             LabeledContent("Total slack", value: Format.days(task.totalSlack, project))
@@ -155,7 +151,7 @@ struct TaskForm: View {
         }
     }
 
-    private var costSection: some View {
+    var costSection: some View {
         Section("Cost") {
             CommitField(title: "Fixed cost", value: Format.money(task.fixedCost, project)) { text in
                 guard let amount = Format.number(text), amount >= 0 else { return false }
@@ -173,7 +169,7 @@ struct TaskForm: View {
         }
     }
 
-    private var predecessorSection: some View {
+    var predecessorSection: some View {
         Section("Predecessors") {
             ForEach(task.predecessors, id: \.predecessorUID) { link in
                 PredecessorRow(project: $project, task: task, link: link)
@@ -189,7 +185,7 @@ struct TaskForm: View {
         }
     }
 
-    private var resourceSection: some View {
+    var resourceSection: some View {
         Section("Resources") {
             ForEach(project.assignments(ofTask: task.uid)) { assignment in
                 AssignmentRow(project: $project, assignment: assignment)
@@ -211,7 +207,7 @@ struct TaskForm: View {
     }
 
     @ViewBuilder
-    private var baselineSection: some View {
+    var baselineSection: some View {
         if let baseline = task.baselines[0] {
             Section("Baseline") {
                 if let start = baseline.start { LabeledContent("Start", value: Format.dateTime(start)) }
@@ -225,6 +221,14 @@ struct TaskForm: View {
                     LabeledContent("Cost", value: Format.money(cost, project))
                     LabeledContent("Cost variance", value: Format.money(task.cost - cost, project))
                 }
+            }
+        }
+    }
+
+    var notesSection: some View {
+        Section("Notes") {
+            NotesEditor(text: task.notes) { notes in
+                project.updateTask(task.uid) { $0.notes = notes }
             }
         }
     }

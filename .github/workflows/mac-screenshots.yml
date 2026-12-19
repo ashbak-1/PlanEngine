@@ -93,6 +93,7 @@ jobs:
           }
           shoot editor -exportXML "$PWD/shots/office-fit-out.xml"
           shoot inspector
+          shoot inspector-parts
           shoot roundtrip
           shoot settings
           shoot resources
