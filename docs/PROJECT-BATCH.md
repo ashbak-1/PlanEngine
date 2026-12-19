@@ -33,18 +33,59 @@ minutes the first time, then a few minutes per run.
    calculation on, "Split in-progress tasks" on, and "Actual costs are always
    calculated by Project" on. If you have changed any, write down which.
 
+## Run 2 and later: what changed
+
+- **Re-import the macro** (step 5 above): in the Visual Basic editor, right-click
+  *PlanKitConformance* > Remove (don't export), then File > Import File… again.
+  The new macro puts back task durations that Project's XML import loses, and
+  knows the new actions.
+- **Delete the old `project` folder** before running, so no run 1 file is left.
+- There are now 226 cases: S, R, L, M and X as before, plus E (earned value),
+  K (scheduling extras), V (levelling options), O (overtime and rate tables),
+  C (contours, splits, availability), F (custom field formulas) and P
+  (inserted projects).
+- **Y cases are interactive** (recurring tasks, 6 cases, about 5 minutes).
+  Project's macros can't create a recurring task without its dialog, so the
+  blank "run everything" leaves them out. Afterwards run the macro again and
+  type `Y*` in the second box: for each case it shows what to enter, then opens
+  the Recurring Task Information dialog. Enter exactly what it showed and OK.
+
+## Run 2b: the cases to run again (December 2026)
+
+Run 2 found that Project's XML import changes more than durations
+(CONFORMANCE.md, 3.7). The new macro puts those values back. Run only the
+cases below; the others are already in the answer key.
+
+1. Copy the new `inputs` folder over `C:\PlanKit\Conformance\inputs`
+   (it adds K-020 and K-021 and changes `manifest.csv`).
+2. Re-import the macro (Remove the old *PlanKitConformance* first, as in step 5).
+3. Keep your `project` folder: the new results replace the old files and the
+   log now adds to `run-log.txt` instead of starting again.
+4. Run the macro and type this in the second box:
+   `E-001,K*,R*,X*,P*`
+   (about 75 cases, a few minutes).
+5. Run it again and type `Y*` for the 6 interactive recurring-task cases.
+6. Zip the `project` folder and upload it.
+
+In the log, `put back after import: ...` is expected, and so is
+`percent A 100% refused, as expected` on K-005, K-011 and K-013. A line with
+`not put back` means Project would not take a value; send the log as usual.
+
 ## Run
 
 1. Close any open plans.
 2. Developer > Macros, choose **RunPlanKitCases**, Run.
 3. Enter the inputs folder (`C:\PlanKit\Conformance\inputs`) and OK.
-4. Leave the second box blank to run every case, or type one case name, such
-   as `S-001`, to try a single one first. **Do one case first**, then all.
+4. Leave the second box blank to run every case except Y, or type case names
+   separated by commas (`S-001` or `K-005,K-011`), or a group such as `E*`.
+   **Do one case first**, then all, then `Y*`.
 5. If Project asks how to open an XML file, choose **As a new project**.
 6. When it finishes, a message gives the number of cases saved and failed.
 
 The results are in `C:\PlanKit\Conformance\project\`: for each case an `.xml`
-and an `.mpp` file, plus `run-log.txt`. The inputs are never changed.
+and an `.mpp` file, plus `run-log.txt`. The inputs are never changed. The log
+says, for each case, what the macro put back after import; that is expected.
+Each run adds to `run-log.txt`, so one log covers every run.
 
 ## Send the results back
 

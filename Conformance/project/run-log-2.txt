@@ -1,0 +1,224 @@
+PlanKit conformance run, 2026-12-20 08:30:31
+Microsoft Project version 16.0
+Inputs: C:\PlanKit\Conformance\inputs\
+S-001	saved	durations put back after import: 3
+S-002	saved	durations put back after import: 3
+S-003	saved	durations put back after import: 2
+S-004	saved	durations put back after import: 3
+S-005	saved	durations put back after import: 3
+S-006	saved	durations put back after import: 3
+S-007	saved	durations put back after import: 3
+S-008	saved	durations put back after import: 3
+S-009	saved	durations put back after import: 2
+S-010	saved	durations put back after import: 3
+S-011	saved	durations put back after import: 3
+S-012	saved	durations put back after import: 3
+S-013	saved	durations put back after import: 2
+S-014	saved	durations put back after import: 3
+S-015	saved	durations put back after import: 3
+S-016	saved	durations put back after import: 3
+S-017	saved	durations put back after import: 3
+S-018	saved	durations put back after import: 3
+S-019	saved	durations put back after import: 3
+S-020	saved	durations put back after import: 3
+S-021	saved	durations put back after import: 2
+S-022	saved	durations put back after import: 3
+S-023	saved	durations put back after import: 3
+S-024	saved	durations put back after import: 3
+S-025	saved	durations put back after import: 2
+S-026	saved	durations put back after import: 3
+S-027	saved	durations put back after import: 3
+S-028	saved	durations put back after import: 3
+S-029	saved	durations put back after import: 3
+S-030	saved	durations put back after import: 3
+S-031	saved	durations put back after import: 2
+S-032	saved	durations put back after import: 3
+S-033	saved	durations put back after import: 3
+S-034	saved	durations put back after import: 2
+S-035	saved	durations put back after import: 2
+S-036	saved	durations put back after import: 3
+S-037	saved	durations put back after import: 3
+S-038	saved	durations put back after import: 3
+S-039	saved	durations put back after import: 3
+S-040	saved	durations put back after import: 3
+S-041	saved	durations put back after import: 2
+S-042	saved	durations put back after import: 2
+S-043	saved	durations put back after import: 3
+R-001	saved	durations put back after import: 1
+R-002	saved
+R-003	saved
+R-004	saved
+R-005	saved	durations put back after import: 1
+R-006	saved
+R-007	saved
+R-008	saved
+R-009	saved
+R-010	saved
+R-011	saved
+R-012	saved	durations put back after import: 1
+R-013	saved
+R-014	saved
+R-015	saved	durations put back after import: 1
+R-016	saved
+R-017	saved
+R-018	saved
+R-019	saved
+L-001	saved	durations put back after import: 1
+L-002	saved
+L-003	saved	durations put back after import: 1
+L-004	saved
+L-005	saved	durations put back after import: 1
+L-006	saved
+L-007	saved	durations put back after import: 1
+L-008	saved
+L-009	saved	durations put back after import: 1
+L-010	saved	durations put back after import: 1
+M-001	saved	durations put back after import: 4
+M-002	saved	durations put back after import: 3
+M-003	saved	durations put back after import: 4
+M-004	saved	durations put back after import: 3
+M-005	saved	durations put back after import: 4
+M-006	saved	durations put back after import: 3
+M-007	saved	durations put back after import: 4
+M-008	saved	durations put back after import: 3
+M-009	saved	durations put back after import: 4
+M-010	saved	durations put back after import: 3
+M-011	saved	durations put back after import: 4
+M-012	saved	durations put back after import: 3
+E-001	saved	durations put back after import: 1
+E-002	saved	durations put back after import: 2
+E-003	saved	durations put back after import: 1
+E-004	saved	durations put back after import: 1
+E-005	saved	durations put back after import: 2
+E-006	saved	durations put back after import: 2
+E-007	saved	durations put back after import: 2
+E-008	saved	durations put back after import: 2
+E-009	saved	durations put back after import: 1
+E-010	saved	durations put back after import: 1
+E-011	saved	durations put back after import: 1
+E-012	saved	durations put back after import: 2
+E-013	saved	durations put back after import: 1
+E-014	saved	durations put back after import: 2
+E-015	saved	durations put back after import: 2
+E-016	saved	durations put back after import: 2
+E-017	saved	durations put back after import: 1
+E-018	saved	durations put back after import: 1
+E-019	saved	durations put back after import: 2
+E-020	saved	durations put back after import: 1
+E-021	saved	durations put back after import: 2
+E-022	saved	durations put back after import: 2
+K-001	saved	durations put back after import: 2
+K-002	saved	durations put back after import: 2
+K-003	saved	durations put back after import: 3
+K-004	saved	durations put back after import: 3
+K-005	FAILED at percent A: The argument value is not valid.
+K-006	saved	durations put back after import: 3
+K-007	saved	durations put back after import: 2
+K-008	saved	durations put back after import: 2
+K-009	saved	durations put back after import: 2
+K-010	saved	durations put back after import: 2
+K-011	FAILED at percent A: The argument value is not valid.
+K-012	saved	durations put back after import: 2
+K-013	FAILED at percent A: The argument value is not valid.
+K-014	saved	durations put back after import: 3
+K-015	saved	durations put back after import: 3
+K-016	saved	durations put back after import: 2
+K-017	saved	durations put back after import: 2
+K-018	saved	durations put back after import: 2
+K-019	saved	durations put back after import: 2
+V-001	saved	durations put back after import: 1
+V-002	saved	durations put back after import: 1
+V-003	saved	durations put back after import: 1
+V-004	saved	durations put back after import: 1
+V-005	saved	durations put back after import: 1
+V-006	saved	durations put back after import: 1
+V-007	saved	durations put back after import: 1
+V-008	saved	durations put back after import: 1
+V-009	saved	durations put back after import: 1
+V-010	saved	durations put back after import: 1
+V-011	saved	durations put back after import: 1
+O-001	saved
+O-002	saved
+O-003	saved
+O-004	saved
+O-005	saved
+O-006	saved
+O-007	saved
+O-008	saved
+O-009	saved
+O-010	saved
+O-011	saved
+O-012	saved
+O-013	saved
+O-014	saved
+O-015	saved
+C-001	saved
+C-002	saved
+C-003	saved
+C-004	saved
+C-005	saved
+C-006	saved
+C-007	saved
+C-008	saved
+C-009	saved
+C-010	saved
+C-011	saved
+C-012	saved
+C-013	saved
+C-014	saved
+C-015	saved
+C-016	saved
+C-017	saved
+C-018	saved
+C-019	saved
+C-020	saved
+C-021	saved
+C-022	saved
+C-023	saved
+C-024	saved
+X-001	saved	durations put back after import: 11
+X-002	saved	durations put back after import: 28
+X-003	saved	durations put back after import: 25
+X-004	saved	durations put back after import: 8
+X-005	saved	durations put back after import: 13
+X-006	saved	durations put back after import: 13
+X-007	saved	durations put back after import: 23
+X-008	saved	durations put back after import: 10
+X-009	saved	durations put back after import: 11
+X-010	saved	durations put back after import: 19
+X-011	saved	durations put back after import: 13
+X-012	saved	durations put back after import: 25
+X-013	saved	durations put back after import: 14
+X-014	saved	durations put back after import: 21
+X-015	saved	durations put back after import: 14
+X-016	saved	durations put back after import: 10
+X-017	saved	durations put back after import: 20
+X-018	saved	durations put back after import: 22
+X-019	saved	durations put back after import: 14
+X-020	saved	durations put back after import: 8
+X-021	saved	durations put back after import: 16
+X-022	saved	durations put back after import: 8
+X-023	saved	durations put back after import: 20
+X-024	saved	durations put back after import: 11
+X-025	saved	durations put back after import: 19
+X-026	saved	durations put back after import: 11
+X-027	saved	durations put back after import: 17
+X-028	saved	durations put back after import: 19
+X-029	saved	durations put back after import: 20
+X-030	saved	durations put back after import: 21
+F-001	saved	durations put back after import: 1
+F-002	saved	durations put back after import: 1
+F-003	saved	durations put back after import: 1
+F-004	saved	durations put back after import: 1
+F-005	saved	durations put back after import: 1
+F-006	saved	durations put back after import: 1
+F-007	saved	durations put back after import: 1
+F-008	saved	durations put back after import: 1
+F-009	saved	durations put back after import: 1
+F-010	saved	durations put back after import: 1
+F-011	saved	durations put back after import: 1
+F-012	saved	durations put back after import: 1
+P-001	saved	durations put back after import: 1
+P-002	saved	durations put back after import: 1
+P-003	saved	durations put back after import: 1
+Done: 217 saved, 3 failed.

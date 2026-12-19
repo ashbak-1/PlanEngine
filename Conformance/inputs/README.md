@@ -8,6 +8,14 @@ Written by `Tools/conformance/generate.py`; do not edit.
 | R | 19 | all 594 |
 | L | 10 | all 81 |
 | M | 12 | all 16 |
+| E | 22 | all 225 |
+| K | 21 | all 184 |
+| V | 11 | all 141 |
+| O | 15 | all 171 |
+| C | 24 | all 153 |
 | X | 30 | random plans |
+| F | 12 | one formula each |
+| Y | 6 | interactive (recurring task dialog) |
+| P | 3 | two inserted plans each |
 
-Total: 114 cases.
+Total: 228 cases.

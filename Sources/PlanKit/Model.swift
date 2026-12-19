@@ -174,6 +174,8 @@ public struct PlanTask: Identifiable, Hashable, Sendable {
     public var baselines: [Int: Baseline]
     /// A manually scheduled task keeps `manualStart` whatever its links say (SPEC 6.9).
     public var isManual: Bool
+    /// An inactive task stays in the plan but its progress cannot be edited (SPEC 6.12).
+    public var isActive: Bool
     public var manualStart: WallTime?
     /// Schedule on the task calendar only, not the resources' (SPEC 6.6).
     public var ignoresResourceCalendars: Bool
@@ -182,6 +184,9 @@ public struct PlanTask: Identifiable, Hashable, Sendable {
     /// In currency units.
     public var fixedCost: Double
     public var fixedCostAccrual: CostAccrual
+    /// Entered by hand for earned value; 0 to 100 (SPEC 5.9).
+    public var physicalPercentComplete: Int
+    public var earnedValueMethod: EarnedValueMethod
     public var passThrough: [PassThrough]
 
     // Calculated by the scheduler
@@ -201,6 +206,8 @@ public struct PlanTask: Identifiable, Hashable, Sendable {
     /// In currency units (SPEC 5.6).
     public var cost: Double
     public var actualCost: Double
+    /// At the status date (SPEC 5.9).
+    public var earnedValue: EarnedValue
 
     public var id: Int { uid }
 
@@ -225,11 +232,14 @@ public struct PlanTask: Identifiable, Hashable, Sendable {
         self.predecessors = []
         self.baselines = [:]
         self.isManual = false
+        self.isActive = true
         self.manualStart = nil
         self.ignoresResourceCalendars = false
         self.levelingDelay = PlanDuration(minutes: 0, unit: .days, isElapsed: true)
         self.fixedCost = 0
         self.fixedCostAccrual = .prorated
+        self.physicalPercentComplete = 0
+        self.earnedValueMethod = .percentComplete
         self.passThrough = []
         self.start = start
         self.finish = start
@@ -244,6 +254,12 @@ public struct PlanTask: Identifiable, Hashable, Sendable {
         self.work = 0
         self.cost = 0
         self.actualCost = 0
+        self.earnedValue = .zero
+    }
+
+    /// The percentage earned value is measured by (SPEC 5.9).
+    public var earnedPercent: Int {
+        earnedValueMethod == .physicalPercentComplete ? physicalPercentComplete : percentComplete
     }
 
     /// Drawn as a diamond: a non-summary task with no duration or with the Milestone flag.
@@ -289,6 +305,8 @@ public struct Resource: Identifiable, Hashable, Sendable {
     /// The highest units booked on any day; 1.0 is 100%.
     public var peakUnits: Double
     public var isOverallocated: Bool
+    /// Its assignments' earned value added up (SPEC 5.9).
+    public var earnedValue: EarnedValue
 
     public var id: Int { uid }
 
@@ -312,6 +330,16 @@ public struct Resource: Identifiable, Hashable, Sendable {
         self.work = 0
         self.peakUnits = 0
         self.isOverallocated = false
+        self.earnedValue = .zero
+    }
+
+    /// The per-use cost an assignment at these units is charged (SPEC 5.6).
+    public func perUseCost(units: Double) -> Double {
+        switch type {
+        case .work: return costPerUse * units
+        case .material: return costPerUse
+        case .cost: return 0
+        }
     }
 }
 
@@ -325,6 +353,8 @@ public struct Assignment: Identifiable, Hashable, Sendable {
     public var work: Int
     /// The amount, for a cost resource (SPEC 5.6).
     public var costAmount: Double
+    /// Baseline number (0 to 10) to the assignment's saved dates, work and cost (SPEC 4.7).
+    public var baselines: [Int: Baseline]
     public var passThrough: [PassThrough]
 
     // Calculated
@@ -333,6 +363,7 @@ public struct Assignment: Identifiable, Hashable, Sendable {
     public var finish: WallTime
     public var cost: Double
     public var actualCost: Double
+    public var earnedValue: EarnedValue
 
     public var id: Int { uid }
 
@@ -343,11 +374,13 @@ public struct Assignment: Identifiable, Hashable, Sendable {
         self.units = units
         self.work = work
         self.costAmount = 0
+        self.baselines = [:]
         self.passThrough = []
         self.start = WallTime(minutes: 0)
         self.finish = WallTime(minutes: 0)
         self.cost = 0
         self.actualCost = 0
+        self.earnedValue = .zero
     }
 }
 
@@ -367,7 +400,14 @@ public struct Project: Hashable, Sendable {
     public var name: String
     public var title: String
     public var startDate: WallTime
+    /// The date earned value is measured at; `currentDate` when there is none (SPEC 5.9).
     public var statusDate: WallTime?
+    /// Project's "current date", saved in the file.
+    public var currentDate: WallTime?
+    /// The baseline earned value is measured against, 0 to 10.
+    public var earnedValueBaseline: Int
+    /// The method new tasks get.
+    public var defaultEarnedValueMethod: EarnedValueMethod
     /// False to schedule backwards from `finishDate` (SPEC 6.1, 6.11).
     public var scheduleFromStart: Bool
     public var calendarUID: Int
@@ -398,6 +438,9 @@ public struct Project: Hashable, Sendable {
         self.title = ""
         self.startDate = startDate
         self.statusDate = nil
+        self.currentDate = nil
+        self.earnedValueBaseline = 0
+        self.defaultEarnedValueMethod = .percentComplete
         self.scheduleFromStart = true
         self.calendarUID = 1
         self.defaultStartTime = 8 * 60
@@ -431,6 +474,15 @@ public struct Project: Hashable, Sendable {
         let parents = parentIndices()
         return tasks.indices.filter { parents[$0] == nil }.reduce(0) { $0 + tasks[$1].actualCost }
     }
+
+    /// The whole plan's earned value: its top-level tasks added up (SPEC 5.9).
+    public var earnedValue: EarnedValue {
+        let parents = parentIndices()
+        return tasks.indices.filter { parents[$0] == nil }.reduce(EarnedValue.zero) { $0 + tasks[$1].earnedValue }
+    }
+
+    /// The date earned value is measured at.
+    public var earnedValueDate: WallTime? { statusDate ?? currentDate }
 
     public func taskIndex(uid: Int) -> Int? { tasks.firstIndex { $0.uid == uid } }
     public func task(uid: Int) -> PlanTask? { tasks.first { $0.uid == uid } }

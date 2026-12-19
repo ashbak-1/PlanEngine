@@ -42,7 +42,8 @@ final class MSPDIReaderTests: XCTestCase {
         XCTAssertEqual(survey.baselines[0]?.finish, at(3, 17))
         XCTAssertEqual(survey.baselines[0]?.work, 960)
         XCTAssertEqual(survey.baselines[0]?.cost, 1200)
-        XCTAssertEqual(survey.passThrough.map(\.node.name), ["Active", "ExtendedAttribute"], "Cost is dropped, the rest kept")
+        XCTAssertTrue(survey.isActive)
+        XCTAssertEqual(survey.passThrough.map(\.node.name), ["ExtendedAttribute"], "Cost is dropped, the rest kept")
 
         let floor = p.t(3)
         XCTAssertTrue(floor.duration.isEstimated)
@@ -184,8 +185,8 @@ final class MSPDIWriterTests: XCTestCase {
             guard let range = survey.range(of: text) else { return -1 }
             return survey.distance(from: survey.startIndex, to: range.lowerBound)
         }
-        XCTAssertLessThan(position("<Name>"), position("<Active>"))
-        XCTAssertLessThan(position("<Active>"), position("<Type>"))
+        XCTAssertLessThan(position("<Name>"), position("<Type>"))
+        XCTAssertEqual(position("<Active>"), -1, "Active is written only for an inactive task (SPEC 4.4)")
         XCTAssertLessThan(position("<Notes>"), position("<ExtendedAttribute>"))
         XCTAssertLessThan(position("<ExtendedAttribute>"), position("<Baseline>"))
         XCTAssertEqual(position("<WBS>"), -1)

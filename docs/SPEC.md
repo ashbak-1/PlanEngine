@@ -17,12 +17,13 @@ read or write `.mpp` files.
 | In v1.1 | Not in v1.1 |
 |---|---|
 | Tasks, outline (summaries), milestones, manually scheduled tasks (6.9) | Recurring tasks |
+| Inactive tasks: read, written, progress refused (6.12) | Scheduling inactive tasks (6.12, phase 2) |
 | FS, SS, FF, SF links with working or elapsed lag | Percentage lags (kept, scheduled as 0; see 5.4) |
 | All eight constraint types, deadlines | Splitting tasks while levelling |
 | Project, task and resource calendars: work week, holidays/exceptions (single and recurring), alternate work weeks (6.6) | Overtime, cost rate tables B to E, variable rates over time |
 | Critical path, total and free slack | Timephased data and work contours |
 | % complete, actual start and finish | Custom fields, formulas, outline codes (kept on save) |
-| Baselines 0 to 10 (set, read, write) | Earned value |
+| Baselines 0 to 10 (set, read, write); earned value at the status date (5.9, v1.2) | |
 | Resources (work, material, cost) and assignments with units and work; costs (5.6) | |
 | Scheduling from the start date or from the finish date (6.1, 6.11) | |
 | Resource levelling (7.1) and over-allocation (5.7) | |
@@ -239,9 +240,10 @@ dropped.
 | `Deadline` | `deadline` |
 | `Notes` | `notes` (plain text) |
 | `Work` | written as the sum of the assignments' work |
-| `Manual` | `isManual`; for a manual task the reader keeps `Start` as `manualStart`. Not on Microsoft's published schema pages; written right after `Name`, and only for manual tasks **[verify]** |
+| `Active` | `isActive` (missing = active). Not on Microsoft's published schema pages; Project 16 writes `Name`, `Active`, `Manual` in that order (runs 1 and 2). PlanKit writes `Active` only for an inactive task, as `0` |
+| `Manual` | `isManual`; for a manual task the reader keeps `Start` as `manualStart`. Written right after `Active`'s place, and only for manual tasks |
 | `IgnoreResourceCalendar` | `ignoresResourceCalendars` (6.6) |
-| `LevelingDelay`, `LevelingDelayFormat` | `levelingDelay`. Microsoft's example writes 3 days as `3` with format 7, so the value is in the format's unit; a value that would mean more than 10 years is read as tenths of a minute instead, with a warning **[verify]** |
+| `LevelingDelay`, `LevelingDelayFormat` | `levelingDelay`. In tenths of a minute whatever the format, as Project 16 writes it (Project run 1: 3 elapsed days is `43200` with format 8), not in the format's unit as Microsoft's example page shows |
 | `FixedCost`, `FixedCostAccrual` | `fixedCost`, `fixedCostAccrual` (1 start, 2 prorated, 3 end) |
 | `Cost`, `ActualCost`, `RemainingCost` | written, calculated (5.6) |
 | `PredecessorLink` | `predecessors` (see 4.5) |
@@ -340,8 +342,13 @@ duration.
 Lag is counted on the **successor's** calendar (its task calendar, else the
 project calendar), or on the 24 × 7 clock for elapsed formats. Negative lag
 (lead) goes backwards. Percentage lags (formats 19, 20, 51, 52) are kept and
-written back unchanged but scheduled as zero lag with a warning
-**[verify encoding]**.
+written back unchanged but scheduled as zero lag with a warning (phase 2).
+
+Encoding, from Project run 2: `LinkLag` holds the **percentage itself**, not
+tenths of a minute: FS+50% is `LinkLag` 50 with `LagFormat` 19, FS−25% is −25,
+FF+100% is 100 (K-001, K-003, K-004, K-009, K-016). Project schedules the lag
+as that share of the predecessor's duration: in K-001 an FF+100% link from a
+3-day task put the successor's finish 3 working days after the predecessor's.
 
 ### 5.5 Resources and assignments (work)
 
@@ -349,8 +356,22 @@ written back unchanged but scheduled as zero lag with a warning
 - When a task's duration changes, each assignment's work becomes
   units × duration (fixed units and fixed duration tasks). For fixed work
   tasks, each assignment's units become work ÷ duration.
-- Adding or removing an assignment never changes the task's duration in v1
-  (effort-driven rescheduling is a later version).
+- **Effort-driven tasks** (marked effort-driven, or fixed work, which Project
+  always treats as effort-driven: run 2 turned every fixed-work task's
+  `EffortDriven` to 1). Adding or removing a work resource keeps the task's
+  total work. The work is shared among the work assignments in proportion to
+  their units. A fixed-units or fixed-work task keeps the units and its
+  duration becomes total work ÷ total units; a fixed-duration task keeps its
+  duration and each assignment's units become its work ÷ duration. Confirmed
+  by run 2: R-008 (fixed units, Pat 200% with 160 h, add Extra at 100%: Pat
+  106 h 40, Extra 53 h 20, duration 53 h 20), R-009 (fixed work, two people
+  with 8 h each, add a third: 5 h 20 each, duration 5 h 20). The first
+  resource on a task, material and cost resources, elapsed durations and
+  tasks that are not effort-driven: work = units × duration, duration unchanged.
+- PlanKit gives every assignment the task's dates. Project schedules each
+  assignment on its resource's calendar, so with a part-time or on-leave
+  person the task can run longer than total work ÷ total units (R-002, R-018);
+  that is phase 5 work (assignment dates and timephased work).
 - A task's work = Σ assignment work. Assignment start and finish = the task's.
 - Assignment % work complete = the task's % complete.
 
@@ -365,20 +386,58 @@ written back unchanged but scheduled as zero lag with a warning
 - Task cost = its assignments' costs + its fixed cost. A summary adds its
   subtasks' costs to its own fixed cost. The project's cost is the sum of the
   top-level tasks.
-- Actual cost: assignment costs accrue in proportion to % complete. Fixed cost
+- Actual cost: a per-use cost is charged in full once the task starts; the
+  rest of an assignment's cost accrues in proportion to % complete (Project
+  run 1, R-006: 40% of 4,760 plus 3.00 per-use is 1,907.00). Fixed cost
   accrues by `fixedCostAccrual`: all of it once the task starts (start), all
   of it once it finishes (end), or in proportion to % complete (prorated).
   Remaining cost = cost − actual cost.
 - A resource's cost and work are the sums over its assignments.
 - Overtime and cost rate tables other than A are not calculated.
-- Setting a baseline copies each task's cost too.
+- Setting a baseline copies each task's cost too, and each assignment's dates,
+  work and cost (assignment `Baseline` elements).
+- A task's work is the work of its work-resource assignments; a material
+  resource's quantity is not work (Project run 1, R-003).
 
 ### 5.7 Over-allocation
 
-A resource's load on a day is the sum of the units of its assignments that have
-working time that day (on the calendar the assignment is scheduled on, 6.6).
+A resource's load on a day is the sum of the units of its work assignments that
+have working time that day (on the calendar the assignment is scheduled on,
+6.6, or the task's calendar when it ignores resource calendars; Project run 1,
+R-004).
 Its peak is the highest daily load, and it is over-allocated when the peak is
 above its maximum units.
+
+### 5.8 (reserved)
+
+### 5.9 Earned value (v1.2, phase 1)
+
+Sources: Microsoft's field pages for BCWS, BCWP, ACWP, SV, CV, EAC, VAC, CPI,
+SPI, TCPI, Physical % Complete, Earned Value Method and Status Date, and the
+Project XML elements `BaselineForEarnedValue`, `DefaultTaskEVMethod`,
+`EarnedValueMethod`, `PhysicalPercentComplete`, `BCWS`, `BCWP`, `ACWP`, `SV`,
+`CV`, `VAC` (money in cents, 4.7). **[verify]** against the E cases.
+
+- The measuring date is the status date, or Project's current date when there
+  is none. The baseline is `earnedValueBaseline` (0 to 10, default 0).
+- BAC = the baseline's cost.
+- BCWS (planned value) = the baseline cost that had accrued by the measuring
+  date: per-use costs and start-accrued fixed cost at the baseline start; the
+  rest spread evenly over the baseline's working time on the task calendar;
+  end-accrued fixed cost at the baseline finish.
+- BCWP (earned value) = BAC × the task's % complete, or its physical %
+  complete when its method is physical % complete.
+- ACWP = the actual cost that had accrued by the measuring date, spread the
+  same way from the actual start to where progress has reached (the actual
+  finish, or the actual start plus % complete of the task's working span).
+- SV = BCWP − BCWS; CV = BCWP − ACWP; SPI = BCWP ÷ BCWS; CPI = BCWP ÷ ACWP
+  (0 when the divisor is 0); SV% and CV% likewise; EAC = ACWP + (BAC − BCWP)
+  ÷ CPI, with CPI taken as 1 while it is 0; VAC = BAC − EAC; TCPI = (BAC −
+  BCWP) ÷ (BAC − ACWP).
+- Assignments use their own baselines the same way (per-use cost at the
+  start); a resource adds up its assignments; a summary adds up its subtasks
+  (its BAC is its own baseline cost); the plan adds up its top-level tasks.
+- Entered actual cost and actual work are not modelled yet (phase 1b).
 
 ## 6. Scheduling (critical path method)
 
@@ -524,6 +583,24 @@ early dates include the delay.
    stay at their early dates.
 4. The backward pass runs again against the fixed finish for slack, so work
    that cannot fit before the finish shows negative slack.
+### 6.12 Inactive tasks (phase 2; progress rule in v1.2)
+
+An inactive task (`Active` 0) stays in the plan. Microsoft Project 16 refuses
+to record progress on it: setting % complete fails with "The argument value is
+not valid" (run 2, K-005, K-011, K-013). `setPercentComplete` returns false and
+changes nothing for an inactive task, as it does for a summary.
+
+What run 2 shows about scheduling, to be implemented in phase 2:
+
+- The inactive task gets its own dates from its predecessors as usual.
+- Its successors are scheduled as if it took no time: they follow its early
+  start, not its finish (K-016: Done is at 12:00, where the inactive task's
+  work would begin after lunch at 13:00).
+- Summaries leave it out of their dates (K-001, K-007).
+- It is never critical; its total slack is its late finish (from its
+  successors, as a zero-length task) minus its own early finish, so it is
+  often negative (K-002: −2 days).
+
 ## 7. Editing operations
 
 All edits go through the engine and are followed by a full reschedule:
