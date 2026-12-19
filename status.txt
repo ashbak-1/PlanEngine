@@ -1,0 +1,17 @@
+ProductName:		macOS
+ProductVersion:		15.8.3
+BuildVersion:		24H241
+PlansMacScreenshots: built, signed ad hoc
+PlansMac: built, signed ad hoc
+mac-editor: captured (exit 0)
+mac-inspector: captured (exit 0)
+mac-inspector-parts: captured (exit 0)
+mac-roundtrip: captured (exit 0)
+mac-settings: captured (exit 0)
+mac-resources: captured (exit 0)
+--- real app ---
+sample XML:    30670 bytes
+Plans.app: running 15 s after opening the sample XML
+Plans: 1 on-screen window(s)
+  layer 0, 900 x 450
+PlansScreenshots (iOS): built

@@ -1,0 +1,1 @@
+2026-12-19 01:42:38.867 PlansMacScreenshots[4766:18383] ApplePersistenceIgnoreState: Existing state will not be touched. New state will be written to /var/folders/q5/xlpmsm3s0x30clpb_kxky0lr0000gn/T/com.ashbak.plans.mac-screenshots.savedState
