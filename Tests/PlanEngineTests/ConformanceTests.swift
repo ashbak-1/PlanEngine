@@ -113,7 +113,7 @@ enum Conformance {
 
     /// Case families whose phase PlanEngine does not calculate yet (CONFORMANCE 3.2):
     /// their inputs may hold elements the reader keeps without using.
-    static let pendingFamilies: Set<String> = ["P"]
+    static let pendingFamilies: Set<String> = []
 
     /// Every .xml file under a folder, in name order.
     static func xmlFiles(under folder: URL) -> [URL] {
@@ -251,8 +251,12 @@ enum Conformance {
                 throw Failure("\(name): the recurrence gave no dates")
             }
         case "consolidate":
-            // Phase 8: not calculated by PlanEngine yet; the differences are reported.
-            break
+            let first = try MSPDIReader.read(contentsOf: inputs.appendingPathComponent(try arg(0) + ".xml")).project
+            let second = try MSPDIReader.read(contentsOf: inputs.appendingPathComponent(try arg(1) + ".xml")).project
+            // The macro inserts the second plan with the first one's last row selected,
+            // so Project puts it inside the first: P-001 to P-003 all saved it one level down.
+            let outer = project.insertProject(first)
+            project.insertProject(second, under: outer)
         default:
             throw Failure("\(name): unknown action \(action.kind)")
         }

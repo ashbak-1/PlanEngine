@@ -828,6 +828,16 @@ fourth or last weekday of every n months; ending after n occurrences or on a
 date. An occurrence on a non-working day moves to the next working day
 **[verify]** (Y-006, run 2f: the Y family has no Project results yet).
 
+### 7.7 Inserted projects (phase 8)
+
+`insertProject` adds another plan as a summary row named after it, at the end of
+the plan or under a given summary: its tasks (new UIDs, links kept between
+them), assignments, resources and calendars. A resource or calendar whose name is
+already in the plan is the same one, so a person in both plans is booked by both
+(P-001: one Pat, peak 2.0, over-allocated); others are added. Links across the
+plans are added afterwards (P-002). The result is one plan, as Project saves a
+consolidated plan to XML (the P family's results hold no subproject links).
+
 ## 8. CSV export
 
 UTF-8 with a byte-order mark (so Excel picks the encoding), comma separated,

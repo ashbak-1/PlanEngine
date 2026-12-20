@@ -43,7 +43,8 @@ final class MSPDIReaderTests: XCTestCase {
         XCTAssertEqual(survey.baselines[0]?.work, 960)
         XCTAssertEqual(survey.baselines[0]?.cost, 1200)
         XCTAssertTrue(survey.isActive)
-        XCTAssertEqual(survey.passThrough.map(\.node.name), ["ExtendedAttribute"], "Cost is dropped, the rest kept")
+        XCTAssertEqual(survey.passThrough.map(\.node.name), [], "Cost is dropped; custom field values are read (SPEC 5.12)")
+        XCTAssertFalse(survey.customValues.isEmpty, "the custom field value is kept")
 
         let floor = p.t(3)
         XCTAssertTrue(floor.duration.isEstimated)

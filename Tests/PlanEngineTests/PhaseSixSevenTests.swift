@@ -74,3 +74,27 @@ final class PhaseSixSevenTests: XCTestCase {
         XCTAssertEqual(back.t(alpha).customValues[188743767]?.value, "3")
     }
 }
+
+/// Phase 8: inserted projects (SPEC 7.7).
+final class PhaseEightTests: XCTestCase {
+    func testInsertProjectMergesPeopleByName() {
+        var p = plan { p in p.add("Kickoff", 1) }
+        var other = Project(name: "Sub", startDate: at(2, 8))
+        let design = other.add("Design", 3)
+        other.add("Build", 4, after: [design])
+        let pat = other.addResource(name: "Pat")
+        other.assign(resource: pat, to: design)
+        other.reschedule()
+        let mine = p.addResource(name: "Pat")
+        p.assign(resource: mine, to: p.tasks[0].uid)
+        let summary = p.insertProject(other)
+        XCTAssertEqual(p.t(summary).name, "Sub")
+        XCTAssertTrue(p.t(summary).isSummary)
+        XCTAssertEqual(p.resources.count, 1, "one Pat")
+        XCTAssertEqual(p.assignments.count, 2)
+        let build = p.tasks.first { $0.name == "Build" }!
+        XCTAssertEqual(build.outlineLevel, 2)
+        XCTAssertEqual(build.start, at(5, 8), "its link came along")
+        XCTAssertEqual(p.resources[0].peakUnits, 2, accuracy: 1e-9)
+    }
+}
