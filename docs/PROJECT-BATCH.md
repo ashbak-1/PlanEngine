@@ -50,18 +50,18 @@ minutes the first time, then a few minutes per run.
   type `Y*` in the second box: for each case it shows what to enter, then opens
   the Recurring Task Information dialog. Enter exactly what it showed and OK.
 
-## Run 2c: the last 5 cases and the Y cases (December 2026)
+## Run 2d: the 5 cost-resource cases and the Y cases (December 2026)
 
-Run 2b put 56 more answers in the key (CONFORMANCE.md, 3.8). Five cases with a
-cost resource still opened wrong, so the macro now removes each cost
-assignment after opening, puts the task's duration back and adds the cost
-assignment again with its amount. The `inputs` folder has not changed.
+Run 2c showed why the 5 cost-resource cases open wrong: their input files said
+`Type` 2, which Project's schema does not have, so Project opened *Travel* as a
+work resource (CONFORMANCE.md, 3.10). Those 5 input files are corrected and the
+macro can now also turn the resource back into a cost resource.
 
-1. Re-import the macro: Developer > Visual Basic, right-click
+1. Replace the 5 files `R-001.xml`, `R-005.xml`, `R-012.xml`, `R-015.xml` and
+   `R-019.xml` in `C:\PlanKit\Conformance\inputs` with the ones in the pack.
+2. Re-import the macro: Developer > Visual Basic, right-click
    *PlanKitConformance* > Remove (don't export), then File > Import File… and
    pick the new `PlanKitConformance.bas`.
-2. Keep your `project` folder; the new results replace those 5 files and the
-   log adds to `run-log.txt`.
 3. Run the macro and type this in the second box:
    `R-001,R-005,R-012,R-015,R-019`
 4. Run it again and type `Y*` for the 6 interactive recurring-task cases
@@ -69,8 +69,10 @@ assignment again with its amount. The `inputs` folder has not changed.
 5. Zip the `project` folder and upload it.
 
 In the log, `put back after import: durations 1, cost assignments 1` is
-expected on those 5 cases. A line with `not put back`, `not added` or
-`not removed` means Project would not take a value; send the log as usual.
+expected on those 5 cases. `cost resource types 1` means Project still opened
+the resource as work and the macro changed it; that is fine. A line with
+`not put back`, `not added` or `not removed` means Project would not take a
+value; send the log as usual.
 
 ## Run
 

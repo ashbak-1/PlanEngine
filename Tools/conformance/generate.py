@@ -245,8 +245,12 @@ class Plan:
                  label=None):
         uid = self.resource_uid
         self.resource_uid += 1
+        # Project's schema has Type 0 (material) and 1 (work) only; a cost resource is
+        # Type 1 with IsCostResource. Given Type 2, Project 16 opens it as a work
+        # resource marked as cost: its tasks lose their duration and a cost assignment
+        # added in Project gets work instead of an amount (run 2c).
         r = E("Resource").add(leaf("UID", uid), leaf("ID", uid), leaf("Name", name),
-                              leaf("Type", {"material": 0, "work": 1, "cost": 2}[kind]), leaf("IsNull", False))
+                              leaf("Type", {"material": 0, "work": 1, "cost": 1}[kind]), leaf("IsNull", False))
         if kind == "work":
             r.add(leaf("MaxUnits", "1.00"))
             r.add(leaf("CalendarUID", self.calendar(lambda u: resource_calendar(u, name, calendar))))

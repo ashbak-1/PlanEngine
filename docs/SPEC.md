@@ -269,19 +269,24 @@ duration and work into baseline n, replacing what was there.
 
 ### 4.7 Resources and assignments
 
-Resource: `UID`, `ID`, `Name`, `Type` (0 material, 1 work, 2 cost, from
-Microsoft's Type element page), `IsCostResource`, `Initials`, `Group`,
+Resource: `UID`, `ID`, `Name`, `Type` (0 material, 1 work), `IsCostResource`,
+`Initials`, `Group`,
 `EmailAddress`, `MaterialLabel`, `MaxUnits` (1.0 = 100%), `CalendarUID`,
 `Notes`, `StandardRate`, `StandardRateFormat`, `OvertimeRate`, `CostPerUse`.
-A cost resource is written as `Type` 2 with `IsCostResource` 1. Rates are read
+A cost resource is written as `Type` 1 with `IsCostResource` 1, the way Project
+writes one; `Type` 2 is still read as a cost resource. Rates are read
 and written per hour for work resources (the format element only says how
 Project shows the rate) and per unit for material resources (confirmed by
 Project run 1: a $600/day rate is held as 75 with format 3). Every other money
 element (`Cost`, `FixedCost`, `CostPerUse`, `ActualCost`, `RemainingCost`,
 baseline `Cost`, the earned value amounts) is held in **cents**: Project run 1
 saved 16 hours at $85/h as `136000`. PlanKit divides by 100 on read and
-multiplies by 100 on write. Project writes a cost resource as `Type` 1 with
-`IsCostResource` 1 and reads PlanKit's `Type` 2 the same way. `Cost` and `Work` are
+multiplies by 100 on write. Microsoft's general Type element page lists 2 for
+cost, but the Resources schema allows only 0 and 1, and Project 16 opens a
+`Type` 2 resource as a work resource marked as cost (run 2c, R-001, R-005,
+R-012, R-015, R-019: its tasks lost their duration, and a cost assignment added
+in Project was given work and refused an amount). PlanKit wrote `Type` 2 from
+v1.1 until run 2c. `Cost` and `Work` are
 written, calculated. UID 0 (Project's unassigned placeholder) is skipped on
 read.
 

@@ -310,7 +310,9 @@ public enum MSPDIWriter {
             XMLItem.leaf("UID", resource.uid),
             XMLItem.leaf("ID", id),
             XMLItem.leaf("Name", resource.name),
-            XMLItem.leaf("Type", resource.type.rawValue),
+            // Project's schema has Type 0 and 1 only: a cost resource is Type 1 with
+            // IsCostResource. Type 2 opens in Project as a work resource (run 2c).
+            XMLItem.leaf("Type", resource.type == .cost ? ResourceType.work.rawValue : resource.type.rawValue),
             XMLItem.leaf("IsNull", false),
             XMLItem.leaf("MaxUnits", resource.maxUnits),
         ]

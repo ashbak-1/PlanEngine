@@ -171,7 +171,9 @@ final class CostTests: XCTestCase {
         let trip = p.assign(resource: travel, to: a)!
         p.setCostAmount(trip, 400)
         let xml = MSPDIWriter.xml(p)
-        XCTAssertTrue(xml.contains("<Type>2</Type>"), "a cost resource is Type 2")
+        let travelXML = xml.components(separatedBy: "<Name>Travel</Name>")[1].components(separatedBy: "</Resource>")[0]
+        XCTAssertTrue(travelXML.contains("<Type>1</Type>"), "Project's schema has no Type 2 (run 2c)")
+        XCTAssertTrue(travelXML.contains("<IsCostResource>1</IsCostResource>"), "a cost resource is marked as one")
         var back = try MSPDIReader.read(Data(xml.utf8)).project
         back.reschedule()
         XCTAssertEqual(back.resources, p.resources)
