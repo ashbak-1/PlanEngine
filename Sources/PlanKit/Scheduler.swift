@@ -497,7 +497,11 @@ struct SchedulingRun {
                 continue
             }
 
-            if item.actualFinish != nil {
+            let pinned = !project.honorConstraints
+                && (item.constraint.kind == .mustStartOn || item.constraint.kind == .mustFinishOn)
+            if item.actualFinish != nil || pinned {
+                // With honor constraints off a Must Start On or Must Finish On task's late
+                // dates are its early dates, deadline or not (S-002, S-010, S-018, S-021, S-041).
                 lateStart[task] = earlyStart[task]
                 lateFinish[task] = earlyFinish[task]
                 continue

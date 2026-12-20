@@ -293,6 +293,35 @@ E-020 replaced) and 56 from run 2b (E-001, 18 K, R-004, R-006, R-007, R-013,
 R-017, 29 X, and P-001 to P-003). Still to run in Project: R-001, R-005,
 R-012, R-015 and R-019 (run 2c), and the 6 Y cases.
 
+### 3.9 Phase 2 against the answer key (December 2026)
+
+Phase 2 (SPEC 5.3a, 5.4, 6.7, 6.8, 6.12) was built from run 2's K results and
+the patterns across all 217 answers. Each rule cites the cases it came from.
+
+| | Before | After |
+|---|---|---|
+| Unexplained differences, generated cases | 5,423 | 3,646 |
+| Family K (percentage lag, inactive tasks, critical paths, summary constraints) | 454 | 0 |
+| Family S (scheduling) | 504 | 241 |
+| Family X (random plans) | 3,378 | 2,376 |
+| Run-1 files that recalculate exactly | 32 of 114 | 40 of 114 |
+
+Rules found in the answer key rather than in one family: a late finish at the
+start of working time is the end of the previous working time; a started
+task's late start is its actual start and its slack is at its finish (all 112
+started tasks); a summary's slack is on its own dates and it is critical by its
+own slack (all 203 summaries); FF and SF links into a summary become FS (all
+29); a material resource's peak is 1 (all 45).
+
+CI now publishes every difference to `differences/pr-<number>.tsv` on the
+`ci-reports` branch, so each round can be analysed in full.
+
+Also built: with *honor constraints* off, a task with a Must Start On or Must
+Finish On constraint has late dates equal to its early dates and its deadline
+is ignored (S-002, S-010, S-018, S-021, S-041). Seen but not yet built: a plan
+scheduled from its finish ignores a deadline on a Finish No Earlier Than task
+(S-003).
+
 ## 4. Fields compared and tolerances
 
 | Item | Fields | Tolerance |

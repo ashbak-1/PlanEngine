@@ -119,6 +119,26 @@ final class PhaseTwoTests: XCTestCase {
         XCTAssertEqual(p.t(work).freeSlack, 3 * 480)
     }
 
+    /// S-010, S-018: not honouring constraints, a Must Start On task has no slack and
+    /// its deadline does not count.
+    func testMustStartOnWithoutHonouringConstraintsHasNoSlack() {
+        var b = 0
+        var p = plan { p in
+            p.add("A", 1)
+            b = p.add("B", 3)
+            p.add("C", 10)
+        }
+        p.honorConstraints = false
+        p.updateTask(b) {
+            $0.constraint = Constraint(.mustStartOn, date: at(4, 8))
+            $0.deadline = at(3, 17)
+        }
+        XCTAssertEqual(p.t(b).start, at(4, 8))
+        XCTAssertEqual(p.t(b).lateStart, p.t(b).earlyStart)
+        XCTAssertEqual(p.t(b).lateFinish, p.t(b).earlyFinish)
+        XCTAssertEqual(p.t(b).totalSlack, 0)
+    }
+
     /// K-019 and 112 started tasks in the answer key: the late start is the actual
     /// start and the slack is measured at the finish.
     func testStartedTaskSlackIsAtItsFinish() {

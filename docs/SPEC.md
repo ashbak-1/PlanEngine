@@ -569,7 +569,9 @@ LF = project finish. In reverse topological order:
   working time on the task's calendar (K-006: 4 March 17:00, not 5 March
   08:00; S-001: 15:30 on a calendar that ends then). Milestones and elapsed
   tasks keep the time itself (X-014, S-011).
-- Finished tasks (actual finish set) have LS = ES and LF = EF.
+- Finished tasks (actual finish set) have LS = ES and LF = EF. So do Must
+  Start On and Must Finish On tasks when constraints are not honoured; their
+  deadline is then ignored (S-002, S-010, S-018, S-021, S-041).
 - Started tasks: LS = the actual start. Their LF is shown no earlier than
   LS + d (K-010), and their total slack is the finish slack alone (K-019, and
   all 112 started tasks in the answer key have LS = actual start).
