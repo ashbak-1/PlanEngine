@@ -23,6 +23,8 @@ struct SchedulingRun {
     let parent: [Int?]
     let children: [[Int]]
     let isSummary: [Bool]
+    /// Leaf tasks that are inactive, themselves or through a summary (SPEC 6.12).
+    let isInactive: [Bool]
     /// Valid links: (predecessor index, successor index, link).
     var links: [(pred: Int, succ: Int, link: Dependency)] = []
     var incoming: [[Int]]
@@ -52,6 +54,9 @@ struct SchedulingRun {
     var projectFinish: WallTime
     /// ALAP tasks pinned at their late start for the second round.
     var pinnedStart: [WallTime?]
+    /// Where an inactive task's successors see it: a zero-length task placed by its
+    /// own links alone (SPEC 6.12).
+    var shadow: [WallTime]
 
     init(project: Project) {
         self.project = project
@@ -64,7 +69,14 @@ struct SchedulingRun {
             if let p = parent[index] { children[p].append(index) }
         }
         self.children = children
-        self.isSummary = children.map { !$0.isEmpty }
+        let isSummary = children.map { !$0.isEmpty }
+        self.isSummary = isSummary
+        var inactive = Array(repeating: false, count: count)
+        for index in 0..<count {
+            inactive[index] = !project.tasks[index].isActive || (parent[index].map { inactive[$0] } ?? false)
+        }
+        // A summary is not inactive itself here; its inactive children are left out of it.
+        self.isInactive = (0..<count).map { inactive[$0] && !isSummary[$0] }
 
         let factory = ClockFactory(project: project)
         clocks = factory
@@ -95,6 +107,7 @@ struct SchedulingRun {
         rollupFinishCeiling = Array(repeating: start, count: count)
         projectFinish = project.scheduleFromStart ? start : project.finishDate
         pinnedStart = Array(repeating: nil, count: count)
+        shadow = Array(repeating: start, count: count)
         incoming = Array(repeating: [], count: count)
         outgoing = Array(repeating: [], count: count)
 
@@ -186,8 +199,29 @@ struct SchedulingRun {
         link.lag.isElapsed ? clocks.elapsed : taskClock[successor].base
     }
 
-    func lagMinutes(_ link: Dependency) -> Int {
-        link.percentLag == nil ? link.lag.minutes : 0
+    /// The lag in minutes. A percentage lag is that share of the predecessor's
+    /// duration (Project run 2, K-004: SS+25% after a 3-day task is 6 hours); after an
+    /// inactive predecessor, which its successors see as zero-length, it is none (K-005).
+    func lagMinutes(_ link: Dependency, predecessor: Int) -> Int {
+        guard let percent = link.percentLag else { return link.lag.minutes }
+        if isInactive[predecessor] { return 0 }
+        return Int((Double(percent.linkLag) * Double(minutes(predecessor)) / 100).rounded())
+    }
+
+    /// The children that roll up into a summary: its active ones, or all if none is (SPEC 6.12).
+    func rollupChildren(_ task: Int) -> [Int] {
+        let active = children[task].filter { !isInactive[$0] }
+        return active.isEmpty ? children[task] : active
+    }
+
+    /// Whether a task ends a chain: no successors of its own or through a summary above it.
+    func endsChain(_ task: Int) -> Bool {
+        var current: Int? = task
+        while let index = current {
+            if outgoing[index].contains(where: { !ignoredLinks.contains($0) }) { return false }
+            current = parent[index]
+        }
+        return true
     }
 
     func minutes(_ task: Int) -> Int { project.tasks[task].duration.minutes }
@@ -216,7 +250,7 @@ struct SchedulingRun {
 
     var latestEarlyFinish: WallTime {
         var latest = planStart
-        for task in 0..<count where !isSummary[task] { latest = max(latest, earlyFinish[task]) }
+        for task in 0..<count where !isSummary[task] && !isInactive[task] { latest = max(latest, earlyFinish[task]) }
         return latest
     }
 
@@ -227,7 +261,7 @@ struct SchedulingRun {
         for node in order {
             if node >= count {
                 let task = node - count
-                let kids = children[task]
+                let kids = rollupChildren(task)
                 guard let first = kids.first else { continue }
                 var spanStart = earlyStart[first]
                 var spanFinish = earlyFinish[first]
@@ -268,10 +302,11 @@ struct SchedulingRun {
             }
             for linkIndex in incoming[task] where !ignoredLinks.contains(linkIndex) {
                 let entry = links[linkIndex]
-                let predStart = earlyStart[entry.pred]
-                let predFinish = earlyFinish[entry.pred]
+                // An inactive predecessor counts as zero-length where its links put it (SPEC 6.12).
+                let predStart = isInactive[entry.pred] ? shadow[entry.pred] : earlyStart[entry.pred]
+                let predFinish = isInactive[entry.pred] ? shadow[entry.pred] : earlyFinish[entry.pred]
                 let time = lagTime(entry.link, successor: task)
-                let lag = lagMinutes(entry.link)
+                let lag = lagMinutes(entry.link, predecessor: entry.pred)
                 switch entry.link.type {
                 case .finishToStart: startFloor = SchedulingRun.later(startFloor, time.addWorking(predFinish, lag))
                 case .startToStart: startFloor = SchedulingRun.later(startFloor, time.addWorking(predStart, lag))
@@ -337,7 +372,26 @@ struct SchedulingRun {
             }
             earlyStart[task] = es
             earlyFinish[task] = ef
+            if isInactive[task] { shadow[task] = shadowTime(of: task) }
         }
+    }
+
+    /// Where an inactive task's successors see it: zero-length, placed by its links
+    /// alone, not by a summary's constraint (Project run 2: K-001, K-010, K-016).
+    func shadowTime(of task: Int) -> WallTime {
+        var at = planStart
+        for linkIndex in incoming[task] where !ignoredLinks.contains(linkIndex) {
+            let entry = links[linkIndex]
+            let predStart = isInactive[entry.pred] ? shadow[entry.pred] : earlyStart[entry.pred]
+            let predFinish = isInactive[entry.pred] ? shadow[entry.pred] : earlyFinish[entry.pred]
+            let time = lagTime(entry.link, successor: task)
+            let lag = lagMinutes(entry.link, predecessor: entry.pred)
+            switch entry.link.type {
+            case .finishToStart, .finishToFinish: at = max(at, time.addWorking(predFinish, lag))
+            case .startToStart, .startToFinish: at = max(at, time.addWorking(predStart, lag))
+            }
+        }
+        return at
     }
 
     // MARK: Backward pass (SPEC 6.7)
@@ -349,9 +403,10 @@ struct SchedulingRun {
             lateStart[task] = earlyStart[task]
             lateFinish[task] = projectFinish
         }
+        let multiple = project.multipleCriticalPaths && project.scheduleFromStart
         for node in order.reversed() {
             if node < count && isSummary[node] {
-                let kids = children[node]
+                let kids = rollupChildren(node)
                 guard let first = kids.first else { continue }
                 var spanStart = lateStart[first]
                 var spanFinish = lateFinish[first]
@@ -368,19 +423,44 @@ struct SchedulingRun {
             var finishCeiling = projectFinish
             var startCeiling: WallTime? = nil
             if let p = parent[task] {
-                finishCeiling = min(finishCeiling, rollupFinishCeiling[p])
+                finishCeiling = rollupFinishCeiling[p]
                 if let ceiling = rollupStartCeiling[p] { startCeiling = SchedulingRun.earlier(startCeiling, ceiling) }
+            }
+            if node >= count && project.honorConstraints, let date = item.constraint.date,
+               item.constraint.kind == .finishNoLaterThan || item.constraint.kind == .mustFinishOn {
+                // A summary's finish limit is its subtasks' late finish even after the
+                // plan's finish (Project run 2: K-012, K-014).
+                finishCeiling = date
+            }
+            if multiple && node < count && !isInactive[task] && endsChain(task) {
+                // Multiple critical paths: a chain's last task finishes late when it finishes early (K-004, K-020).
+                finishCeiling = min(finishCeiling, earlyFinish[task])
             }
             for linkIndex in outgoing[task] where !ignoredLinks.contains(linkIndex) {
                 let entry = links[linkIndex]
                 let succ = entry.succ
+                if isInactive[succ] {
+                    // An inactive successor counts as zero-length at its late finish, with no lag (K-010, K-016).
+                    if entry.link.type == .finishToStart || entry.link.type == .finishToFinish {
+                        finishCeiling = min(finishCeiling, lateFinish[succ])
+                    } else {
+                        startCeiling = SchedulingRun.earlier(startCeiling, lateFinish[succ])
+                    }
+                    continue
+                }
                 let time = lagTime(entry.link, successor: succ)
-                let lag = lagMinutes(entry.link)
+                let lag = lagMinutes(entry.link, predecessor: task)
+                // Taking a lead off counts forwards; the limit is then the next working
+                // start, the latest moment it stands for (S-011: 5 March 08:00 for an elapsed task).
+                func back(_ t: WallTime) -> WallTime {
+                    let moved = time.addWorking(t, -lag)
+                    return lag < 0 ? time.nextWorkingStart(moved) : moved
+                }
                 switch entry.link.type {
-                case .finishToStart: finishCeiling = min(finishCeiling, time.addWorking(lateStart[succ], -lag))
-                case .startToStart: startCeiling = SchedulingRun.earlier(startCeiling, time.addWorking(lateStart[succ], -lag))
-                case .finishToFinish: finishCeiling = min(finishCeiling, time.addWorking(lateFinish[succ], -lag))
-                case .startToFinish: startCeiling = SchedulingRun.earlier(startCeiling, time.addWorking(lateFinish[succ], -lag))
+                case .finishToStart: finishCeiling = min(finishCeiling, back(lateStart[succ]))
+                case .startToStart: startCeiling = SchedulingRun.earlier(startCeiling, back(lateStart[succ]))
+                case .finishToFinish: finishCeiling = min(finishCeiling, back(lateFinish[succ]))
+                case .startToFinish: startCeiling = SchedulingRun.earlier(startCeiling, back(lateFinish[succ]))
                 }
             }
             if let date = item.constraint.date {
@@ -403,8 +483,14 @@ struct SchedulingRun {
                 lateFinish[task] = earlyFinish[task]
                 continue
             }
-            var late = start(of: task, toFinishAt: finishCeiling)
             var lateEnd = finishCeiling
+            if minutes(task) > 0 && !item.duration.isElapsed {
+                // A late finish at the start of working time is shown at the end of the
+                // previous working time (K-006: 4 March 17:00, not 5 March 08:00); a
+                // milestone keeps the time itself (X-014).
+                lateEnd = taskClock[task].base.previousWorkingEnd(finishCeiling)
+            }
+            var late = start(of: task, toFinishAt: lateEnd)
             if let ceiling = startCeiling, ceiling < late {
                 late = ceiling
                 lateEnd = finish(of: task, from: ceiling)
@@ -453,7 +539,7 @@ struct SchedulingRun {
             projectFinish = fixedFinish
             backwardPass()
             var earliest = fixedFinish
-            for task in 0..<count where !isSummary[task] { earliest = min(earliest, lateStart[task]) }
+            for task in 0..<count where !isSummary[task] && !isInactive[task] { earliest = min(earliest, lateStart[task]) }
             planStart = earliest
             forwardPass()
             projectFinish = fixedFinish
@@ -491,13 +577,20 @@ struct SchedulingRun {
             let item = project.tasks[task]
             let startSlack = time.workingMinutes(from: earlyStart[task], to: lateStart[task])
             let finishSlack = time.workingMinutes(from: earlyFinish[task], to: lateFinish[task])
-            let total = min(startSlack, finishSlack)
+            // A started task's slack is at its finish; its start has happened (K-010, K-019).
+            let started = item.actualStart != nil && item.actualFinish == nil
+            let total = started ? finishSlack : min(startSlack, finishSlack)
+            if started {
+                // Shown no earlier than the actual start plus the duration (K-010: −6 hours of
+                // slack, late finish shown at the early finish).
+                project.tasks[task].lateFinish = max(lateFinish[task], finish(of: task, from: lateStart[task]))
+            }
             var free: Int? = nil
             for linkIndex in outgoing[task] where !ignoredLinks.contains(linkIndex) {
                 let entry = links[linkIndex]
                 let succ = entry.succ
                 let lagClock = lagTime(entry.link, successor: succ)
-                let lag = lagMinutes(entry.link)
+                let lag = lagMinutes(entry.link, predecessor: task)
                 let from: WallTime
                 let to: WallTime
                 switch entry.link.type {
@@ -511,8 +604,9 @@ struct SchedulingRun {
             }
             let finished = item.isFinished
             project.tasks[task].totalSlack = finished ? 0 : total
-            project.tasks[task].freeSlack = finished ? 0 : max(0, min(free ?? total, total))
-            project.tasks[task].isCritical = !finished && total <= limit
+            project.tasks[task].freeSlack = finished || isInactive[task] ? 0 : max(0, min(free ?? total, total))
+            // An inactive task is never critical (SPEC 6.12).
+            project.tasks[task].isCritical = !finished && !isInactive[task] && total <= limit
         }
 
         // Assignments: dates on their own calendars, work, costs.
@@ -568,7 +662,7 @@ struct SchedulingRun {
         // Summaries, deepest first.
         let calendarTime = clocks.projectTime
         for task in (0..<count).reversed() where isSummary[task] {
-            let kids = children[task]
+            let kids = rollupChildren(task)
             let anyCritical = kids.contains { project.tasks[$0].isCritical }
             let leastSlack = kids.map { project.tasks[$0].totalSlack }.min() ?? 0
             project.tasks[task].isCritical = anyCritical

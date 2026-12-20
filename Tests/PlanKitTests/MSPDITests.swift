@@ -76,7 +76,6 @@ final class MSPDIReaderTests: XCTestCase {
         let warnings = result.warnings.map(\.message).joined(separator: "\n")
         XCTAssertTrue(warnings.contains("blank row"), warnings)
         XCTAssertTrue(warnings.contains("missing task"), warnings)
-        XCTAssertTrue(warnings.contains("percentage"), warnings)
         XCTAssertTrue(warnings.contains("Assignments"), warnings)
     }
 
