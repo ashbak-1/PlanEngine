@@ -1,6 +1,6 @@
 # Clean-room record
 
-PlanKit is written from scratch. It is not derived from, and contains no code,
+PlanEngine is written from scratch. It is not derived from, and contains no code,
 tests, sample files or documentation from, any other project-file library. This
 file records how it was made, so the record can be reviewed.
 
@@ -32,8 +32,8 @@ rule **[verify]**, rather than taking it from another tool.
 
 - **MPPKit** (Molch ApS / Henrik Petersen, AGPL-3.0) and **MPXJ** (LGPL): no
   code, tests, fixtures or sample files were used, copied, translated or
-  consulted while writing PlanKit's code. Neither is a dependency.
-- No `.mpp` reverse-engineering material of any kind. PlanKit does not read or
+  consulted while writing PlanEngine's code. Neither is a dependency.
+- No `.mpp` reverse-engineering material of any kind. PlanEngine does not read or
   write `.mpp`.
 
 ## Disclosure
@@ -44,9 +44,9 @@ assistant read MPPKit's public `README.md`, `Package.swift` and one source
 file (`Sources/MPPGantt/GanttLayout.swift`) while answering a question about
 refactoring MPPKit. To keep a clear separation:
 
-- No MPPKit code was copied, translated or paraphrased into PlanKit.
-- PlanKit's design choices differ where MPPKit's were seen. For example,
-  PlanKit stores times as whole minutes on a wall clock instead of `Date`,
+- No MPPKit code was copied, translated or paraphrased into PlanEngine.
+- PlanEngine's design choices differ where MPPKit's were seen. For example,
+  PlanEngine stores times as whole minutes on a wall clock instead of `Date`,
   its chart axis is in days rather than minutes, hit testing is by row
   arithmetic rather than a spatial index, and the engine is a single module.
 - Behaviour that both libraries share (for example, that Project XML dates
@@ -59,12 +59,12 @@ developer who has never seen MPPKit, and the code rewritten from it.
 
 ### Later looks at MPPKit
 
-| Date | What was read | Why | Effect on PlanKit |
+| Date | What was read | Why | Effect on PlanEngine |
 |---|---|---|---|
-| 2026-12-19 | MPPKit's public `README.md` again | To list the calculations MPPKit offers, so the owner could decide which PlanKit must also provide and verify (docs/CONFORMANCE.md) | Feature scope only. No code, tests or fixtures. Rules still come from Microsoft's documentation and Project's own results. |
+| 2026-12-19 | MPPKit's public `README.md` again | To list the calculations MPPKit offers, so the owner could decide which PlanEngine must also provide and verify (docs/CONFORMANCE.md) | Feature scope only. No code, tests or fixtures. Rules still come from Microsoft's documentation and Project's own results. |
 
 From 2026-12-19, MPPKit may also be **run** as a second opinion in the separate
-private `PlanKit-oracle` repository, under the rules in CONFORMANCE.md section
+private `PlanEngine-oracle` repository, under the rules in CONFORMANCE.md section
 6: only its output values cross into this repository, and no difference is
 fixed by reading how MPPKit works.
 

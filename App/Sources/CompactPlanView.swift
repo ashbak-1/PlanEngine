@@ -1,10 +1,10 @@
-// Plans: a SwiftUI app for Microsoft Project XML plans, built on PlanKit.
+// Plans: a SwiftUI app for Microsoft Project XML plans, built on PlanEngine.
 // Copyright (c) 2026 Ashley Baksa. MIT licence; see LICENSE.
 
 #if os(iOS)
 import SwiftUI
 import UniformTypeIdentifiers
-import PlanKit
+import PlanEngine
 
 /// iPhone: a task list; tapping a task opens its details. The Gantt chart is
 /// its own screen (SPEC 10).

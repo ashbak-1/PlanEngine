@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# PlanKit: Microsoft Project XML plans in Swift
+# PlanEngine: Microsoft Project XML plans in Swift
 # Copyright (c) 2026 Ashley Baksa. MIT licence; see LICENSE.
 """Finds results Microsoft Project changed on opening (docs/CONFORMANCE.md, 3.7).
 

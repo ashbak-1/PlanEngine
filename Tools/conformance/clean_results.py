@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# PlanKit: Microsoft Project XML plans in Swift
+# PlanEngine: Microsoft Project XML plans in Swift
 # Copyright (c) 2026 Ashley Baksa. MIT licence; see LICENSE.
 """Removes personal file properties from Project's saved results before they are committed.
 

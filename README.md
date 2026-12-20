@@ -1,13 +1,12 @@
-# PlanKit
+# PlanEngine
 
 Open, edit, schedule and save Microsoft Project plans on Mac, iPad and iPhone,
 in Swift and SwiftUI.
 
-PlanKit works with **Microsoft Project XML** (in Project: *File > Save As >
+PlanEngine works with **Microsoft Project XML** (in Project: *File > Save As >
 XML Format*). It does not read or write `.mpp` files.
 
-> The repository is now **PlanEngine**; the Swift module is renamed from
-> PlanKit to PlanEngine in the next pull request.
+> PlanEngine was called PlanKit until December 2026.
 >
 > Status: early development. The specification is in
 > [docs/SPEC.md](docs/SPEC.md); how the code was written is recorded in
@@ -18,8 +17,8 @@ XML Format*). It does not read or write `.mpp` files.
 | Folder | What it is |
 |---|---|
 | `docs/` | The specification the code is built from, and the checklist of rules still to confirm against Microsoft Project |
-| `Sources/PlanKit` | The engine: model, Project XML reader and writer, calendars, scheduler, CSV export, chart geometry. Plain Swift and Foundation, builds on macOS, iOS and Linux |
-| `Tests/PlanKitTests` | Engine tests |
+| `Sources/PlanEngine` | The engine: model, Project XML reader and writer, calendars, scheduler, CSV export, chart geometry. Plain Swift and Foundation, builds on macOS, iOS and Linux |
+| `Tests/PlanEngineTests` | Engine tests |
 | `App/` | The SwiftUI app for macOS, iPadOS and iOS |
 
 ## Building
@@ -64,7 +63,7 @@ change it there if you need to).
   `screenshots-mac` branch.
 
 - **Conformance** (pull requests that add Project results, and on request,
-  Linux): PlanKit must match every result Microsoft Project saved for the
+  Linux): PlanEngine must match every result Microsoft Project saved for the
   generated test plans; see [docs/CONFORMANCE.md](docs/CONFORMANCE.md).
 
 Engine and App comment their result on the pull request. The repository is

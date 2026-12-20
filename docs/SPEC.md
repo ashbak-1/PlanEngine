@@ -1,4 +1,4 @@
-# PlanKit specification (v1.1)
+# PlanEngine specification (v1.1)
 
 This document is written before any code and is the only design input for the
 code. Every rule below comes from one of the sources listed in
@@ -9,7 +9,7 @@ that still has to be checked against Microsoft Project, it is marked
 
 ## 1. Scope
 
-PlanKit opens, edits, schedules and saves project plans in **Microsoft Project
+PlanEngine opens, edits, schedules and saves project plans in **Microsoft Project
 XML** (also called MSPDI), the published interchange format that Microsoft
 Project reads and writes through *File > Save As > XML Format*. It does **not**
 read or write `.mpp` files.
@@ -29,7 +29,7 @@ read or write `.mpp` files.
 | Resource levelling (7.1) and over-allocation (5.7) | |
 | CSV export of the task list | |
 
-Platforms: macOS 14, iPadOS 17 and iOS 17 or later. The engine (`PlanKit`
+Platforms: macOS 14, iPadOS 17 and iOS 17 or later. The engine (`PlanEngine`
 Swift package) is plain Swift plus Foundation and also builds on Linux, so its
 tests run on any CI machine.
 
@@ -38,7 +38,7 @@ tests run on any CI machine.
 ### 2.1 Wall-clock date-times
 
 Project XML dates such as `2026-03-02T08:00:00` carry **no time zone**: 08:00
-means 08:00 wherever the plan is opened. PlanKit stores every date-time as
+means 08:00 wherever the plan is opened. PlanEngine stores every date-time as
 `WallTime`: a whole number of **minutes since 1970-01-01 00:00 wall clock**.
 No `TimeZone`, `Calendar` or `Date` is involved in any engine arithmetic.
 
@@ -240,7 +240,7 @@ dropped.
 | `Deadline` | `deadline` |
 | `Notes` | `notes` (plain text) |
 | `Work` | written as the sum of the assignments' work |
-| `Active` | `isActive` (missing = active). Not on Microsoft's published schema pages; Project 16 writes `Name`, `Active`, `Manual` in that order (runs 1 and 2). PlanKit writes `Active` only for an inactive task, as `0` |
+| `Active` | `isActive` (missing = active). Not on Microsoft's published schema pages; Project 16 writes `Name`, `Active`, `Manual` in that order (runs 1 and 2). PlanEngine writes `Active` only for an inactive task, as `0` |
 | `Manual` | `isManual`; for a manual task the reader keeps `Start` as `manualStart`. Written right after `Active`'s place, and only for manual tasks |
 | `IgnoreResourceCalendar` | `ignoresResourceCalendars` (6.6) |
 | `LevelingDelay`, `LevelingDelayFormat` | `levelingDelay`. In tenths of a minute whatever the format, as Project 16 writes it (Project run 1: 3 elapsed days is `43200` with format 8), not in the format's unit as Microsoft's example page shows |
@@ -280,12 +280,12 @@ Project shows the rate) and per unit for material resources (confirmed by
 Project run 1: a $600/day rate is held as 75 with format 3). Every other money
 element (`Cost`, `FixedCost`, `CostPerUse`, `ActualCost`, `RemainingCost`,
 baseline `Cost`, the earned value amounts) is held in **cents**: Project run 1
-saved 16 hours at $85/h as `136000`. PlanKit divides by 100 on read and
+saved 16 hours at $85/h as `136000`. PlanEngine divides by 100 on read and
 multiplies by 100 on write. Microsoft's general Type element page lists 2 for
 cost, but the Resources schema allows only 0 and 1, and Project 16 opens a
 `Type` 2 resource as a work resource marked as cost (run 2c, R-001, R-005,
 R-012, R-015, R-019: its tasks lost their duration, and a cost assignment added
-in Project was given work and refused an amount). PlanKit wrote `Type` 2 from
+in Project was given work and refused an amount). PlanEngine wrote `Type` 2 from
 v1.1 until run 2c. `Cost` and `Work` are
 written, calculated. UID 0 (Project's unassigned placeholder) is skipped on
 read.
@@ -346,7 +346,7 @@ duration.
 
 A summary task can't be the successor of a finish-to-finish or start-to-finish
 link. Project makes such a link finish-to-start and keeps its lag (all 29 in
-the answer key, e.g. S-004's SF+2d into a summary saved as FS+2d); PlanKit does
+the answer key, e.g. S-004's SF+2d into a summary saved as FS+2d); PlanEngine does
 the same when it schedules, so the plan is saved that way too.
 
 ### 5.4 Lags
@@ -383,7 +383,7 @@ as that share of the predecessor's duration: in K-001 an FF+100% link from a
   with 8 h each, add a third: 5 h 20 each, duration 5 h 20). The first
   resource on a task, material and cost resources, elapsed durations and
   tasks that are not effort-driven: work = units × duration, duration unchanged.
-- PlanKit gives every assignment the task's dates. Project schedules each
+- PlanEngine gives every assignment the task's dates. Project schedules each
   assignment on its resource's calendar, so with a part-time or on-leave
   person the task can run longer than total work ÷ total units (R-002, R-018);
   that is phase 5 work (assignment dates and timephased work).
@@ -669,7 +669,7 @@ Run 2b, R-004: a fixed-duration task of 2 weeks with two people at 50% saved
 works every weekday. Project keeps the duration and units and gives each
 assignment units × that person's working time within the task, finishing on
 their last working day (11 March for the part-time person). The file said 40
-hours each; Project's figure wins. PlanKit today gives both people the task's
+hours each; Project's figure wins. PlanEngine today gives both people the task's
 dates and units × duration; phase 5 changes that.
 
 ## 7. Editing operations
@@ -790,9 +790,9 @@ The engine computes what the Gantt chart shows; the app only draws it.
   taken from another project.
 - Screens are checked from simulator and Mac screenshots taken in CI (10).
 - Items marked **[verify]** are checked by saving plans from Microsoft Project
-  as XML, opening them in PlanKit and comparing dates; differences are
+  as XML, opening them in PlanEngine and comparing dates; differences are
   recorded in `docs/VERIFICATION.md`.
 - Conformance (`docs/CONFORMANCE.md`): generated plans covering every pair of
   input values in each area are calculated by Microsoft Project and by
-  PlanKit, and every saved value is compared. PlanKit ships in Plan View only
+  PlanEngine, and every saved value is compared. PlanEngine ships in Plan View only
   when the release gate in that document passes.

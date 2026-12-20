@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# PlanKit: Microsoft Project XML plans in Swift
+# PlanEngine: Microsoft Project XML plans in Swift
 # Copyright (c) 2026 Ashley Baksa. MIT licence; see LICENSE.
 """Writes the conformance test plans (docs/CONFORMANCE.md, section 3).
 
@@ -23,7 +23,7 @@ from xml.sax.saxutils import escape
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 OUT = os.path.join(ROOT, "Conformance", "inputs")
-SCHEMA_SWIFT = os.path.join(ROOT, "Sources", "PlanKit", "MSPDISchema.swift")
+SCHEMA_SWIFT = os.path.join(ROOT, "Sources", "PlanEngine", "MSPDISchema.swift")
 
 # ---------------------------------------------------------------- schema order
 
@@ -640,7 +640,7 @@ def x_case(seed):
 
 # ================================================================ later phases (CONFORMANCE 3.2)
 # Each family is one phase's factors, pairwise, built on a small plan. The
-# phase's engine work may come after the Project run: until then PlanKit reports
+# phase's engine work may come after the Project run: until then PlanEngine reports
 # its differences for these cases (ConformanceTests.pendingFamilies).
 
 def status_iso(day, month=3):
@@ -749,7 +749,7 @@ def k_case(n, f):
     if pct:
         actions.append(("lag", "B", "A", f"{pct}%"))
     if f["progress"] != "0":
-        # On an inactive task the edit must be refused, by Project and by PlanKit.
+        # On an inactive task the edit must be refused, by Project and by PlanEngine.
         actions.append(("percent", "A", f["progress"]) + (() if k_allowed(f) else ("reject",)))
     return plan, actions
 
