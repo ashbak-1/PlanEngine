@@ -1,6 +1,6 @@
-# Conformance: proving PlanKit calculates as Microsoft Project does
+# Conformance: proving PlanEngine calculates as Microsoft Project does
 
-PlanKit is ready to ship in Plan View (the App Store app) only when every
+PlanEngine is ready to ship in Plan View (the App Store app) only when every
 calculation it makes has been checked against Microsoft Project, across
 combinations of the inputs that affect it, and every remaining difference is
 explained and accepted. This document is the plan for that, and the rules.
@@ -9,11 +9,11 @@ explained and accepted. This document is the plan for that, and the rules.
 
 1. **Microsoft Project is the answer key.** Each test plan is opened in Project,
    calculated, and saved as Project XML. The values Project saves (dates, slack,
-   work, cost, earned value, and so on) are the expected results. PlanKit reads
+   work, cost, earned value, and so on) are the expected results. PlanEngine reads
    the same input plan, calculates, and must match.
 2. **MPPKit is a second opinion, never the answer key.** MPPKit's README reports
    that its scheduler matches Project's dates on every task in 38 of 47 real
-   plans, and every date, late dates included, in 20. Where PlanKit and Project
+   plans, and every date, late dates included, in 20. Where PlanEngine and Project
    disagree, MPPKit's result helps show which rule is involved. Where MPPKit and
    Project disagree, Project wins. Rules for using MPPKit are in section 6.
 
@@ -25,10 +25,10 @@ Tools/conformance/generate.py      writes the test plans and manifest.csv
         ▼
 Microsoft Project + the macro      opens each plan, applies the case's edits
 Tools/conformance/                 (progress, a new duration, a new resource,
-PlanKitConformance.bas             levelling), calculates, saves .xml and .mpp
+PlanEngineConformance.bas             levelling), calculates, saves .xml and .mpp
         │                          (Conformance/project/, committed: synthetic data only)
         ▼
-ConformanceTests (CI, Linux)       PlanKit reads the same input, applies the same
+ConformanceTests (CI, Linux)       PlanEngine reads the same input, applies the same
                                    edits, calculates, and compares every field
                                    below with Project's saved values
         │
@@ -60,7 +60,7 @@ and reported per area:
 The generator prints the number of cases and the pair coverage of each area,
 and refuses to finish if any pair is uncovered.
 
-### 3.1 Phase 0 factors (calculations PlanKit has today)
+### 3.1 Phase 0 factors (calculations PlanEngine has today)
 
 **S: scheduling.** One linked pair (A → B) inside a small plan with a parallel
 path and a finish milestone.
@@ -144,8 +144,8 @@ generated cases, a Project run, comparison, fixes.
 
 `Conformance/project-files/` keeps XML files saved by Microsoft Project
 itself, with personal properties removed. `testRecalculatesFilesProjectWrote`
-opens each with PlanKit, recalculates it and compares every value with what
-Project saved in the same file. It reports only; it shows how PlanKit handles
+opens each with PlanEngine, recalculates it and compares every value with what
+Project saved in the same file. It reports only; it shows how PlanEngine handles
 real Project output (reader warnings, money in cents, Project's own data) while
 the answer key is built. `run1/` holds the 114 files from the first Project run
 (see 3.5); their timephased data is kept.
@@ -163,7 +163,7 @@ logs how many it put back (`durations put back after import: n`).
 Run 1 also settled:
 
 - Money is held in cents (`Cost`, `FixedCost`, `CostPerUse` and the rest);
-  rates are per hour in currency units. PlanKit had money in currency units.
+  rates are per hour in currency units. PlanEngine had money in currency units.
 - A work resource's per-use cost is multiplied by its units; a material
   resource's is charged once.
 - Project writes a cost resource as `Type` 1 with `IsCostResource` 1.
@@ -188,8 +188,8 @@ all while the engine work goes on phase by phase:
 | F | 7 Formulas | 12 | one formula each in `ExtendedAttributes` |
 | P | 8 Inserted projects | 3 | `consolidate` action (copies, not linked) and a cross-plan `link`; shared resource pools follow in run 3 |
 
-PlanKit runs the same actions; until a phase's engine work lands, its actions
-are no-ops in PlanKit and its differences are reported, not failed
+PlanEngine runs the same actions; until a phase's engine work lands, its actions
+are no-ops in PlanEngine and its differences are reported, not failed
 (`Conformance.pendingFamilies`).
 
 ### 3.7 Project run 2 (2026-12-20) and what it changed
@@ -200,7 +200,7 @@ Run 2 used Project 16.0 build 16.0.20625.20254 (run 1 was 16.0.20527.20112).
 **The 3 failures are a Project rule, not a fault.** K-005, K-011 and K-013 are
 the only cases that set % complete on an *inactive* task, and Project refused
 each with "The argument value is not valid"; K-018, which sets progress on an
-active task beside an inactive one, saved. PlanKit now refuses the same edit
+active task beside an inactive one, saved. PlanEngine now refuses the same edit
 (SPEC 6.12). The generator keeps those cases, marks their `percent` action
 `reject` (the macro then expects the refusal and logs it), and adds K-020 and
 K-021 to cover the value pairs the refused edits left out (`k_allowed`,
@@ -224,17 +224,17 @@ constraints) and logs what it put back or could not. `check_results.py` checks
 each result against its input and CI runs it on `Conformance/project`, so a
 damaged result cannot become an answer.
 
-Changes that are Project's own rules, which PlanKit must match rather than
+Changes that are Project's own rules, which PlanEngine must match rather than
 repair: a fixed-work task is always effort-driven; splitting an assignment
 makes its contour *contoured* (8); a contour stretches the duration to fit the
 work (C-003: 10 days became 20); a material resource's rate format is 8;
 `StandardRate` is the rate in force on the current date (O-008: 80 became 130
 after the March change); summaries in a plan scheduled from its finish are As
 Late As Possible; Project writes formulas with field IDs (`[Duration]` becomes
-`[MSPJ188744967]`) and keeps the custom field IDs PlanKit wrote.
+`[MSPJ188744967]`) and keeps the custom field IDs PlanEngine wrote.
 
 Project replaces the plan's `CurrentDate` with the day it ran, and earned value
-without a status date is measured at that date, so the comparison gives PlanKit
+without a status date is measured at that date, so the comparison gives PlanEngine
 the `CurrentDate` from Project's result before the case's edits. That is an
 input to the calculation, not an answer.
 
@@ -280,7 +280,7 @@ checks:
 With those checks run 2's results show 56 damaged, run 2b's 5, and the answer
 key none.
 
-**Project rules seen in run 2b**, which PlanKit must match (SPEC 6.13):
+**Project rules seen in run 2b**, which PlanEngine must match (SPEC 6.13):
 
 - A fixed-duration task's work is units × each person's working time within
   the task: R-004's 2 weeks at 50% gave 24 hours for a person who works 3 days
@@ -339,10 +339,10 @@ damaged files, not from a cost resource Project made). That also explains run 2b
 assignment had units 0 on what Project treated as work, so the task's duration
 became 0.
 
-Changed: the generator and PlanKit's writer now write a cost resource as
-`Type` 1 with `IsCostResource` 1 (SPEC 4.7; PlanKit has written `Type` 2 since
+Changed: the generator and PlanEngine's writer now write a cost resource as
+`Type` 1 with `IsCostResource` 1 (SPEC 4.7; PlanEngine has written `Type` 2 since
 v1.1, so a Plan View file with a cost resource would have opened wrong in
-Project). PlanKit still reads `Type` 2 as cost. Only the 5 R inputs changed.
+Project). PlanEngine still reads `Type` 2 as cost. Only the 5 R inputs changed.
 The macro also makes each cost resource a cost resource after removing its
 assignments, in case Project still opens it as work, and logs the resource
 type if an amount is refused. None of the 5 results went into the answer key;
@@ -352,11 +352,11 @@ they are run again in run 2e (3.12).
 
 Fixed costs: the 21 E results only fit if Project's `FixedCostAccrual` codes are
 1 start, 2 end, 3 prorated (its `PjAccrueAt` values). Microsoft's element page
-gives 2 prorated, 3 end, and PlanKit followed it. With the page's order, a
+gives 2 prorated, 3 end, and PlanEngine followed it. With the page's order, a
 prorated task 30% done would have $0 actual cost and an end-accrued one 30%
 (E-002, E-007, E-019); with Project's order every result agrees. Every
 resource Project saved has `AccrueAt` 3, its default of prorated, which fits
-too. PlanKit now reads and writes 1 start, 2 end, 3 prorated (SPEC 4.4). The
+too. PlanEngine now reads and writes 1 start, 2 end, 3 prorated (SPEC 4.4). The
 generated files are unchanged; the manifest's descriptions now say what each
 file's code means.
 
@@ -405,7 +405,7 @@ opened as and, when it opened as cost, sets it to work and back.
 Tasks and resources are matched by name (the generator makes every name
 unique), assignments by task and resource name.
 
-## 5. When PlanKit is ready for Plan View
+## 5. When PlanEngine is ready for Plan View
 
 All of these, for every phase in scope:
 
@@ -419,16 +419,16 @@ All of these, for every phase in scope:
 
 ## 6. MPPKit as a second opinion (clean room)
 
-MPPKit is AGPL-3.0. PlanKit is MIT. To keep it that way:
+MPPKit is AGPL-3.0. PlanEngine is MIT. To keep it that way:
 
-- MPPKit runs only in a separate private repository (`PlanKit-oracle`) that
-  carries the AGPL. It is never a dependency of PlanKit or Plan View, never
+- MPPKit runs only in a separate private repository (`PlanEngine-oracle`) that
+  carries the AGPL. It is never a dependency of PlanEngine or Plan View, never
   copied into either, and never shipped.
 - The oracle reads the `.mpp` files Project saved in `Conformance/project/`,
   lets MPPKit calculate them, and writes the results as plain values. Only those
-  values cross into PlanKit's repository, as `Conformance/mppkit/`.
+  values cross into PlanEngine's repository, as `Conformance/mppkit/`.
 - Code in the oracle uses MPPKit's public interface as documented in its README.
-  Nobody working on PlanKit reads MPPKit's implementation, and a difference is
+  Nobody working on PlanEngine reads MPPKit's implementation, and a difference is
   never fixed by looking at how MPPKit does it: fixes come from Microsoft's
   documentation, Project's results and this specification. Every look at an
   MPPKit file is recorded in CLEANROOM.md.

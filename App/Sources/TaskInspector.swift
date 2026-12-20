@@ -1,8 +1,8 @@
-// Plans: a SwiftUI app for Microsoft Project XML plans, built on PlanKit.
+// Plans: a SwiftUI app for Microsoft Project XML plans, built on PlanEngine.
 // Copyright (c) 2026 Ashley Baksa. MIT licence; see LICENSE.
 
 import SwiftUI
-import PlanKit
+import PlanEngine
 
 /// Details of one task, editable. Every change goes through the engine and reschedules.
 struct TaskInspector: View {

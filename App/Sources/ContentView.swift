@@ -1,9 +1,9 @@
-// Plans: a SwiftUI app for Microsoft Project XML plans, built on PlanKit.
+// Plans: a SwiftUI app for Microsoft Project XML plans, built on PlanEngine.
 // Copyright (c) 2026 Ashley Baksa. MIT licence; see LICENSE.
 
 import SwiftUI
 import UniformTypeIdentifiers
-import PlanKit
+import PlanEngine
 
 /// Picks the layout: table, chart and inspector on Mac and iPad; a list on iPhone (SPEC 10).
 struct ContentView: View {

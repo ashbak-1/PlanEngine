@@ -1,6 +1,6 @@
 # Files Microsoft Project wrote
 
-XML files saved by Microsoft Project itself, kept so PlanKit can be checked
+XML files saved by Microsoft Project itself, kept so PlanEngine can be checked
 against real Project output (docs/CONFORMANCE.md, section 3.4). Personal file
 properties (author, company, manager) are removed with
 `Tools/conformance/clean_results.py`; everything else is as Project saved it.

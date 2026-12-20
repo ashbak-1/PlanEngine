@@ -1,7 +1,7 @@
 # Microsoft Project checks: step by step
 
 These steps close the open items in [VERIFICATION.md](VERIFICATION.md). Each
-check is a tiny plan built in Microsoft Project and saved as XML. PlanKit then
+check is a tiny plan built in Microsoft Project and saved as XML. PlanEngine then
 opens each file and must produce the same dates and values Project saved; each
 file becomes a regression test.
 
@@ -157,6 +157,6 @@ allowed to share.
 ## Sending the results
 
 Upload the `C01` to `C11` XML files in the Copilot chat, with what you recorded
-for each check. They are turned into tests under `Tests/PlanKitTests/Project/`,
+for each check. They are turned into tests under `Tests/PlanEngineTests/Project/`,
 any differences are fixed in the engine, and VERIFICATION.md is updated with
 the outcome.

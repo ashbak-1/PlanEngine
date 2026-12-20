@@ -1,6 +1,6 @@
 name: Conformance
 
-# The release gate in docs/CONFORMANCE.md, section 5: PlanKit must match every
+# The release gate in docs/CONFORMANCE.md, section 5: PlanEngine must match every
 # result Microsoft Project saved, apart from the differences listed in
 # Conformance/known-differences.txt. Runs when Project's results change, and
 # on request. Linux only.
@@ -15,7 +15,7 @@ permissions:
 
 jobs:
   gate:
-    name: PlanKit matches Microsoft Project
+    name: PlanEngine matches Microsoft Project
     runs-on: ubuntu-latest
     container: swift:6.0-jammy
     timeout-minutes: 20

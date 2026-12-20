@@ -1,7 +1,7 @@
 # Running the conformance cases in Microsoft Project
 
 This runs every generated test plan through Microsoft Project in one go, so
-PlanKit can be compared with Project (CONFORMANCE.md). It takes about 30
+PlanEngine can be compared with Project (CONFORMANCE.md). It takes about 30
 minutes the first time, then a few minutes per run.
 
 ## What you need
@@ -10,13 +10,13 @@ minutes the first time, then a few minutes per run.
   or the Microsoft 365 desktop app). Project for the web can't run macros.
 - Permission to run macros in Project. If your organisation blocks macros,
   stop at step 3 and say so; there is a manual fallback.
-- The conformance pack: `PlanKit-conformance.zip` (the `inputs` folder and the
+- The conformance pack: `PlanEngine-conformance.zip` (the `inputs` folder and the
   macro). The plans in it are made up and hold no real data.
 
 ## Set up once
 
-1. **Unzip** the pack to `C:\PlanKit\Conformance\`, so the plans are in
-   `C:\PlanKit\Conformance\inputs\` and `manifest.csv` is in that folder.
+1. **Unzip** the pack to `C:\PlanEngine\Conformance\`, so the plans are in
+   `C:\PlanEngine\Conformance\inputs\` and `manifest.csv` is in that folder.
 2. **Let Project open XML files.** File > Options > Trust Center > Trust Center
    Settings > Legacy Formats: choose **Allow loading files with legacy or
    non-default file formats**. OK.
@@ -26,8 +26,8 @@ minutes the first time, then a few minutes per run.
 4. **Show the Developer tab.** File > Options > Customize Ribbon: tick
    **Developer** on the right. OK.
 5. **Import the macro.** Developer > Visual Basic. In the editor: File > Import
-   File…, pick `PlanKitConformance.bas` from the pack. It appears under
-   *ProjectGlobal > Modules* as **PlanKitConformance**. Close the editor.
+   File…, pick `PlanEngineConformance.bas` from the pack. It appears under
+   *ProjectGlobal > Modules* as **PlanEngineConformance**. Close the editor.
 6. **Leave Project's options at their defaults** (File > Options > Schedule and
    Advanced). The comparison assumes Project's defaults, for example
    calculation on, "Split in-progress tasks" on, and "Actual costs are always
@@ -36,7 +36,7 @@ minutes the first time, then a few minutes per run.
 ## Run 2 and later: what changed
 
 - **Re-import the macro** (step 5 above): in the Visual Basic editor, right-click
-  *PlanKitConformance* > Remove (don't export), then File > Import File… again.
+  *PlanEngineConformance* (or *PlanKitConformance*, its earlier name) > Remove (don't export), then File > Import File… again.
   The new macro puts back task durations that Project's XML import loses, and
   knows the new actions.
 - **Delete the old `project` folder** before running, so no run 1 file is left.
@@ -57,14 +57,15 @@ its results were set aside (CONFORMANCE.md, 3.12). From run 2e the macro shows
 its version on its first box and in `run-log.txt`.
 
 1. Replace the 5 files `R-001.xml`, `R-005.xml`, `R-012.xml`, `R-015.xml` and
-   `R-019.xml` in `C:\PlanKit\Conformance\inputs` with the ones in the pack.
+   `R-019.xml` in `C:\PlanEngine\Conformance\inputs` with the ones in the pack.
 2. **Remove every old copy of the macro.** Developer > Visual Basic. In the
    Project pane on the left, open every project listed (*ProjectGlobal* and any
    open plan) and its *Modules* folder. Right-click each module whose name
-   starts with *PlanKitConformance* (also *PlanKitConformance1* and so on) >
+   starts with *PlanEngineConformance* or *PlanKitConformance* (its name before
+   December 2026; also *...Conformance1* and so on) >
    Remove > No (don't export). Then click *ProjectGlobal*, File > Import
-   File…, and pick the new `PlanKitConformance.bas`. There should now be one
-   *PlanKitConformance* under *ProjectGlobal > Modules*. Close the editor.
+   File…, and pick the new `PlanEngineConformance.bas`. There should now be one
+   *PlanEngineConformance* under *ProjectGlobal > Modules*. Close the editor.
 3. Run the macro. **The first box's title must say "macro 2e"**; if it doesn't,
    cancel and repeat step 2. Second box:
    `R-001,R-005,R-012,R-015,R-019`
@@ -83,15 +84,15 @@ log as usual.
 ## Run
 
 1. Close any open plans.
-2. Developer > Macros, choose **RunPlanKitCases**, Run.
-3. Enter the inputs folder (`C:\PlanKit\Conformance\inputs`) and OK.
+2. Developer > Macros, choose **RunPlanEngineCases**, Run.
+3. Enter the inputs folder (`C:\PlanEngine\Conformance\inputs`) and OK.
 4. Leave the second box blank to run every case except Y, or type case names
    separated by commas (`S-001` or `K-005,K-011`), or a group such as `E*`.
    **Do one case first**, then all, then `Y*`.
 5. If Project asks how to open an XML file, choose **As a new project**.
 6. When it finishes, a message gives the number of cases saved and failed.
 
-The results are in `C:\PlanKit\Conformance\project\`: for each case an `.xml`
+The results are in `C:\PlanEngine\Conformance\project\`: for each case an `.xml`
 and an `.mpp` file, plus `run-log.txt`. The inputs are never changed. The log
 says, for each case, what the macro put back after import; that is expected.
 Each run adds to `run-log.txt`, so one log covers every run.

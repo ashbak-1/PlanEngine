@@ -1,0 +1,326 @@
+// PlanEngine: Microsoft Project XML plans in Swift
+// Copyright (c) 2026 Ashley Baksa. MIT licence; see LICENSE.
+
+import XCTest
+@testable import PlanEngine
+
+final class ResourceCalendarTests: XCTestCase {
+    func testLeavePushesTheFinish() {
+        var a = 0
+        var p = plan { p in a = p.add("A", 3) }
+        let pat = p.addResource(name: "Pat")
+        p.assign(resource: pat, to: a)
+        XCTAssertEqual(p.t(a).finish, at(4, 17))
+        p.addResourceException(pat, .holiday("Leave", on: at(3, 0)))
+        XCTAssertEqual(p.t(a).start, at(2, 8))
+        XCTAssertEqual(p.t(a).finish, at(5, 17), "Pat is off on Tuesday")
+        XCTAssertEqual(p.resourceExceptions(pat).count, 1)
+        XCTAssertNotEqual(p.resource(uid: pat)?.calendarUID, p.calendarUID, "Pat now has an own calendar")
+
+        p.updateTask(a) { $0.ignoresResourceCalendars = true }
+        XCTAssertEqual(p.t(a).finish, at(5, 17), "without a task calendar the setting does nothing (run 2b, R-004)")
+    }
+
+    func testIgnoringResourceCalendarsNeedsATaskCalendar() {
+        var a = 0
+        var p = plan { p in
+            var sixDay = ProjectCalendar.standard(uid: 2)
+            sixDay.name = "Six-day"
+            sixDay.week[.saturday] = .standard
+            p.calendars.append(sixDay)
+            a = p.add("A", 3)
+        }
+        let pat = p.addResource(name: "Pat")
+        p.assign(resource: pat, to: a)
+        p.addResourceException(pat, .holiday("Leave", on: at(3, 0)))
+        p.updateTask(a) { $0.ignoresResourceCalendars = true }
+        XCTAssertEqual(p.t(a).finish, at(5, 17), "no task calendar: Pat's leave still counts")
+        p.updateTask(a) { $0.calendarUID = 2 }
+        XCTAssertEqual(p.t(a).finish, at(4, 17), "with a task calendar only that calendar counts")
+    }
+
+    func testTwoPeopleFinishWithTheLaterOne() {
+        var a = 0
+        var p = plan { p in a = p.add("A", 3) }
+        let pat = p.addResource(name: "Pat")
+        let sam = p.addResource(name: "Sam")
+        let patWork = p.assign(resource: pat, to: a)!
+        let samWork = p.assign(resource: sam, to: a)!
+        p.addResourceException(pat, .holiday("Leave", on: at(3, 0)))
+        XCTAssertEqual(p.t(a).finish, at(5, 17))
+        XCTAssertEqual(p.assignments.first { $0.uid == patWork }?.finish, at(5, 17))
+        XCTAssertEqual(p.assignments.first { $0.uid == samWork }?.finish, at(4, 17))
+        p.removeResourceException(pat, at: 0)
+        XCTAssertEqual(p.t(a).finish, at(4, 17))
+    }
+
+    func testTaskCalendarIsIntersectedWithTheResource() {
+        var a = 0
+        var p = plan { p in
+            var sixDay = ProjectCalendar.standard(uid: 2)
+            sixDay.name = "Six-day"
+            sixDay.week[.saturday] = .standard
+            p.calendars.append(sixDay)
+            a = p.add("A", 6)
+            p.edit(a) { $0.calendarUID = 2 }
+        }
+        XCTAssertEqual(p.t(a).finish, at(7, 17))
+        let pat = p.addResource(name: "Pat")
+        p.assign(resource: pat, to: a)
+        XCTAssertEqual(p.t(a).finish, at(9, 17), "Pat does not work Saturdays")
+    }
+}
+
+final class ManualTaskTests: XCTestCase {
+    func testManualTaskKeepsItsStart() {
+        var a = 0, b = 0, c = 0
+        var p = plan { p in
+            a = p.add("A", 2)
+            b = p.add("B", 2, after: [a])
+            c = p.add("C", 1, after: [b])
+        }
+        p.setManual(b, true)
+        XCTAssertEqual(p.t(b).manualStart, at(4, 8))
+        p.setManualStart(b, at(2, 8))
+        XCTAssertEqual(p.t(b).start, at(2, 8), "the link no longer moves it")
+        XCTAssertEqual(p.t(b).finish, at(3, 17))
+        XCTAssertEqual(p.t(c).start, at(4, 8), "its successor follows it")
+        p.setDuration(a, .days(4))
+        XCTAssertEqual(p.t(b).start, at(2, 8))
+        XCTAssertLessThan(p.t(a).totalSlack, 0, "A now runs into the manual task's start")
+        p.setManual(b, false)
+        XCTAssertEqual(p.t(b).start, at(6, 8), "back after A, which now finishes on Thursday")
+        XCTAssertNil(p.t(b).manualStart)
+    }
+}
+
+final class CostTests: XCTestCase {
+    func testCostsForEachKindOfResource() {
+        var a = 0
+        var p = plan { p in
+            a = p.add("A", 2)
+            p.edit(a) { $0.fixedCost = 100 }
+        }
+        let pat = p.addResource(name: "Pat")
+        let boxes = p.addResource(name: "Boxes", type: .material)
+        let travel = p.addResource(name: "Travel", type: .cost)
+        var patDetails = p.resource(uid: pat)!
+        patDetails.standardRate = 50
+        patDetails.costPerUse = 10
+        p.updateResource(patDetails)
+        var boxDetails = p.resource(uid: boxes)!
+        boxDetails.standardRate = 2.5
+        p.updateResource(boxDetails)
+        p.assign(resource: pat, to: a)
+        p.assign(resource: boxes, to: a, units: 40)
+        let trip = p.assign(resource: travel, to: a)!
+        p.setCostAmount(trip, 250)
+
+        XCTAssertEqual(p.resource(uid: pat)?.cost ?? 0, 810, accuracy: 0.001, "16 h × 50 + 10")
+        XCTAssertEqual(p.resource(uid: pat)?.work, 960)
+        XCTAssertEqual(p.resource(uid: boxes)?.cost ?? 0, 100, accuracy: 0.001, "40 × 2.50")
+        XCTAssertEqual(p.t(a).cost, 1260, accuracy: 0.001)
+        XCTAssertEqual(p.cost, 1260, accuracy: 0.001)
+        XCTAssertEqual(p.t(a).actualCost, 0, accuracy: 0.001)
+
+        p.setPercentComplete(a, 50)
+        // Per-use cost is charged in full once the task starts (Project run 1, SPEC 5.6):
+        // 10 + 50% of the other 1250.
+        XCTAssertEqual(p.t(a).actualCost, 635, accuracy: 0.001)
+        p.updateTask(a) { $0.fixedCostAccrual = .end }
+        XCTAssertEqual(p.t(a).actualCost, 585, accuracy: 0.001, "the fixed cost of 100 comes at the end")
+        p.updateTask(a) { $0.fixedCostAccrual = .start }
+        XCTAssertEqual(p.t(a).actualCost, 685, accuracy: 0.001, "the fixed cost of 100 comes at the start")
+
+        p.setBaseline(0)
+        XCTAssertEqual(p.t(a).baselines[0]?.cost ?? 0, 1260, accuracy: 0.001)
+    }
+
+    func testSummaryCostAddsUp() {
+        var s = 0
+        var p = plan { p in
+            s = p.add("S", 1)
+            let a = p.add("A", 1, level: 2)
+            let b = p.add("B", 1, level: 2)
+            p.edit(a) { $0.fixedCost = 30 }
+            p.edit(b) { $0.fixedCost = 20 }
+            p.edit(s) { $0.fixedCost = 5 }
+        }
+        p.reschedule()
+        XCTAssertEqual(p.t(s).cost, 55, accuracy: 0.001)
+        XCTAssertEqual(p.cost, 55, accuracy: 0.001)
+    }
+
+    func testCostsAndRatesRoundTrip() throws {
+        var a = 0
+        var p = plan { p in
+            a = p.add("A", 2)
+            p.edit(a) {
+                $0.fixedCost = 1234.56
+                $0.fixedCostAccrual = .end
+            }
+        }
+        let pat = p.addResource(name: "Pat")
+        var details = p.resource(uid: pat)!
+        details.standardRate = 62.5
+        details.overtimeRate = 90
+        details.costPerUse = 15
+        p.updateResource(details)
+        let travel = p.addResource(name: "Travel", type: .cost)
+        p.assign(resource: pat, to: a)
+        let trip = p.assign(resource: travel, to: a)!
+        p.setCostAmount(trip, 400)
+        let xml = MSPDIWriter.xml(p)
+        let travelXML = xml.components(separatedBy: "<Name>Travel</Name>")[1].components(separatedBy: "</Resource>")[0]
+        XCTAssertTrue(travelXML.contains("<Type>1</Type>"), "Project's schema has no Type 2 (run 2c)")
+        XCTAssertTrue(travelXML.contains("<IsCostResource>1</IsCostResource>"), "a cost resource is marked as one")
+        var back = try MSPDIReader.read(Data(xml.utf8)).project
+        back.reschedule()
+        XCTAssertEqual(back.resources, p.resources)
+        XCTAssertEqual(back.assignments, p.assignments)
+        XCTAssertEqual(back.t(a).fixedCost, 1234.56, accuracy: 0.001)
+        XCTAssertEqual(back.t(a).fixedCostAccrual, .end)
+        XCTAssertEqual(back.t(a).cost, p.t(a).cost, accuracy: 0.001)
+    }
+}
+
+final class LevellingTests: XCTestCase {
+    func twoParallelTasks() -> (Project, a: Int, b: Int, pat: Int) {
+        var a = 0, b = 0
+        var p = plan { p in
+            a = p.add("A", 2)
+            b = p.add("B", 2)
+        }
+        let pat = p.addResource(name: "Pat")
+        p.assign(resource: pat, to: a)
+        p.assign(resource: pat, to: b)
+        return (p, a, b, pat)
+    }
+
+    func testOverAllocationIsFoundAndLevelled() {
+        var (p, a, b, pat) = twoParallelTasks()
+        XCTAssertTrue(p.resource(uid: pat)!.isOverallocated)
+        XCTAssertEqual(p.resource(uid: pat)!.peakUnits, 2, accuracy: 0.001)
+
+        let report = p.levelResources()
+        XCTAssertEqual(report.delayedTasks, [b])
+        XCTAssertEqual(p.t(a).start, at(2, 8))
+        XCTAssertEqual(p.t(b).start, at(4, 8))
+        XCTAssertEqual(p.t(b).levelingDelay, PlanDuration(minutes: 2880, unit: .days, isElapsed: true))
+        XCTAssertFalse(p.resource(uid: pat)!.isOverallocated)
+
+        p.clearLeveling()
+        XCTAssertEqual(p.t(b).start, at(2, 8))
+        XCTAssertTrue(p.resource(uid: pat)!.isOverallocated)
+    }
+
+    func testHigherPriorityGoesFirst() {
+        var (p, a, b, _) = twoParallelTasks()
+        p.updateTask(b) { $0.priority = 800 }
+        let report = p.levelResources()
+        XCTAssertEqual(report.delayedTasks, [a])
+        XCTAssertEqual(p.t(b).start, at(2, 8))
+        XCTAssertEqual(p.t(a).start, at(4, 8))
+    }
+
+    func testAnAssignmentAboveMaxUnitsIsReported() {
+        var a = 0
+        var p = plan { p in a = p.add("A", 2) }
+        let pat = p.addResource(name: "Pat")
+        p.assign(resource: pat, to: a, units: 1.5)
+        let report = p.levelResources()
+        XCTAssertTrue(report.delayedTasks.isEmpty)
+        XCTAssertEqual(report.unresolved.count, 1)
+        XCTAssertFalse(report.summary.isEmpty)
+    }
+
+    func testLevelingDelayRoundTrips() throws {
+        var (p, _, b, _) = twoParallelTasks()
+        p.levelResources()
+        let xml = MSPDIWriter.xml(p)
+        XCTAssertTrue(xml.contains("<LevelingDelay>28800</LevelingDelay>"), "2 elapsed days in tenths of a minute")
+        XCTAssertTrue(xml.contains("<LevelingDelayFormat>8</LevelingDelayFormat>"))
+        var back = try MSPDIReader.read(Data(xml.utf8)).project
+        back.reschedule()
+        XCTAssertEqual(back.t(b).levelingDelay, p.t(b).levelingDelay)
+        XCTAssertEqual(back.t(b).start, at(4, 8))
+    }
+}
+
+final class FinishSchedulingTests: XCTestCase {
+    func testScheduledBackFromTheFinish() {
+        var a = 0, b = 0, c = 0
+        let p = plan { p in
+            p.scheduleFromStart = false
+            p.finishDate = at(13, 17)
+            a = p.add("A", 2)
+            b = p.add("B", 3, after: [a])
+            c = p.add("C", 1)
+            p.edit(a) { $0.constraint = Constraint(.asLateAsPossible) }
+            p.edit(b) { $0.constraint = Constraint(.asLateAsPossible) }
+        }
+        XCTAssertEqual(p.t(b).finish, at(13, 17))
+        XCTAssertEqual(p.t(b).start, at(11, 8))
+        XCTAssertEqual(p.t(a).start, at(9, 8))
+        XCTAssertEqual(p.startDate, at(9, 8), "the start is calculated")
+        XCTAssertEqual(p.finishDate, at(13, 17), "the finish stays as entered")
+        XCTAssertEqual(p.t(c).start, at(9, 8), "an As Soon As Possible task starts with the plan")
+        XCTAssertTrue(p.t(a).isCritical)
+    }
+
+    func testNewTasksAreAsLateAsPossibleAndOverrunShowsNegativeSlack() {
+        var p = plan { p in
+            p.scheduleFromStart = false
+            p.finishDate = at(13, 17)
+        }
+        let a = p.addTask(name: "A", duration: .days(2))
+        XCTAssertEqual(p.t(a).constraint.kind, .asLateAsPossible)
+        XCTAssertEqual(p.t(a).finish, at(13, 17))
+        p.updateTask(a) { $0.constraint = Constraint(.startNoEarlierThan, date: at(13, 8)) }
+        XCTAssertLessThan(p.t(a).totalSlack, 0)
+        p.setScheduleFromStart(true)
+        XCTAssertEqual(p.finishDate, p.t(a).finish)
+    }
+}
+
+final class V11XMLTests: XCTestCase {
+    func testManualTaskAndIgnoredResourceCalendarsRoundTrip() throws {
+        var a = 0
+        var p = plan { p in a = p.add("A", 2) }
+        p.setManual(a, true)
+        p.setManualStart(a, at(5, 8))
+        p.updateTask(a) { $0.ignoresResourceCalendars = true }
+        let xml = MSPDIWriter.xml(p)
+        let tasks = xml[xml.range(of: "<Tasks>")!.upperBound...]
+        let task = String(tasks[tasks.range(of: "<UID>\(a)</UID>")!.lowerBound...])
+        let name = task.range(of: "<Name>")!.lowerBound
+        let manual = task.range(of: "<Manual>1</Manual>")!.lowerBound
+        let type = task.range(of: "<Type>")!.lowerBound
+        XCTAssertTrue(name < manual && manual < type, "Manual sits right after Name")
+        var back = try MSPDIReader.read(Data(xml.utf8)).project
+        back.reschedule()
+        XCTAssertTrue(back.t(a).isManual)
+        XCTAssertEqual(back.t(a).start, at(5, 8))
+        XCTAssertTrue(back.t(a).ignoresResourceCalendars)
+    }
+
+    /// Project 16 writes LevelingDelay in tenths of a minute whatever the format (Project
+    /// run 1: 3 elapsed days is 43200 with format 8), not as Microsoft's example page shows.
+    func testLevelingDelayInTenthsOfAMinute() throws {
+        let result = try MSPDIReader.read(Data("""
+        <Project><StartDate>2026-03-02T08:00:00</StartDate><Tasks>\
+        <Task><UID>1</UID><ID>1</ID><Name>A</Name><Duration>PT8H0M0S</Duration>\
+        <LevelingDelay>14400</LevelingDelay><LevelingDelayFormat>7</LevelingDelayFormat></Task>\
+        <Task><UID>2</UID><ID>2</ID><Name>B</Name><Duration>PT8H0M0S</Duration>\
+        <LevelingDelay>43200</LevelingDelay><LevelingDelayFormat>8</LevelingDelayFormat></Task>\
+        </Tasks><Resources><Resource><UID>1</UID><ID>1</ID><Name>Fees</Name><Type>2</Type></Resource></Resources></Project>
+        """.utf8))
+        var p = result.project
+        XCTAssertEqual(p.t(1).levelingDelay, PlanDuration(minutes: 1440, unit: .days), "3 working days")
+        XCTAssertEqual(p.t(2).levelingDelay, PlanDuration(minutes: 4320, unit: .days, isElapsed: true), "3 elapsed days")
+        XCTAssertEqual(p.resources.first?.type, .cost)
+        p.reschedule()
+        XCTAssertEqual(p.t(1).start, at(5, 8), "three working days later")
+        XCTAssertEqual(p.t(2).start, at(5, 8), "three calendar days later, Thursday morning")
+    }
+}
