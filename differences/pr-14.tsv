@@ -201,7 +201,25 @@ cases	S-040	Done	TotalSlack	64h	0h
 cases	S-040	Done	FreeSlack	64h	0h
 cases	S-040	Done	Critical	false	true
 cases	S-043	A	TotalSlack	-72h	-24h
+cases	R-001	Job	ACWP	0.00	40.00
+cases	R-001	Job	CV	0.00	-40.00
+cases	R-001	Travel	PeakUnits	1.00	0.0000
+cases	R-001	Travel	ACWP	0.00	40.00
+cases	R-001	Travel	CV	0.00	-40.00
+cases	R-001	Job / Travel	Work	0h01	0h
+cases	R-001	Job / Travel	ACWP	0.00	40.00
+cases	R-001	Job / Travel	CV	0.00	-40.00
 cases	R-002	Job	Duration	56h	40h
+cases	R-005	Travel	PeakUnits	1.00	0.0000
+cases	R-005	Job / Travel	Work	0h07	0h
+cases	R-012	Job	ACWP	0.00	160.00
+cases	R-012	Job	CV	0.00	-160.00
+cases	R-012	Travel	PeakUnits	1.00	0.0000
+cases	R-012	Travel	ACWP	0.00	160.00
+cases	R-012	Travel	CV	0.00	-160.00
+cases	R-012	Job / Travel	Work	0h02	0h
+cases	R-012	Job / Travel	ACWP	0.00	160.00
+cases	R-012	Job / Travel	CV	0.00	-160.00
 cases	R-014	Project	FinishDate	2026-03-17T17:00:00	2026-03-19T17:00:00
 cases	R-014	Job	Finish	2026-03-17T17:00:00	2026-03-19T17:00:00
 cases	R-014	Job	EarlyFinish	2026-03-17T17:00:00	2026-03-19T17:00:00
@@ -222,7 +240,17 @@ cases	R-014	Job / Pat	Cost	3000.00	3600.00
 cases	R-014	Job / Sam	Finish	2026-03-13T17:00:00	2026-03-17T17:00:00
 cases	R-014	Job / Sam	Work	40h	48h
 cases	R-014	Job / Sam	Cost	3000.00	3600.00
+cases	R-015	Job	ACWP	1234.56	2434.56
+cases	R-015	Job	CV	-1234.56	-2434.56
+cases	R-015	Travel	PeakUnits	1.00	0.0000
+cases	R-015	Travel	ACWP	0.00	1200.00
+cases	R-015	Travel	CV	0.00	-1200.00
+cases	R-015	Job / Travel	Work	0h07	0h
+cases	R-015	Job / Travel	ACWP	0.00	1200.00
+cases	R-015	Job / Travel	CV	0.00	-1200.00
 cases	R-018	Job	Duration	29h20	26h40
+cases	R-019	Travel	PeakUnits	1.00	0.0000
+cases	R-019	Job / Travel	Work	0h02	0h
 cases	L-001	Work 2	EarlyStart	2026-03-02T08:00:00	2026-03-05T08:00:00
 cases	L-002	Work 1	EarlyStart	2026-03-02T08:00:00	2026-03-03T08:00:00
 cases	L-002	Work 1	LateStart	2026-03-03T08:00:00	2026-03-09T08:00:00
@@ -336,17 +364,20 @@ cases	M-007	Two	LateFinish	2026-03-18T08:00:00	2026-03-17T17:00:00
 cases	M-008	Two	LateFinish	2026-03-18T08:00:00	2026-03-17T17:00:00
 cases	M-009	Three	LateFinish	2026-03-05T08:00:00	2026-03-04T17:00:00
 cases	M-011	Three	LateFinish	2026-03-18T08:00:00	2026-03-17T17:00:00
-cases	E-004	Phase	BCWP	0.00	2400.00
-cases	E-004	Phase	CV	-1200.00	1200.00
-cases	E-004	A	BCWP	0.00	2400.00
-cases	E-004	A	CV	-1200.00	1200.00
-cases	E-004	Pat	BCWP	0.00	2400.00
-cases	E-004	Pat	SV	-2400.00	0.00
-cases	E-004	Pat	CV	-1200.00	1200.00
-cases	E-004	A / Pat	BCWP	0.00	2400.00
-cases	E-004	A / Pat	CV	-1200.00	1200.00
-cases	E-014	A	BCWP	0.00	600.00
-cases	E-014	A	CV	-1000.00	-400.00
+cases	E-009	A	BCWP	2412.00	0.00
+cases	E-009	A	CV	2412.00	0.00
+cases	E-009	Pat	BCWP	2412.00	0.00
+cases	E-009	Pat	SV	2412.00	0.00
+cases	E-009	Pat	CV	2412.00	0.00
+cases	E-009	A / Pat	BCWP	2412.00	0.00
+cases	E-009	A / Pat	CV	2412.00	0.00
+cases	E-017	A	BCWP	120.00	0.00
+cases	E-017	A	CV	120.00	0.00
+cases	E-017	Boxes	BCWP	120.00	0.00
+cases	E-017	Boxes	SV	-80.00	-200.00
+cases	E-017	Boxes	CV	120.00	0.00
+cases	E-017	A / Boxes	BCWP	120.00	0.00
+cases	E-017	A / Boxes	CV	120.00	0.00
 cases	V-001	Work 1	FreeSlack	0h	40h
 cases	V-001	Work 2	Start	2026-03-05T08:00:00	2026-03-12T08:00:00
 cases	V-001	Work 2	Finish	2026-03-06T17:00:00	2026-03-13T17:00:00
@@ -2864,85 +2895,6 @@ cases	X-030	Task 34 / Cai	Start	2026-03-16T15:30:00	2026-03-03T15:30:00
 cases	X-030	Task 34 / Cai	Finish	2026-03-25T15:30:00	2026-03-17T15:30:00
 cases	X-030	Task 45 / Ben	Start	2026-03-26T10:30:00	2026-03-23T08:00:00
 cases	X-030	Task 45 / Ben	Finish	2026-03-27T08:30:00	2026-03-23T15:00:00
-cases	P-001	Pat	Work	0h	40h
-cases	P-002	Project	FinishDate	2026-03-13T17:00:00	2026-03-10T17:00:00
-cases	P-002	Kickoff	LateStart	2026-03-13T08:00:00	2026-03-10T08:00:00
-cases	P-002	Kickoff	LateFinish	2026-03-13T17:00:00	2026-03-10T17:00:00
-cases	P-002	Kickoff	TotalSlack	72h	48h
-cases	P-002	Kickoff	FreeSlack	72h	48h
-cases	P-002	P-002-a	Finish	2026-03-13T17:00:00	2026-03-10T17:00:00
-cases	P-002	P-002-a	Duration	80h	56h
-cases	P-002	P-002-a	EarlyFinish	2026-03-13T17:00:00	2026-03-10T17:00:00
-cases	P-002	P-002-a	LateFinish	2026-03-13T17:00:00	2026-03-10T17:00:00
-cases	P-002	P-002-b	Start	2026-03-11T08:00:00	2026-03-02T08:00:00
-cases	P-002	P-002-b	Finish	2026-03-13T17:00:00	2026-03-04T17:00:00
-cases	P-002	P-002-b	EarlyStart	2026-03-11T08:00:00	2026-03-02T08:00:00
-cases	P-002	P-002-b	EarlyFinish	2026-03-13T17:00:00	2026-03-04T17:00:00
-cases	P-002	P-002-b	LateStart	2026-03-11T08:00:00	2026-03-06T08:00:00
-cases	P-002	P-002-b	LateFinish	2026-03-13T17:00:00	2026-03-10T17:00:00
-cases	P-002	P-002-b	TotalSlack	0h	32h
-cases	P-002	P-002-b	FreeSlack	0h	32h
-cases	P-002	P-002-b	Critical	true	false
-cases	P-002	Test	Start	2026-03-11T08:00:00	2026-03-02T08:00:00
-cases	P-002	Test	Finish	2026-03-12T17:00:00	2026-03-03T17:00:00
-cases	P-002	Test	EarlyStart	2026-03-11T08:00:00	2026-03-02T08:00:00
-cases	P-002	Test	EarlyFinish	2026-03-12T17:00:00	2026-03-03T17:00:00
-cases	P-002	Test	LateStart	2026-03-11T08:00:00	2026-03-06T08:00:00
-cases	P-002	Test	LateFinish	2026-03-12T17:00:00	2026-03-09T17:00:00
-cases	P-002	Test	TotalSlack	0h	32h
-cases	P-002	Test	Critical	true	false
-cases	P-002	Release	Start	2026-03-13T08:00:00	2026-03-04T08:00:00
-cases	P-002	Release	Finish	2026-03-13T17:00:00	2026-03-04T17:00:00
-cases	P-002	Release	EarlyStart	2026-03-13T08:00:00	2026-03-04T08:00:00
-cases	P-002	Release	EarlyFinish	2026-03-13T17:00:00	2026-03-04T17:00:00
-cases	P-002	Release	LateStart	2026-03-13T08:00:00	2026-03-10T08:00:00
-cases	P-002	Release	LateFinish	2026-03-13T17:00:00	2026-03-10T17:00:00
-cases	P-002	Release	TotalSlack	0h	32h
-cases	P-002	Release	FreeSlack	0h	32h
-cases	P-002	Release	Critical	true	false
-cases	P-002	Pat A	Work	0h	24h
-cases	P-002	Pat B	Work	0h	16h
-cases	P-002	Test / Pat B	Start	2026-03-11T08:00:00	2026-03-02T08:00:00
-cases	P-002	Test / Pat B	Finish	2026-03-12T17:00:00	2026-03-03T17:00:00
-cases	P-003	Project	FinishDate	2026-03-13T17:00:00	2026-03-10T17:00:00
-cases	P-003	Kickoff	LateStart	2026-03-13T08:00:00	2026-03-10T08:00:00
-cases	P-003	Kickoff	LateFinish	2026-03-13T17:00:00	2026-03-10T17:00:00
-cases	P-003	Kickoff	TotalSlack	72h	48h
-cases	P-003	Kickoff	FreeSlack	72h	48h
-cases	P-003	P-003-a	Finish	2026-03-13T17:00:00	2026-03-10T17:00:00
-cases	P-003	P-003-a	Duration	80h	56h
-cases	P-003	P-003-a	EarlyFinish	2026-03-13T17:00:00	2026-03-10T17:00:00
-cases	P-003	P-003-a	LateFinish	2026-03-13T17:00:00	2026-03-10T17:00:00
-cases	P-003	P-003-b	Start	2026-03-11T08:00:00	2026-03-02T08:00:00
-cases	P-003	P-003-b	Finish	2026-03-13T17:00:00	2026-03-04T17:00:00
-cases	P-003	P-003-b	EarlyStart	2026-03-11T08:00:00	2026-03-02T08:00:00
-cases	P-003	P-003-b	EarlyFinish	2026-03-13T17:00:00	2026-03-04T17:00:00
-cases	P-003	P-003-b	LateStart	2026-03-11T08:00:00	2026-03-06T08:00:00
-cases	P-003	P-003-b	LateFinish	2026-03-13T17:00:00	2026-03-10T17:00:00
-cases	P-003	P-003-b	TotalSlack	0h	32h
-cases	P-003	P-003-b	FreeSlack	0h	32h
-cases	P-003	P-003-b	Critical	true	false
-cases	P-003	Test	Start	2026-03-11T08:00:00	2026-03-02T08:00:00
-cases	P-003	Test	Finish	2026-03-12T17:00:00	2026-03-03T17:00:00
-cases	P-003	Test	EarlyStart	2026-03-11T08:00:00	2026-03-02T08:00:00
-cases	P-003	Test	EarlyFinish	2026-03-12T17:00:00	2026-03-03T17:00:00
-cases	P-003	Test	LateStart	2026-03-11T08:00:00	2026-03-06T08:00:00
-cases	P-003	Test	LateFinish	2026-03-12T17:00:00	2026-03-09T17:00:00
-cases	P-003	Test	TotalSlack	0h	32h
-cases	P-003	Test	Critical	true	false
-cases	P-003	Release	Start	2026-03-13T08:00:00	2026-03-04T08:00:00
-cases	P-003	Release	Finish	2026-03-13T17:00:00	2026-03-04T17:00:00
-cases	P-003	Release	EarlyStart	2026-03-13T08:00:00	2026-03-04T08:00:00
-cases	P-003	Release	EarlyFinish	2026-03-13T17:00:00	2026-03-04T17:00:00
-cases	P-003	Release	LateStart	2026-03-13T08:00:00	2026-03-10T08:00:00
-cases	P-003	Release	LateFinish	2026-03-13T17:00:00	2026-03-10T17:00:00
-cases	P-003	Release	TotalSlack	0h	32h
-cases	P-003	Release	FreeSlack	0h	32h
-cases	P-003	Release	Critical	true	false
-cases	P-003	Pat	PeakUnits	1.00	2.0000
-cases	P-003	Pat	OverAllocated	false	true
-cases	P-003	Test / Pat	Start	2026-03-11T08:00:00	2026-03-02T08:00:00
-cases	P-003	Test / Pat	Finish	2026-03-12T17:00:00	2026-03-03T17:00:00
 corpus	run1/L-001	Work 2	EarlyStart	2026-03-02T08:00:00	2026-03-05T08:00:00
 corpus	run1/L-002	Work 1	EarlyStart	2026-03-02T08:00:00	2026-03-03T08:00:00
 corpus	run1/L-002	Work 1	LateStart	2026-03-03T08:00:00	2026-03-09T08:00:00
