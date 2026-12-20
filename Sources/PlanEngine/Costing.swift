@@ -1,0 +1,104 @@
+// PlanEngine: Microsoft Project XML plans in Swift
+// Copyright (c) 2026 Ashley Baksa. MIT licence; see LICENSE.
+
+/// An assignment's work laid over its time (SPEC 6.14): the working minutes from
+/// its start to its finish on its own calendar, less the task's splits, shaped by
+/// its contour.
+struct WorkProfile {
+    let clock: WorkingTime
+    let start: WallTime
+    let finish: WallTime
+    let contour: WorkContour
+    /// Split gaps in working minutes of clock time from the start.
+    let gaps: [(from: Int, to: Int)]
+    /// Working minutes of work time, gaps left out.
+    let length: Int
+
+    init(clock: WorkingTime, start: WallTime, finish: WallTime, contour: WorkContour, splits: [TaskSplit]) {
+        self.clock = clock
+        self.start = start
+        self.finish = finish
+        self.contour = contour
+        var gaps: [(from: Int, to: Int)] = []
+        var shift = 0
+        for split in splits.sorted(by: { $0.offset < $1.offset }) where split.length > 0 {
+            gaps.append((split.offset + shift, split.offset + shift + split.length))
+            shift += split.length
+        }
+        self.gaps = gaps
+        let total = finish > start ? clock.workingMinutes(from: start, to: finish) : 0
+        self.length = max(0, total - WorkProfile.gapTime(gaps, upTo: total))
+    }
+
+    static func gapTime(_ gaps: [(from: Int, to: Int)], upTo clockTime: Int) -> Int {
+        gaps.reduce(0) { $0 + max(0, min($1.to, clockTime) - min($1.from, clockTime)) }
+    }
+
+    /// Working minutes of work time from the start to `t`, 0 to `length`.
+    func position(_ t: WallTime) -> Int {
+        guard t > start else { return 0 }
+        let clockTime = clock.workingMinutes(from: start, to: min(t, finish))
+        return min(length, max(0, clockTime - WorkProfile.gapTime(gaps, upTo: clockTime)))
+    }
+
+    /// The share of the work done by work time `w`.
+    func done(_ w: Double) -> Double {
+        guard length > 0 else { return w > 0 ? 1 : 0 }
+        return contour.done(at: w / Double(length))
+    }
+
+    /// The highest share of the assignment's units worked between `a` and `b`;
+    /// nil when no work falls between them (a split, or outside the assignment).
+    func peak(from a: WallTime, to b: WallTime) -> Double? {
+        guard length > 0 else { return nil }
+        let low = position(a), high = position(b)
+        guard high > low else { return nil }
+        return contour.peak(from: Double(low) / Double(length), to: Double(high) / Double(length))
+    }
+}
+
+/// Assignment costs from cost rate tables, overtime and the work's spread over
+/// time (SPEC 5.6, 5.10).
+enum Costing {
+    static func costs(of assignment: Assignment, resource: Resource?, task: PlanTask,
+                      profile: () -> WorkProfile?) -> (cost: Double, actual: Double) {
+        let percent = Double(task.percentComplete) / 100
+        let started = task.actualStart != nil || task.percentComplete > 0
+        guard let resource, resource.type != .cost else {
+            let cost = resource?.type == .cost ? assignment.costAmount : 0
+            return (cost, cost * percent)
+        }
+        let entries = resource.rateEntries(table: assignment.costRateTable)
+        let first = entries.first { $0.covers(assignment.start) } ?? entries[0]
+        // The per-use cost of a work resource scales with its units (Project run 1: R-013,
+        // R-018); it is charged in full once the task starts (R-006).
+        let upFront = resource.type == .work ? first.costPerUse * assignment.units : first.costPerUse
+        let regular = Double(max(0, assignment.work - assignment.overtimeWork)) / 60
+        let overtime = Double(assignment.overtimeWork) / 60
+        func amount(_ entry: RateEntry) -> Double {
+            resource.type == .work ? regular * entry.standardRate + overtime * entry.overtimeRate
+                : assignment.units * entry.standardRate
+        }
+        func flat(_ entry: RateEntry) -> (cost: Double, actual: Double) {
+            let cost = amount(entry) + upFront
+            return (cost, (started ? upFront : 0) + (cost - upFront) * percent)
+        }
+        if entries.count == 1 && assignment.contour == .flat && task.splits.isEmpty { return flat(entries[0]) }
+        guard let shape = profile(), shape.length > 0 else { return flat(first) }
+        // Regular and overtime work are spread alike, so each dated rate is charged on
+        // the share of the work inside its dates (O-002: $6,216.11), and the actual
+        // cost on the share done by the % complete point.
+        let stop = percent * Double(shape.length)
+        var cost = upFront
+        var actual = started ? upFront : 0
+        for entry in entries {
+            let low = Double(entry.from.map(shape.position) ?? 0)
+            let high = Double(entry.to.map(shape.position) ?? shape.length)
+            guard high > low else { continue }
+            cost += (shape.done(high) - shape.done(low)) * amount(entry)
+            let doneHigh = min(high, stop)
+            if doneHigh > low { actual += (shape.done(doneHigh) - shape.done(low)) * amount(entry) }
+        }
+        return (cost, actual)
+    }
+}

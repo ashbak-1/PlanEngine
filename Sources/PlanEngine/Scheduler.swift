@@ -8,6 +8,7 @@ public enum Scheduler {
     public static func schedule(_ project: inout Project) {
         project.normalizeOutline()
         finishLinksIntoSummariesBecomeFinishToStart(&project)
+        fitDurationsToAssignments(&project)
         var run = SchedulingRun(project: project)
         run.run()
         run.apply(to: &project)
@@ -16,6 +17,33 @@ public enum Scheduler {
 }
 
 extension Scheduler {
+    /// How long an assignment's regular work takes at its units and contour
+    /// (SPEC 6.14): overtime shortens it (O family), a contour stretches it so its
+    /// peak is the assignment's units (C family: early peak doubles it).
+    static func assignmentSpan(_ assignment: Assignment) -> Int? {
+        guard assignment.units > 0 else { return nil }
+        let regular = Double(max(0, assignment.work - assignment.overtimeWork))
+        return Int((regular / (assignment.units * assignment.contour.average)).rounded())
+    }
+
+    /// A task whose work assignments have overtime or a contour lasts as long as the
+    /// longest of them (Project recalculates it on opening: C-003 10 days became 20).
+    /// Fixed-duration tasks keep their duration.
+    static func fitDurationsToAssignments(_ project: inout Project) {
+        let workResources = Set(project.resources.filter { $0.type == .work }.map(\.uid))
+        var byTask: [Int: [Assignment]] = [:]
+        for assignment in project.assignments where workResources.contains(assignment.resourceUID) {
+            byTask[assignment.taskUID, default: []].append(assignment)
+        }
+        for index in project.tasks.indices {
+            let task = project.tasks[index]
+            guard !task.isSummary, !task.isManual, task.type != .fixedDuration, !task.duration.isElapsed,
+                  let own = byTask[task.uid], own.contains(where: { $0.contour != .flat || $0.overtimeWork > 0 }),
+                  let span = own.compactMap(assignmentSpan).max() else { continue }
+            if abs(span - task.duration.minutes) > 1 { project.tasks[index].duration.minutes = span }
+        }
+    }
+
     /// A summary can't be the successor of a finish-to-finish or start-to-finish link;
     /// Project makes such a link finish-to-start, lag kept (answer key: all 29 FF and
     /// SF links into a summary saved as FS, e.g. S-004).
@@ -247,16 +275,25 @@ struct SchedulingRun {
 
     func minutes(_ task: Int) -> Int { project.tasks[task].duration.minutes }
 
+    /// The duration plus the stops a split puts inside it (SPEC 6.15).
+    func span(_ task: Int) -> Int { SchedulingRun.span(project.tasks[task]) }
+
+    static func span(_ item: PlanTask) -> Int {
+        let length = item.duration.minutes
+        guard !item.splits.isEmpty, length > 0 else { return length }
+        return length + item.splits.filter { $0.offset < length }.reduce(0) { $0 + $1.length }
+    }
+
     func finish(of task: Int, from start: WallTime) -> WallTime {
-        taskClock[task].finish(from: start, duration: minutes(task))
+        taskClock[task].finish(from: start, duration: span(task))
     }
 
     func start(of task: Int, toFinishAt finish: WallTime) -> WallTime {
-        taskClock[task].latestStart(finishingBy: finish, duration: minutes(task))
+        taskClock[task].latestStart(finishingBy: finish, duration: span(task))
     }
 
     func normalizedStart(of task: Int, _ t: WallTime) -> WallTime {
-        taskClock[task].start(from: t, duration: minutes(task))
+        taskClock[task].start(from: t, duration: span(task))
     }
 
     static func later(_ a: WallTime?, _ b: WallTime) -> WallTime {
@@ -661,35 +698,42 @@ struct SchedulingRun {
         for task in 0..<count {
             let item = project.tasks[task]
             let length = item.duration.minutes
+            let gaps = SchedulingRun.span(item) - length
             for index in assignmentsOf[task] {
                 let assignment = project.assignments[index]
-                if !isSummary[task] && length > 0 && clocks.isScheduled(assignment, of: item) {
-                    let clock = clocks.clock(for: assignment, of: item)
+                let resource = resourceByUID[assignment.resourceUID]
+                let scheduled = !isSummary[task] && length > 0 && clocks.isScheduled(assignment, of: item)
+                let clock = scheduled ? clocks.clock(for: assignment, of: item) : clocks.base(item)
+                if scheduled && item.type == .fixedDuration {
+                    // A fixed-duration task keeps its dates on its own calendar; the
+                    // assignment works inside them on the resource's, and its work is
+                    // what the resource can do there (R-004, R-011: a day of leave
+                    // takes a day's work off).
                     let start = clock.nextWorkingStart(earlyStart[task])
+                    let end = clock.previousWorkingEnd(earlyFinish[task])
                     project.assignments[index].start = start
-                    project.assignments[index].finish = item.actualFinish ?? clock.addWorking(start, length)
+                    project.assignments[index].finish = item.actualFinish ?? max(start, end)
+                    if assignment.contour == .flat && assignment.overtimeWork == 0 && !item.isManual {
+                        let available = clock.workingMinutes(from: earlyStart[task], to: earlyFinish[task])
+                        project.assignments[index].work = Int((assignment.units * Double(available)).rounded())
+                    }
+                } else if scheduled {
+                    let start = clock.nextWorkingStart(earlyStart[task])
+                    let own = assignment.contour != .flat || assignment.overtimeWork > 0
+                        ? Scheduler.assignmentSpan(assignment) ?? length : length
+                    project.assignments[index].start = start
+                    project.assignments[index].finish = item.actualFinish ?? clock.addWorking(start, own + gaps)
                 } else {
                     project.assignments[index].start = earlyStart[task]
                     project.assignments[index].finish = earlyFinish[task]
                 }
-                let cost: Double
-                let resource = resourceByUID[assignment.resourceUID]
-                // The per-use cost of a work resource scales with its units (Project run 1: R-013, R-018).
-                let upFront = resource?.perUseCost(units: assignment.units) ?? 0
-                switch resource?.type ?? .work {
-                case .work:
-                    cost = Double(assignment.work) / 60 * (resource?.standardRate ?? 0) + upFront
-                case .material:
-                    cost = assignment.units * (resource?.standardRate ?? 0) + upFront
-                case .cost:
-                    cost = assignment.costAmount
+                let placed = project.assignments[index]
+                let costs = Costing.costs(of: placed, resource: resource, task: item) {
+                    WorkProfile(clock: clock, start: placed.start, finish: placed.finish,
+                                contour: placed.contour, splits: item.splits)
                 }
-                project.assignments[index].cost = cost
-                // The per-use cost is charged in full once the task starts; the rest
-                // accrues with % complete (Project run 1: R-006).
-                let started = item.actualStart != nil || item.percentComplete > 0
-                project.assignments[index].actualCost = (started ? upFront : 0)
-                    + (cost - upFront) * Double(item.percentComplete) / 100
+                project.assignments[index].cost = costs.cost
+                project.assignments[index].actualCost = costs.actual
             }
         }
 
@@ -800,15 +844,36 @@ struct SchedulingRun {
         var work: [Int: Int] = [:]
         // An inactive task does not use its resources (SPEC 6.12, [verify]).
         let inactiveUIDs = Set((0..<count).filter { isInactive[$0] }.map { project.tasks[$0].uid })
+        var overallocated = Set<Int>()
         for assignment in project.assignments where !inactiveUIDs.contains(assignment.taskUID) {
             cost[assignment.resourceUID, default: 0] += assignment.cost
             work[assignment.resourceUID, default: 0] += assignment.work
-            guard let task = taskByUID[assignment.taskUID], clocks.resource(assignment.resourceUID)?.type == .work
-            else { continue }
+            guard let task = taskByUID[assignment.taskUID], let resource = clocks.resource(assignment.resourceUID),
+                  resource.type == .work else { continue }
+            // Work that is done books no units: a resource whose tasks are all complete
+            // peaks at 0 (answer key: all 5 such resources; R-002, R-016).
+            if task.isFinished { continue }
             // An assignment that ignores its resource's calendar still loads the resource (Project run 1: R-004).
             let clock = clocks.isScheduled(assignment, of: task) ? clocks.clock(for: assignment, of: task) : clocks.base(task)
+            let shaped = assignment.contour != .flat || !task.splits.isEmpty
+            let profile = shaped ? WorkProfile(clock: clock, start: assignment.start, finish: assignment.finish,
+                                               contour: assignment.contour, splits: task.splits) : nil
             for day in ClockFactory.workingDays(from: assignment.start, to: assignment.finish, on: clock) {
-                load[assignment.resourceUID, default: [:]][day, default: 0] += assignment.units
+                var units = assignment.units
+                if let profile {
+                    // A contour books its share of the units; a split books none (C family).
+                    guard let share = profile.peak(from: max(assignment.start, WallTime(day: day)),
+                                                   to: min(assignment.finish, WallTime(day: day + 1))) else { continue }
+                    units *= share
+                }
+                load[assignment.resourceUID, default: [:]][day, default: 0] += units
+            }
+        }
+        for resource in project.resources where !resource.availability.isEmpty {
+            // Over-allocated against the units available that day (SPEC 5.11).
+            let days = load[resource.uid] ?? [:]
+            if days.contains(where: { $0.value > resource.availableUnits(at: WallTime(day: $0.key)) + 0.000_5 }) {
+                overallocated.insert(resource.uid)
             }
         }
         for index in project.resources.indices {
@@ -820,7 +885,8 @@ struct SchedulingRun {
             project.resources[index].work = work[uid] ?? 0
             project.resources[index].peakUnits = peak
             project.resources[index].isOverallocated = project.resources[index].type == .work
-                && peak > project.resources[index].maxUnits + 0.000_5
+                && (project.resources[index].availability.isEmpty
+                    ? peak > project.resources[index].maxUnits + 0.000_5 : overallocated.contains(uid))
         }
     }
 }

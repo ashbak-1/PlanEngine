@@ -428,6 +428,16 @@ above its maximum units. A material resource's peak is always 1: Project
 saved 1.00 for all 45 material resources in the answer key, with or without
 assignments.
 
+Phase 5 refinements:
+
+- A finished task books no units: all 5 resources in the answer key whose
+  tasks were all complete peaked at 0 (R-002, R-004, R-016).
+- A contoured assignment books its units times the highest share of its
+  contour that day, and nothing on a day its task is split (6.14, 6.15;
+  C-002 peaks at 1.15, C-009 at 1.2).
+- With availability periods (5.11) a resource is over-allocated when a day's
+  load is above the units available that day; its peak is unchanged.
+
 ### 5.8 (reserved)
 
 ### 5.9 Earned value (v1.2, phase 1)
@@ -665,6 +675,36 @@ Scheduling, implemented in phase 2 from run 2's K results:
   totals (Microsoft documents that an inactive task does not affect resource
   availability; run 3 checks the figures).
 
+### 5.10 Cost rate tables, dated rates and overtime (phase 4)
+
+A work or material resource has five cost rate tables, A to E (Project XML
+`Rates`, `RateTable` 0 to 4), each a list of rates with the dates they apply
+from (`RatesFrom`, `RatesTo`; Project writes 1984-01-01 and 2049-12-31 23:59
+for open ends). An assignment is charged at its `CostRateTable`; a plan without
+the table falls back to A, and table A with one rate is the resource's own
+`StandardRate`, `OvertimeRate` and `CostPerUse`.
+
+Overtime work (`OvertimeWork`) is part of the assignment's work, done outside
+the calendar: a task that is not fixed-duration lasts as long as its longest
+assignment's regular work takes (work − overtime) / units (O-002: 40 hours with
+4 of overtime took 36).
+
+Cost: regular and overtime work are spread over the assignment's working time
+alike (6.14), and each dated rate is charged on the share of the work inside its
+dates: regular hours at its standard rate, overtime hours at its overtime rate,
+a material quantity at its standard rate. The per-use cost is the one in force at
+the assignment's start (times units for a work resource). Actual cost is the
+per-use cost once started plus the share of the work done by the % complete
+point. O-002 (table E: $120/$190 until Wednesday 08:00, then $170/$240; $25 per
+use): $6,216.11, actual $2,676.11 at 50%. With one rate, a flat contour and no
+split this is the rate times the work, and the % complete share of it (5.6).
+
+### 5.11 Availability (phase 5)
+
+`AvailabilityPeriods` give a resource's units by date (`AvailableFrom`,
+`AvailableTo`, `AvailableUnits`). They do not move work: in the C family Project
+scheduled work on a day with none available. They decide over-allocation (5.7).
+
 ### 6.13 Fixed-duration work on people's calendars (phase 5)
 
 Run 2b, R-004: a fixed-duration task of 2 weeks with two people at 50% saved
@@ -672,8 +712,44 @@ Run 2b, R-004: a fixed-duration task of 2 weeks with two people at 50% saved
 works every weekday. Project keeps the duration and units and gives each
 assignment units × that person's working time within the task, finishing on
 their last working day (11 March for the part-time person). The file said 40
-hours each; Project's figure wins. PlanEngine today gives both people the task's
-dates and units × duration; phase 5 changes that.
+hours each; Project's figure wins. PlanEngine does the same: a fixed-duration
+task's dates are on its own calendar; each assignment it schedules on a
+resource calendar starts at that resource's first working time in them, ends at
+its last, and has units × its working time in them as work (flat assignments
+without overtime). R-011: 3 days at 200% with a day of leave is 32 hours.
+
+### 6.14 Work contours (phase 5)
+
+An assignment's `WorkContour` shapes its work over its time in ten equal parts,
+as shares of its units. Project 16's shares (run 2, the C family's timephased
+work):
+
+| Contour | Shares by tenth (%) | Average |
+|---|---|---|
+| 0 Flat | 100 throughout | 100 |
+| 1 Back loaded | 10 15 25 50 50 75 75 100 100 100 | 60 |
+| 2 Front loaded | 100 100 100 75 75 50 50 25 15 10 | 60 |
+| 3 Double peak | 25 50 100 50 25 25 50 100 50 25 | 50 |
+| 4 Early peak | 25 50 100 100 75 50 50 25 15 10 | 50 |
+| 5 Late peak | 10 15 25 50 50 75 100 100 50 25 | 50 |
+| 6 Bell | 10 20 40 80 100 100 80 40 20 10 | 50 |
+| 7 Turtle | 25 50 75 100 100 100 100 75 50 25 | 70 |
+
+The peak is the assignment's units, so the assignment takes work / (units ×
+average) and a task that is not fixed-duration lasts as long as its longest
+assignment: Project recalculated every C case on opening (C-003: 80 hours early
+peak at 100%, 10 days became 20). 8 (contoured by hand) is read as flat: its
+shape is in timephased data, which PlanEngine does not read yet.
+
+### 6.15 Splits (phase 5)
+
+A split stops a task's work for a while: Project's Split Task from `from` to `to`
+(the macro's `split` action). PlanEngine keeps it as working minutes of work
+done before the stop and the stop's length, so it moves with the task. The task
+keeps its duration; its finish (and each assignment's) moves by the stop
+(C-001: 5 days split for 2 finished on the 10th, not the 6th). Work and cost
+are spread over the working time outside the stop. Splits are not saved in
+Project XML yet: Project keeps them in assignment timephased data.
 
 ## 7. Editing operations
 

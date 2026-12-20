@@ -113,7 +113,7 @@ enum Conformance {
 
     /// Case families whose phase PlanEngine does not calculate yet (CONFORMANCE 3.2):
     /// their inputs may hold elements the reader keeps without using.
-    static let pendingFamilies: Set<String> = ["O", "C", "Y", "F", "P"]
+    static let pendingFamilies: Set<String> = ["Y", "F", "P"]
 
     /// Every .xml file under a folder, in name order.
     static func xmlFiles(under folder: URL) -> [URL] {
@@ -231,8 +231,20 @@ enum Conformance {
                 throw Failure("\(name): lag \(text) is not a percentage")
             }
             project.setPercentLag(from: predecessor, to: successor, percent: percent)
-        case "overtime", "split", "recurring", "consolidate":
-            // Phases 4, 5, 6 and 8: not calculated by PlanEngine yet; the differences are reported.
+        case "overtime":
+            let taskName = try arg(0), resourceName = try arg(1)
+            let taskUID = try task(taskName)
+            guard let resource = project.resources.first(where: { $0.name == resourceName }),
+                  let assignment = project.assignments.first(where: { $0.taskUID == taskUID && $0.resourceUID == resource.uid })
+            else { throw Failure("\(name): no assignment of \(resourceName) to \(taskName)") }
+            project.setOvertimeWork(assignment.uid, minutes: Int(try arg(2)) ?? 0)
+        case "split":
+            guard let from = WallTime(iso8601: try arg(1)), let to = WallTime(iso8601: try arg(2)) else {
+                throw Failure("\(name): bad split dates")
+            }
+            project.splitTask(try task(arg(0)), from: from, to: to)
+        case "recurring", "consolidate":
+            // Phases 6 and 8: not calculated by PlanEngine yet; the differences are reported.
             break
         default:
             throw Failure("\(name): unknown action \(action.kind)")

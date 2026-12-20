@@ -390,6 +390,57 @@ extension Project {
         }
     }
 
+    /// Overtime on an assignment (SPEC 5.10): part of its work, done outside the
+    /// calendar, so its task gets shorter unless it is fixed-duration (O family).
+    public mutating func setOvertimeWork(_ assignmentUID: Int, minutes: Int) {
+        guard let index = assignments.firstIndex(where: { $0.uid == assignmentUID }) else { return }
+        assignments[index].overtimeWork = min(max(0, minutes), assignments[index].work)
+        reschedule()
+    }
+
+    /// How an assignment's work is spread (SPEC 6.14); the task stretches so the
+    /// contour's peak is the assignment's units.
+    public mutating func setWorkContour(_ assignmentUID: Int, _ contour: WorkContour) {
+        guard let index = assignments.firstIndex(where: { $0.uid == assignmentUID }) else { return }
+        assignments[index].contour = contour
+        reschedule()
+    }
+
+    /// The cost rate table an assignment is charged at, 0 (A) to 4 (E) (SPEC 5.10).
+    public mutating func setCostRateTable(_ assignmentUID: Int, _ table: Int) {
+        guard let index = assignments.firstIndex(where: { $0.uid == assignmentUID }) else { return }
+        assignments[index].costRateTable = min(4, max(0, table))
+        reschedule()
+    }
+
+    /// Stops a task's work from `from` to `to`, as Project's Split Task does
+    /// (SPEC 6.15): the task keeps its duration and finishes later by the stop.
+    public mutating func splitTask(_ uid: Int, from: WallTime, to: WallTime) {
+        guard let index = taskIndex(uid: uid), to > from, !tasks[index].isSummary else { return }
+        let task = tasks[index]
+        let clock = ClockFactory(project: self).base(task)
+        let clockOffset = clock.workingMinutes(from: task.start, to: from)
+        let length = clock.workingMinutes(from: from, to: to)
+        guard clockOffset > 0, length > 0 else { return }
+        // Stops already in the task before this one are not work done.
+        var offset = clockOffset
+        var shift = 0
+        for split in task.splits.sorted(by: { $0.offset < $1.offset }) {
+            if split.offset + shift < clockOffset { offset -= split.length }
+            shift += split.length
+        }
+        guard offset > 0, offset < task.duration.minutes else { return }
+        tasks[index].splits.append(TaskSplit(offset: offset, length: length))
+        reschedule()
+    }
+
+    /// Joins a split task up again.
+    public mutating func removeSplits(_ uid: Int) {
+        guard let index = taskIndex(uid: uid) else { return }
+        tasks[index].splits = []
+        reschedule()
+    }
+
     /// The amount of a cost resource's assignment (SPEC 5.6).
     public mutating func setCostAmount(_ assignmentUID: Int, _ amount: Double) {
         guard let index = assignments.firstIndex(where: { $0.uid == assignmentUID }) else { return }
