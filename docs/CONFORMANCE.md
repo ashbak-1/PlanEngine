@@ -433,10 +433,14 @@ saved, Y 2 saved and 4 failed.
     R-019 (fixed duration) from $400 at 10 days to $333.33 at 12 days.
     PlanEngine's `setDuration` does the same (SPEC 5.6); `check_results.py`
     accepts both.
+  - A cost resource peaks at 1.00 (like a material resource), and its actual
+    cost is not in ACWP (SPEC 5.7, 5.9). The internal `Work` is not compared:
+    `known-differences.txt` lists it for approval.
 - **E:** macro 2f entered physical % complete again after the import. E-004,
   E-009, E-014 and E-017 changed (their earlier results had BCWP 0 because the
   import dropped the value) and replace the old files; the other 18 match the
-  earlier results exactly.
+  earlier results exactly. They show BCWP with physical % complete is that
+  share of BAC, flat, even before the start or on a task not started (SPEC 5.9).
 - **Y:** none went into the answer key. Y-001 and Y-002 made one 8-hour
   occurrence with other names ("PlanEngineTaskTest"), not 5 and 6 one-hour
   occurrences; Y-003 to Y-006 stopped with "An unexpected error occurred with the

@@ -429,7 +429,8 @@ R-004).
 Its peak is the highest daily load, and it is over-allocated when the peak is
 above its maximum units. A material resource's peak is always 1: Project
 saved 1.00 for all 45 material resources in the answer key, with or without
-assignments.
+assignments. So is a cost resource's (run 2f: all 5, on finished, started and
+unstarted tasks; one with no assignment **[verify]**).
 
 Phase 5 refinements:
 
@@ -458,20 +459,27 @@ Project XML elements `BaselineForEarnedValue`, `DefaultTaskEVMethod`,
   date: per-use costs and start-accrued fixed cost at the baseline start; the
   rest spread evenly over the baseline's working time on the task calendar;
   end-accrued fixed cost at the baseline finish.
-- BCWP (earned value) = the baseline cost accrued at the earned share of the
-  way through the baseline: per-use costs and start-accrued fixed cost once
-  anything is earned (E-002: all of a start-accrued fixed cost at 30%), the
-  spread part in proportion, end-accrued fixed cost at 100%. The earned share
-  counts only progress made by the measuring date: nothing before the actual
-  start (E-005, E-009, E-017); with % complete, the working time done by then
-  over the task's span, up to its % complete (E-011: 100% of a 7-day task
-  measured after 3 days earns 3/7); with physical % complete, all of it once
-  the task has started **[verify]**: run 2 saved BCWP 0 for every task measured
-  by physical % complete (E-004, E-014), which run 2e checks by typing the
-  value again in Project.
+- BCWP (earned value) with % complete = the baseline cost accrued at the
+  earned share of the way through the baseline: per-use costs and
+  start-accrued fixed cost once anything is earned (E-002: all of a
+  start-accrued fixed cost at 30%), the spread part in proportion, end-accrued
+  fixed cost at 100%. The earned share counts only progress made by the
+  measuring date: nothing before the actual start (E-005); then the working
+  time done by then over the task's span, up to its % complete (E-011: 100% of
+  a 7-day task measured after 3 days earns 3/7).
+- BCWP with physical % complete = physical % complete × BAC, flat: whatever
+  the measuring date, whether or not the task has started, and with no
+  per-use cost up front (Project run 2f: E-004 and E-014 during the task, E-009
+  measured before its start with a per-use cost, 60% × $4,020 = $2,412; E-017
+  not started). Run 2's results had BCWP 0 because Project's import dropped
+  the value; macro 2f types it again.
 - ACWP = the actual cost that had accrued by the measuring date, spread the
   same way from the actual start to where progress has reached (the actual
-  finish, or the actual start plus % complete of the task's working span).
+  finish, or the actual start plus % complete of the task's working span). A
+  cost resource's actual cost is not in it: Project saved ACWP 0 for the
+  assignment, and only the fixed cost in the task's, in run 2f's R-001, R-012
+  and R-015. Its BCWS and BCWP are taken like any assignment's **[verify]**: no
+  R case has a baseline.
 - SV = BCWP − BCWS; CV = BCWP − ACWP; SPI = BCWP ÷ BCWS; CPI = BCWP ÷ ACWP
   (0 when the divisor is 0); SV% and CV% likewise; EAC = ACWP + (BAC − BCWP)
   ÷ CPI, with CPI taken as 1 while it is 0; VAC = BAC − EAC; TCPI = (BAC −

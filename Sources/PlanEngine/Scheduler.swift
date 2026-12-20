@@ -896,8 +896,9 @@ struct SchedulingRun {
         for index in project.resources.indices {
             let uid = project.resources[index].uid
             // Project gives every material resource a peak of 1 (all 45 in the answer key,
-            // with or without assignments).
-            let peak = project.resources[index].type == .material ? 1 : load[uid]?.values.max() ?? 0
+            // with or without assignments), and every cost resource too (run 2f: all 5,
+            // finished, started or not; one with no assignment [verify]).
+            let peak = project.resources[index].type != .work ? 1 : load[uid]?.values.max() ?? 0
             project.resources[index].cost = cost[uid] ?? 0
             project.resources[index].work = work[uid] ?? 0
             project.resources[index].peakUnits = peak

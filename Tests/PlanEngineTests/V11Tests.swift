@@ -107,6 +107,21 @@ final class CostTests: XCTestCase {
         XCTAssertEqual(p.t(a).cost, 400, accuracy: 0.001)
     }
 
+    /// Run 2f, R-001: a cost resource peaks at 1, and its actual cost is not in ACWP.
+    func testCostResourcePeakAndActualCostOfWorkPerformed() {
+        var a = 0
+        var p = plan { p in a = p.add("Job", 1) }
+        let travel = p.addResource(name: "Travel", type: .cost)
+        let trip = p.assign(resource: travel, to: a)!
+        p.setCostAmount(trip, 100)
+        p.setPercentComplete(a, 40)
+        p.setStatusDate(at(31, 17))
+        XCTAssertEqual(p.t(a).actualCost, 40, accuracy: 0.001)
+        XCTAssertEqual(p.t(a).earnedValue.acwp, 0, accuracy: 0.001)
+        XCTAssertEqual(p.assignments.first { $0.uid == trip }?.earnedValue.acwp ?? -1, 0, accuracy: 0.001)
+        XCTAssertEqual(p.resource(uid: travel)!.peakUnits, 1, accuracy: 1e-9)
+    }
+
     func testCostsForEachKindOfResource() {
         var a = 0
         var p = plan { p in

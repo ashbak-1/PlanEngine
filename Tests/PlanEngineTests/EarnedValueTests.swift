@@ -152,7 +152,9 @@ final class EarnedValueTests: XCTestCase {
         XCTAssertEqual(p.t(a).earnedValue.bcwp, 4000, accuracy: 0.001)
     }
 
-    /// E-005, E-009, E-017: nothing is earned before the task's actual start.
+    /// E-005: with % complete nothing is earned before the task's actual start.
+    /// Run 2f (E-009, E-017): physical % complete earns its share of the budget
+    /// whatever the status date, even on a task not started.
     func testNothingIsEarnedBeforeTheActualStart() {
         var (p, a, _) = fiveDayTask()
         p.setPercentComplete(a, 100)
@@ -160,7 +162,19 @@ final class EarnedValueTests: XCTestCase {
         p.setStatusDate(at(27, 17, month: 2))
         XCTAssertEqual(p.t(a).earnedValue.bcwp, 0, accuracy: 0.001)
         p.setEarnedValueMethod(a, .physicalPercentComplete)
-        XCTAssertEqual(p.t(a).earnedValue.bcwp, 0, accuracy: 0.001)
+        XCTAssertEqual(p.t(a).earnedValue.bcwp, 2400, accuracy: 0.001, "E-009: status date before the start")
+        p.setPercentComplete(a, 0)
+        p.setStatusDate(at(31, 17))
+        XCTAssertEqual(p.t(a).earnedValue.bcwp, 2400, accuracy: 0.001, "E-017: not started")
+    }
+
+    /// E-009: a per-use cost is not earned up front with physical % complete.
+    func testPhysicalPercentCompleteEarnsAFlatShare() {
+        var (p, a, _) = fiveDayTask(perUse: 20)
+        p.setPhysicalPercentComplete(a, 60)
+        p.setEarnedValueMethod(a, .physicalPercentComplete)
+        p.setStatusDate(at(6, 17))
+        XCTAssertEqual(p.t(a).earnedValue.bcwp, 2412, accuracy: 0.001, "60% of 4,020")
     }
 
     func fixedCostTask(_ accrual: CostAccrual) -> (Project, Int) {

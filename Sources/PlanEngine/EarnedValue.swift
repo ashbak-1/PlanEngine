@@ -150,19 +150,26 @@ struct EarnedValueCalculator {
         return clock.addWorking(started, Int((Double(span) * Double(task.percentComplete) / 100).rounded()))
     }
 
-    /// The share of the task earned by `date` (SPEC 5.9): with % complete, the part
+    /// The share of the task earned by `date` with % complete (SPEC 5.9): the part
     /// of its progress made by then (E-011: 100% of a 7-day task measured after 3
-    /// days earns 3/7); with physical % complete, all of it once the task has
-    /// started by then **[verify]**. 0 before the actual start (E-005, E-009, E-017).
+    /// days earns 3/7); 0 before the actual start (E-005).
     func earnedFraction(_ task: PlanTask, at date: WallTime?, on clock: WorkingTime) -> Double {
         let whole = Double(task.earnedPercent) / 100
         guard let date else { return whole }
         guard let started = task.actualStart, date > started, whole > 0 else { return 0 }
-        if task.earnedValueMethod == .physicalPercentComplete { return whole }
         guard let reached = progressReached(task, on: clock), date < reached else { return whole }
         let span = clock.workingMinutes(from: started, to: max(started, task.actualFinish ?? task.finish))
         guard span > 0 else { return whole }
         return min(whole, Double(clock.workingMinutes(from: started, to: date)) / Double(span))
+    }
+
+    /// BCWP with physical % complete: that share of the budget, flat, whatever the
+    /// status date and whether the task has started (Project run 2f: E-004, E-009
+    /// before the start, E-014, E-017 not started; E-009's per-use cost is not
+    /// earned up front). Nil with % complete.
+    func physicalEarned(_ task: PlanTask, bac: Double) -> Double? {
+        guard task.earnedValueMethod == .physicalPercentComplete else { return nil }
+        return bac * Double(task.physicalPercentComplete) / 100
     }
 
     /// The baseline cost earned at `fraction` of the way through the baseline: up-front
@@ -182,13 +189,16 @@ struct EarnedValueCalculator {
         let fixedAtStart = task.fixedCostAccrual == .start ? task.fixedCost : 0
         let fixedAtEnd = task.fixedCostAccrual == .end ? task.fixedCost : 0
         let planned = Accrual(total: bac, upFront: perUse(assignments) + fixedAtStart, atEnd: fixedAtEnd)
-        value.bcwp = earned(planned, fraction: earnedFraction(task, at: date, on: clock))
+        value.bcwp = physicalEarned(task, bac: bac) ?? earned(planned, fraction: earnedFraction(task, at: date, on: clock))
         guard let date else { return value }
         if let start = baseline?.start, let finish = baseline?.finish, bac != 0 {
             value.bcws = planned.accrued(from: start, to: max(start, finish), at: date, on: clock)
         }
         if let started = task.actualStart, let reached = progressReached(task, on: clock) {
-            let actual = Accrual(total: task.actualCost, upFront: perUse(assignments) + fixedAtStart,
+            // A cost resource's actual cost is not in ACWP (run 2f: R-001, R-012, R-015).
+            let costResources = assignments.filter { resources[$0.resourceUID]?.type == .cost }
+                .reduce(0) { $0 + $1.actualCost }
+            let actual = Accrual(total: task.actualCost - costResources, upFront: perUse(assignments) + fixedAtStart,
                                  atEnd: task.isFinished ? fixedAtEnd : 0)
             value.acwp = actual.accrued(from: started, to: max(started, reached), at: date, on: clock)
         }
@@ -201,14 +211,16 @@ struct EarnedValueCalculator {
         var value = EarnedValue(bac: bac)
         let clock = clocks.base(task)
         let upFront = resources[assignment.resourceUID]?.perUseCost(units: assignment.units) ?? 0
-        value.bcwp = earned(Accrual(total: bac, upFront: upFront, atEnd: 0), fraction: earnedFraction(task, at: date, on: clock))
+        value.bcwp = physicalEarned(task, bac: bac)
+            ?? earned(Accrual(total: bac, upFront: upFront, atEnd: 0), fraction: earnedFraction(task, at: date, on: clock))
         guard let date else { return value }
         let taskBaseline = task.baselines[number]
         if let start = baseline?.start ?? taskBaseline?.start, let finish = baseline?.finish ?? taskBaseline?.finish, bac != 0 {
             value.bcws = Accrual(total: bac, upFront: upFront, atEnd: 0)
                 .accrued(from: start, to: max(start, finish), at: date, on: clock)
         }
-        if let started = task.actualStart, let reached = progressReached(task, on: clock) {
+        if let started = task.actualStart, let reached = progressReached(task, on: clock),
+           resources[assignment.resourceUID]?.type != .cost {
             value.acwp = Accrual(total: assignment.actualCost, upFront: upFront, atEnd: 0)
                 .accrued(from: started, to: max(started, reached), at: date, on: clock)
         }
