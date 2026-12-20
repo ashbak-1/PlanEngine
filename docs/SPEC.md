@@ -400,7 +400,10 @@ as that share of the predecessor's duration: in K-001 an FF+100% link from a
   and R-018).
 - Material resource assignment: units × standard rate (per unit) + cost per use,
   charged once.
-- Cost resource assignment: the amount entered on the assignment.
+- Cost resource assignment: the amount entered on the assignment. A duration
+  edit scales it by old duration / new duration, whatever the task type
+  (Project run 2f: R-005 $1,200 at 1 day became $400 at 3 days; R-019 $400 at
+  10 days became $333.33 at 12 days).
 - Task cost = its assignments' costs + its fixed cost. A summary adds its
   subtasks' costs to its own fixed cost. The project's cost is the sum of the
   top-level tasks.
@@ -411,7 +414,7 @@ as that share of the predecessor's duration: in K-001 an FF+100% link from a
   of it once it finishes (end), or in proportion to % complete (prorated).
   Remaining cost = cost − actual cost.
 - A resource's cost and work are the sums over its assignments.
-- Overtime and cost rate tables other than A are not calculated.
+- Overtime and cost rate tables: 5.10.
 - Setting a baseline copies each task's cost too, and each assignment's dates,
   work and cost (assignment `Baseline` elements).
 - A task's work is the work of its work-resource assignments; a material
@@ -784,6 +787,13 @@ finish, add and remove links, set task calendar, add, rename and remove
 resources, assign and unassign with units, set baseline n, clear baseline n,
 edit project settings, edit calendars (work week, exceptions).
 
+A link is refused between a task and itself, between a summary and one of its
+own subtasks, when it is already there, or when it would be circular: when the
+predecessor's dates already depend on the successor's. A task's dates drive
+its link successors and, by roll-up, its summaries; a summary reached through
+a link drives its subtasks, but one reached only by roll-up does not drive its
+other subtasks (Project links Build to Test under one summary in P-002).
+
 New UIDs are one more than the largest in use. A new task gets the default
 duration of 1 day (estimated), no links, and As Soon As Possible, or As Late
 As Possible in a plan scheduled from its finish date.
@@ -835,8 +845,17 @@ the plan or under a given summary: its tasks (new UIDs, links kept between
 them), assignments, resources and calendars. A resource or calendar whose name is
 already in the plan is the same one, so a person in both plans is booked by both
 (P-001: one Pat, peak 2.0, over-allocated); others are added. Links across the
-plans are added afterwards (P-002). The result is one plan, as Project saves a
-consolidated plan to XML (the P family's results hold no subproject links).
+plans are added afterwards (P-002), also when one plan sits under the other's
+summary: a link is refused as circular only when the predecessor's dates depend
+on the successor's through links, a summary's links to its subtasks, or roll-up
+to a summary; roll-up does not reach a summary's other subtasks (7). The
+result is one plan, as Project saves a consolidated plan to XML (the P family's
+results hold no subproject links).
+
+Project saves 0h as the work of a resource Insert Project brought in until a
+later edit recalculates it (P-001, P-002; P-003 had an edit and saved 40h).
+PlanEngine always gives the real total; the difference is listed in
+`known-differences.txt` (CONFORMANCE 3.14).
 
 ## 8. CSV export
 

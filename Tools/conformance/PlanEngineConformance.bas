@@ -25,13 +25,15 @@ Attribute VB_Name = "PlanEngineConformance"
 '   consolidate <plan a> <plan b> insert two plans (copies, not linked) after the last task
 '   recurring <name> <minutes> <pattern>         INTERACTIVE: shows what to enter, then
 '                                 opens Project's Recurring Task dialog. Run these cases on
-'                                 their own by typing Y* when asked which case to run.
+'                                 their own by typing Y* when asked which case to run. The
+'                                 task Project makes is checked against the case (name,
+'                                 duration, number of occurrences) before it is saved.
 
 Option Explicit
 
 ' Printed in run-log.txt and shown on the first box, so a run made with an older
 ' copy of this macro shows up (run 2d ran the run 2c macro: docs/PROJECT-BATCH.md).
-Private Const MacroVersion As String = "2f"
+Private Const MacroVersion As String = "2g"
 ' Project's PjResourceTypes values, as numbers.
 Private Const ResourceTypeWork As Long = 0
 Private Const ResourceTypeCost As Long = 2
@@ -109,6 +111,7 @@ End Sub
 Private Function RunCase(folder As String, outDir As String, caseName As String, lines() As String, _
                          first As Long, last As Long, logFile As Integer) As Boolean
     Dim stage As String, k As Long, action As String, notes As String
+    Dim problem As String, occurrences As String
     On Error GoTo Failed
 
     stage = "open"
@@ -168,11 +171,21 @@ Private Function RunCase(folder As String, outDir As String, caseName As String,
             Case "consolidate"
                 Consolidate folder, outDir, FieldAt(lines(k), 2), FieldAt(lines(k), 3)
             Case "recurring"
-                MsgBox "Case " & caseName & vbCrLf & vbCrLf & FieldAt(lines(first), 5) & vbCrLf & vbCrLf & _
-                       "Press OK, then fill in Project's Recurring Task dialog exactly as above and press OK there.", _
-                       vbInformation, "PlanEngine conformance"
+                MsgBox "Case " & caseName & ". Press OK here, then fill in Project's Recurring Task " & _
+                       "Information dialog exactly like this and press OK there:" & vbCrLf & vbCrLf & _
+                       RecurringSteps(FieldAt(lines(k), 2), FieldAt(lines(k), 3), FieldAt(lines(k), 4)) & vbCrLf & _
+                       "If Project says some occurrences fall on nonworking time, press Yes (move them)." & vbCrLf & _
+                       "The macro checks the task Project made and does not save a result that differs.", _
+                       vbInformation, "PlanEngine conformance, macro " & MacroVersion
                 SelectRow Row:=ActiveProject.Tasks.Count + 1, RowRelative:=False
-                If Not RecurringTaskInsert Then Err.Raise vbObjectError + 6, , "the recurring task dialog was cancelled"
+                If Not InsertRecurring(problem) Then
+                    Err.Raise vbObjectError + 6, , "Project made no recurring task (" & problem & "); run " & caseName & " again"
+                End If
+                problem = RecurringMismatch(FieldAt(lines(k), 2), CLng(FieldAt(lines(k), 3)), FieldAt(lines(k), 4), occurrences)
+                If Len(problem) > 0 Then
+                    Err.Raise vbObjectError + 7, , "the dialog was filled in differently (" & problem & "); not saved, run " & caseName & " again"
+                End If
+                notes = notes & "; occurrences " & occurrences
             Case Else
                 Err.Raise vbObjectError + 2, , "Unknown action: " & action
         End Select
@@ -617,6 +630,123 @@ Private Function TaskByUID(uid As Long) As Task
             End If
         End If
     Next t
+End Function
+
+' The Recurring Task Information dialog, field by field, for a manifest pattern:
+' daily/2/count=5, weekly/1/Mon+Wed/count=6, weekly/1/Fri/until=2026-04-03,
+' monthly/1/day=15/count=4 or monthly/1/first=Mon/count=3 (generate.py, RECURRING).
+' Run 2f's Y-001 and Y-002 came back with other names, 1 occurrence and Project's
+' default 1-day duration, so each field is spelt out.
+Private Function RecurringSteps(taskName As String, minutes As String, pattern As String) As String
+    Dim parts() As String, s As String, every As String, endText As String, bits() As String
+    parts = Split(pattern, "/")
+    every = parts(1)
+    endText = parts(UBound(parts))
+    s = "1. Task Name:  " & taskName & vbCrLf
+    s = s & "2. Duration:  " & CStr(CLng(minutes) \ 60) & "h" & vbCrLf
+    s = s & "3. Recurrence pattern:  "
+    Select Case parts(0)
+        Case "daily"
+            s = s & "Daily" & vbCrLf & "      Every " & every & " days  (days, not workdays)" & vbCrLf
+        Case "weekly"
+            s = s & "Weekly" & vbCrLf & "      Recur every " & every & " week(s) on:  " & DayNames(parts(2)) & _
+                "  (untick every other day)" & vbCrLf
+        Case "monthly"
+            bits = Split(parts(2), "=")
+            If bits(0) = "day" Then
+                s = s & "Monthly" & vbCrLf & "      Day " & bits(1) & " of every " & every & " month(s)" & vbCrLf
+            Else
+                s = s & "Monthly" & vbCrLf & "      The " & StrConv(bits(0), vbProperCase) & " " & DayNames(bits(1)) & _
+                    " of every " & every & " month(s)" & vbCrLf
+            End If
+    End Select
+    s = s & "4. Range of recurrence:  Start  " & Format$(DateValue(ActiveProject.ProjectStart), "dddd d mmmm yyyy") & vbCrLf
+    If Left$(endText, 6) = "count=" Then
+        s = s & "      End after:  " & Mid$(endText, 7) & " occurrences" & vbCrLf
+    Else
+        bits = Split(Mid$(endText, 7), "-")
+        s = s & "      End by:  " & Format$(DateSerial(CLng(bits(0)), CLng(bits(1)), CLng(bits(2))), "dddd d mmmm yyyy") & vbCrLf
+    End If
+    s = s & "5. Calendar:  leave as None; leave 'Scheduling ignores resource calendars' unticked" & vbCrLf
+    RecurringSteps = s
+End Function
+
+' Mon+Wed as "Monday and Wednesday".
+Private Function DayNames(days As String) As String
+    Dim item As Variant, s As String, names() As String, n As Long
+    names = Split(days, "+")
+    For n = 0 To UBound(names)
+        Select Case names(n)
+            Case "Mon": item = "Monday"
+            Case "Tue": item = "Tuesday"
+            Case "Wed": item = "Wednesday"
+            Case "Thu": item = "Thursday"
+            Case "Fri": item = "Friday"
+            Case "Sat": item = "Saturday"
+            Case Else: item = "Sunday"
+        End Select
+        If n = 0 Then
+            s = item
+        ElseIf n = UBound(names) Then
+            s = s & " and " & item
+        Else
+            s = s & ", " & item
+        End If
+    Next n
+    DayNames = s
+End Function
+
+' Opens Project's Recurring Task Information dialog. False, with the reason, when
+' no task was made: Project 16 raises "An unexpected error occurred with the
+' method" when the dialog or its nonworking-time question is cancelled (run 2f).
+Private Function InsertRecurring(problem As String) As Boolean
+    On Error Resume Next
+    InsertRecurring = RecurringTaskInsert
+    If Err.Number <> 0 Then
+        problem = Err.Description & " - usually Cancel was pressed"
+        InsertRecurring = False
+    ElseIf Not InsertRecurring Then
+        problem = "the dialog was cancelled"
+    End If
+    Err.Clear
+End Function
+
+' Compares the recurring task Project made (the last recurring summary) with the
+' case. Returns what differs, or "" when it matches; `occurrences` gets the
+' occurrence dates for the log.
+Private Function RecurringMismatch(taskName As String, minutes As Long, pattern As String, _
+                                   occurrences As String) As String
+    Dim t As Task, series As Task, child As Task, s As String, endText As String, wanted As Long
+    For Each t In ActiveProject.Tasks
+        If Not t Is Nothing Then
+            If t.Recurring And t.Summary Then Set series = t
+        End If
+    Next t
+    If series Is Nothing Then
+        RecurringMismatch = "no recurring task found"
+        Exit Function
+    End If
+    If series.Name <> taskName Then s = s & "; name '" & series.Name & "', the case says '" & taskName & "'"
+    occurrences = ""
+    For Each child In series.OutlineChildren
+        If CLng(child.Duration) <> minutes Then
+            s = s & "; " & child.Name & " lasts " & CLng(child.Duration) & " minutes, the case says " & minutes
+            Exit For
+        End If
+    Next child
+    For Each child In series.OutlineChildren
+        occurrences = occurrences & IIf(Len(occurrences) > 0, ", ", "") & Format$(child.Start, "yyyy-mm-dd hh:nn")
+    Next child
+    endText = Mid$(pattern, InStrRev(pattern, "/") + 1)
+    If Left$(endText, 6) = "count=" Then
+        wanted = CLng(Mid$(endText, 7))
+        If series.OutlineChildren.Count <> wanted Then
+            s = s & "; " & series.OutlineChildren.Count & " occurrences, the case says " & wanted & _
+                " (press Yes when Project asks about nonworking time)"
+        End If
+    End If
+    If Len(s) > 0 Then s = Mid$(s, 3)
+    RecurringMismatch = s
 End Function
 
 ' Whether to run a case: every case except the interactive ones when no case is

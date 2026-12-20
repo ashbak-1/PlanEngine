@@ -50,6 +50,30 @@ minutes the first time, then a few minutes per run.
   type `Y*` in the second box: for each case it shows what to enter, then opens
   the Recurring Task Information dialog. Enter exactly what it showed and OK.
 
+## Run 2g: the 6 recurring-task cases (December 2026)
+
+Run 2f's R and E results are in the answer key; its Y results are not
+(CONFORMANCE 3.14). Run 2g runs only the 6 Y cases, with macro **2g**. The
+input files are unchanged.
+
+1. Delete the `Y-*.xml` and `Y-*.mpp` files from the `project` folder (run 2f's
+   Y-001 and Y-002 are there). **Remove every old copy of the macro** and import
+   the new `PlanEngineConformance.bas`, as in run 2e's step 2 below.
+2. Run **RunPlanEngineCases**. The first box's title must say "macro 2g".
+   Second box: type `Y*`.
+3. For each case the macro shows the dialog's fields one by one: Task Name,
+   Duration, Recurrence pattern, Range of recurrence, Calendar. Press OK; Project
+   opens the Recurring Task Information dialog. Enter **exactly** what the box
+   showed (the name, the duration in hours, the pattern, the start and the end)
+   and press OK.
+4. If Project says some occurrences fall on nonworking time, press **Yes** (move
+   them). No leaves them out, and Cancel stops the case.
+5. The macro checks the task Project made. If the name, duration or number of
+   occurrences differs, the log says `the dialog was filled in differently` and
+   nothing is saved for that case: run the macro again and type just that case
+   (for example `Y-004`).
+6. When the log shows 6 saved, zip the `project` folder and send it.
+
 ## Run 2f: the 5 cost-resource cases again, E and Y (December 2026)
 
 Run 2e showed Project opens *Travel* as a work resource when the input says

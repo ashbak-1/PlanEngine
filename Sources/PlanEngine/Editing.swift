@@ -101,7 +101,8 @@ extension Project {
         guard let index = taskIndex(uid: uid), !tasks[index].isSummary else { return }
         var length = duration
         length.minutes = max(0, length.minutes)
-        let wasZero = tasks[index].duration.minutes == 0
+        let previous = tasks[index].duration.minutes
+        let wasZero = previous == 0
         tasks[index].duration = length
         if length.minutes == 0 {
             tasks[index].isMilestone = true
@@ -109,6 +110,15 @@ extension Project {
             tasks[index].isMilestone = false
         }
         for row in assignments.indices where assignments[row].taskUID == uid {
+            if resource(uid: assignments[row].resourceUID)?.type == .cost {
+                // Project scales a cost resource's amount by old / new duration
+                // (run 2f: R-005 $1,200 to $400 at 1d to 3d; R-019 $400 to $333.33 at
+                // 10d to 12d), for fixed-units and fixed-duration tasks alike (SPEC 5.6).
+                if previous > 0 && length.minutes > 0 {
+                    assignments[row].costAmount *= Double(previous) / Double(length.minutes)
+                }
+                continue
+            }
             guard resource(uid: assignments[row].resourceUID)?.type == .work else { continue }
             if tasks[index].type == .fixedWork {
                 if length.minutes > 0 {
@@ -196,24 +206,31 @@ extension Project {
         if changed { reschedule() }
     }
 
-    /// Whether following links (and summaries to their subtasks) from `start` reaches `target`.
+    /// Whether `target`'s dates depend on `start`'s through links and summaries,
+    /// so a link from `target` to `start` would be circular.
+    ///
+    /// A task drives its link successors and, by roll-up, its summaries; a summary
+    /// reached through a link drives its subtasks. A summary reached only by roll-up
+    /// does not drive its other subtasks: a link from Build to Test, both somewhere
+    /// under P-002-a, is not circular, and Project accepts it (P-002, P-003).
     func reaches(from start: Int, to target: Int) -> Bool {
         var successorsOf: [Int: [Int]] = [:]
         for task in tasks {
             for link in task.predecessors { successorsOf[link.predecessorUID, default: []].append(task.uid) }
         }
         let parents = parentIndices()
-        var seen = Set<Int>()
-        var stack = [start]
-        while let uid = stack.popLast() {
-            if uid == target { return true }
-            guard seen.insert(uid).inserted else { continue }
-            stack.append(contentsOf: successorsOf[uid] ?? [])
-            if let index = taskIndex(uid: uid) {
-                // A summary's links apply to its subtasks, and a subtask's to its summary.
-                for row in (index + 1)..<subtreeEnd(of: index) { stack.append(tasks[row].uid) }
-                if let parentIndex = parents[index] { stack.append(tasks[parentIndex].uid) }
+        struct Step: Hashable { var uid: Int; var rolledUp: Bool }
+        var seen = Set<Step>()
+        var stack = [Step(uid: start, rolledUp: false)]
+        while let step = stack.popLast() {
+            if step.uid == target { return true }
+            guard seen.insert(step).inserted else { continue }
+            stack.append(contentsOf: (successorsOf[step.uid] ?? []).map { Step(uid: $0, rolledUp: false) })
+            guard let index = taskIndex(uid: step.uid) else { continue }
+            if !step.rolledUp {
+                for row in (index + 1)..<subtreeEnd(of: index) { stack.append(Step(uid: tasks[row].uid, rolledUp: false)) }
             }
+            if let parentIndex = parents[index] { stack.append(Step(uid: tasks[parentIndex].uid, rolledUp: true)) }
         }
         return false
     }

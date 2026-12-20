@@ -92,6 +92,7 @@ def check(name, edits, input_path, result_path):
     # person changes them only on an effort-driven task: the duration of a fixed-units
     # or fixed-work task, the units of a fixed-duration one (SPEC 5.5).
     duration_edited = {e[1] for e in edits if e[0] in ("duration", "split", "overtime")}
+    duration_set = {e[1] for e in edits if e[0] == "duration"}
     units_edited = set()
     for e in edits:
         t = by_name.get(e[1])
@@ -157,10 +158,19 @@ def check(name, edits, input_path, result_path):
             issues.append(f"{task}: assignment of resource {k[1]} missing")
             continue
         if k[1] in cost_resources:
-            if abs(number(x.findtext(NS + "Cost")) - number(y.findtext(NS + "Cost"))) > 0.5:
+            amount_in, amount_out = number(x.findtext(NS + "Cost")), number(y.findtext(NS + "Cost"))
+            expected = amount_in
+            u = tasks_out.get(k[0])
+            if task in duration_set and u is not None and minutes(u.findtext(NS + "Duration")) > 0:
+                # Run 2f (R-005, R-019): a duration edit scales a cost resource's amount
+                # by old duration / new duration (CONFORMANCE 3.14, SPEC 4.7).
+                expected = amount_in * minutes(tasks_in[k[0]].findtext(NS + "Duration")) / minutes(u.findtext(NS + "Duration"))
+            if abs(expected - amount_out) > 0.5:
                 issues.append(f"{task}: cost amount {x.findtext(NS + 'Cost')} became {y.findtext(NS + 'Cost')} (cents)")
-            if minutes(y.findtext(NS + "Work")) > 0:
-                # R-019 in run 2b: the import made the cost assignment a work assignment.
+            # Project keeps an internal Work on a cost assignment: 0.6 minutes per $100 of
+            # the amount first entered (probe in run 2e; CONFORMANCE 3.13). Real hours
+            # mean the import made it a work assignment (R-019 in run 2b).
+            if abs(minutes(y.findtext(NS + "Work")) - amount_in * 0.00006) > 0.02:
                 issues.append(f"{task}: cost resource {k[1]} given work {y.findtext(NS + 'Work')}")
             continue
         if task in units_edited or k[0] in contoured or x.findtext(NS + "Units") is None:
