@@ -50,6 +50,16 @@ minutes the first time, then a few minutes per run.
   type `Y*` in the second box: for each case it shows what to enter, then opens
   the Recurring Task Information dialog. Enter exactly what it showed and OK.
 
+## Run 2f: the 5 cost-resource cases again, E and Y (December 2026)
+
+Run 2e showed Project opens *Travel* as a work resource when the input says
+`Type` 1 (CONFORMANCE 3.13). Run 2f's inputs use Project's own encoding. The
+steps are those of run 2e below, with the 5 new R files and macro **2f**: the
+first box's title must say "macro 2f" and the log `Macro version 2f`. The
+macro suggests `C:\PlanEngine\Conformance\inputs`, or `C:\PlanKit\Conformance\inputs`
+when only that folder exists. On the R cases the log should now say *Travel*
+opened as resource type 2 and have no `not put back` line for its cost.
+
 ## Run 2e: the 5 cost-resource cases, E and Y (December 2026)
 
 Run 2d ran the previous copy of the macro (its log has the old wording), so

@@ -492,10 +492,13 @@ private struct Reading {
             warnOnce("summary-assignment", "Resources assigned to summary tasks are not supported in this version and were left out.")
             return nil
         }
+        // Project keeps an internal value in a cost assignment's Work (run 2e probe:
+        // PT0H3M0S for $500); it is not work.
+        let isCost = project.resource(uid: resourceUID)?.type == .cost
         var assignment = Assignment(uid: uid, taskUID: taskUID, resourceUID: resourceUID,
-                                    units: node.double("Units") ?? 1,
-                                    work: node.string("Work").flatMap(XSDDuration.minutes) ?? 0)
-        if project.resource(uid: resourceUID)?.type == .cost {
+                                    units: isCost ? 1 : node.double("Units") ?? 1,
+                                    work: isCost ? 0 : node.string("Work").flatMap(XSDDuration.minutes) ?? 0)
+        if isCost {
             assignment.costAmount = node.money("Cost") ?? 0
         }
         for baselineNode in node.children(named: "Baseline") {

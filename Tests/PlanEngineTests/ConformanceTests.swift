@@ -63,6 +63,19 @@ final class ConformanceTests: XCTestCase {
         }
     }
 
+    /// A cost resource the way Project saves its own (run 2e probe, CONFORMANCE 3.13):
+    /// Type 0 with IsCostResource 1, and an internal value in the assignment's Work.
+    func testReadsProjectsOwnCostResource() throws {
+        let url = Conformance.root.appendingPathComponent("probes/_probe-cost.xml")
+        var project = try MSPDIReader.read(contentsOf: url).project
+        project.reschedule()
+        let travel = try XCTUnwrap(project.resources.first { $0.name == "Travel" })
+        XCTAssertEqual(travel.type, .cost)
+        let trip = try XCTUnwrap(project.assignments.first { $0.resourceUID == travel.uid })
+        XCTAssertEqual(trip.work, 0, "Work holds an internal value for a cost assignment, not work")
+        XCTAssertEqual(trip.cost, 500, accuracy: 0.001)
+    }
+
     /// Files Microsoft Project itself wrote (Conformance/project-files): PlanEngine
     /// opens each one, recalculates it and should arrive at the values Project
     /// saved in it (CONFORMANCE section 3.4). Report only: it shows how PlanEngine

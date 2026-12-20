@@ -310,12 +310,15 @@ public enum MSPDIWriter {
             XMLItem.leaf("UID", resource.uid),
             XMLItem.leaf("ID", id),
             XMLItem.leaf("Name", resource.name),
-            // Project's schema has Type 0 and 1 only: a cost resource is Type 1 with
-            // IsCostResource. Type 2 opens in Project as a work resource (run 2c).
-            XMLItem.leaf("Type", resource.type == .cost ? ResourceType.work.rawValue : resource.type.rawValue),
+            // Project writes a cost resource as Type 0 with IsCostResource 1 and opens
+            // that as a cost resource; given Type 1 or 2 it opens a work resource
+            // (runs 2c and 2e, CONFORMANCE 3.13).
+            XMLItem.leaf("Type", resource.type == .cost ? ResourceType.material.rawValue : resource.type.rawValue),
             XMLItem.leaf("IsNull", false),
-            XMLItem.leaf("MaxUnits", resource.maxUnits),
         ]
+        let isCost = resource.type == .cost
+        // A cost resource has no units, rates or work in Project's own files.
+        if !isCost { owned.append(XMLItem.leaf("MaxUnits", resource.maxUnits)) }
         if !resource.initials.isEmpty { owned.append(XMLItem.leaf("Initials", resource.initials)) }
         if !resource.group.isEmpty { owned.append(XMLItem.leaf("Group", resource.group)) }
         if !resource.email.isEmpty { owned.append(XMLItem.leaf("EmailAddress", resource.email)) }
@@ -325,14 +328,16 @@ public enum MSPDIWriter {
         if let calendarUID = resource.calendarUID { owned.append(XMLItem.leaf("CalendarUID", calendarUID)) }
         if !resource.notes.isEmpty { owned.append(XMLItem.leaf("Notes", resource.notes)) }
         if resource.type == .cost { owned.append(XMLItem.leaf("IsCostResource", true)) }
-        owned += [
-            XMLItem.leaf("StandardRate", resource.standardRate),
-            XMLItem.leaf("StandardRateFormat", resource.standardRateFormat),
-            XMLItem.leaf("OvertimeRate", resource.overtimeRate),
-            XMLItem.leaf("CostPerUse", money(resource.costPerUse)),
-            XMLItem.leaf("Cost", money(resource.cost)),
-            XMLItem.leaf("Work", XSDDuration.text(minutes: resource.work)),
-        ]
+        if !isCost {
+            owned += [
+                XMLItem.leaf("StandardRate", resource.standardRate),
+                XMLItem.leaf("StandardRateFormat", resource.standardRateFormat),
+                XMLItem.leaf("OvertimeRate", resource.overtimeRate),
+                XMLItem.leaf("CostPerUse", money(resource.costPerUse)),
+                XMLItem.leaf("Work", XSDDuration.text(minutes: resource.work)),
+            ]
+        }
+        owned.append(XMLItem.leaf("Cost", money(resource.cost)))
         owned += earnedValue(resource.earnedValue, variances: [.sv, .cv])
         return XMLItem("Resource", children: SchemaOrder.merge(owned, resource.passThrough, order: MSPDISchema.resourceOrder))
     }
@@ -346,12 +351,20 @@ public enum MSPDIWriter {
             XMLItem.leaf("TaskUID", assignment.taskUID),
             XMLItem.leaf("ResourceUID", assignment.resourceUID),
             XMLItem.leaf("PercentWorkComplete", percent),
-            XMLItem.leaf("ActualWork", XSDDuration.text(minutes: actualWork)),
             XMLItem.leaf("Finish", assignment.finish),
-            XMLItem.leaf("RemainingWork", XSDDuration.text(minutes: max(0, assignment.work - actualWork))),
             XMLItem.leaf("Start", assignment.start),
-            XMLItem.leaf("Units", assignment.units),
-            XMLItem.leaf("Work", XSDDuration.text(minutes: assignment.work)),
+        ]
+        // A cost resource's assignment is an amount: Project writes no units and
+        // keeps an internal value in Work, so PlanEngine writes neither (SPEC 4.7).
+        if project.resource(uid: assignment.resourceUID)?.type != .cost {
+            owned += [
+                XMLItem.leaf("ActualWork", XSDDuration.text(minutes: actualWork)),
+                XMLItem.leaf("RemainingWork", XSDDuration.text(minutes: max(0, assignment.work - actualWork))),
+                XMLItem.leaf("Units", assignment.units),
+                XMLItem.leaf("Work", XSDDuration.text(minutes: assignment.work)),
+            ]
+        }
+        owned += [
             XMLItem.leaf("Cost", money(assignment.cost)),
             XMLItem.leaf("ActualCost", money(assignment.actualCost)),
             XMLItem.leaf("RemainingCost", money(max(0, assignment.cost - assignment.actualCost))),

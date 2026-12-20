@@ -31,15 +31,21 @@ Option Explicit
 
 ' Printed in run-log.txt and shown on the first box, so a run made with an older
 ' copy of this macro shows up (run 2d ran the run 2c macro: docs/PROJECT-BATCH.md).
-Private Const MacroVersion As String = "2e"
+Private Const MacroVersion As String = "2f"
 ' Project's PjResourceTypes values, as numbers.
 Private Const ResourceTypeWork As Long = 0
 Private Const ResourceTypeCost As Long = 2
 
 Public Sub RunPlanEngineCases()
+    ' The folder was C:\PlanKit\Conformance before the rename; offer whichever exists.
+    Dim suggested As String
+    suggested = "C:\PlanEngine\Conformance\inputs"
+    If Len(Dir$(suggested & "\manifest.csv")) = 0 Then
+        If Len(Dir$("C:\PlanKit\Conformance\inputs\manifest.csv")) > 0 Then suggested = "C:\PlanKit\Conformance\inputs"
+    End If
     Dim folder As String
     folder = InputBox("Folder that holds manifest.csv and the case files (the Conformance\inputs folder):", _
-                      "PlanEngine conformance, macro " & MacroVersion, "C:\PlanEngine\Conformance\inputs")
+                      "PlanEngine conformance, macro " & MacroVersion, suggested)
     If Len(folder) = 0 Then Exit Sub
     If Right$(folder, 1) <> "\" Then folder = folder & "\"
     If Len(Dir$(folder & "manifest.csv")) = 0 Then
@@ -271,21 +277,23 @@ Private Function RepairImport(path As String) As String
         End If
     Next node
 
-    ' 1b. Make each cost resource a cost resource. Runs 2b to 2d opened Travel marked
-    ' as cost, yet the assignment added again in step 4 got work and Project refused
-    ' its amount. With its assignments removed in step 1 the type can be changed: a
-    ' resource that did not open as cost is made cost; one that did is set to work
-    ' and back to cost, the way a person would reset it. The log says which type
-    ' Project opened it as (0 work, 1 material, 2 cost).
+    ' 1b. Make each cost resource a cost resource. Inputs before run 2f wrote Travel
+    ' as Type 1 and Project opened it as a work resource; run 2e showed that setting
+    ' its type then did not take (PROJECT-BATCH "Run 2f"). Run 2f inputs use Project's
+    ' own encoding (Type 0 with IsCostResource 1), which Project opens as cost: such a
+    ' resource is left alone. The log says which type Project opened it as (0 work,
+    ' 1 material, 2 cost) and whether a change took.
     For Each node In doc.SelectNodes("/p:Project/p:Resources/p:Resource[p:IsCostResource='1' or p:Type='2']")
         Set r = ResourceByUID(CLng(node.SelectSingleNode("p:UID").Text))
         If Not r Is Nothing Then
             opened = opened & "; " & r.Name & " opened as resource type " & r.Type
             If r.Type <> ResourceTypeCost Then
-                If PutBack(r, "Type", ResourceTypeCost, r.Name & " resource type", refused) Then types = types + 1
-            ElseIf PutBack(r, "Type", ResourceTypeWork, r.Name & " resource type (to work)", refused) Then
-                If PutBack(r, "Type", ResourceTypeCost, r.Name & " resource type (back to cost)", refused) Then
-                    types = types + 1
+                If PutBack(r, "Type", ResourceTypeCost, r.Name & " resource type", refused) Then
+                    If r.Type = ResourceTypeCost Then
+                        types = types + 1
+                    Else
+                        refused = refused & "; " & r.Name & " resource type did not change (still " & r.Type & ")"
+                    End If
                 End If
             End If
         End If

@@ -245,12 +245,11 @@ class Plan:
                  label=None):
         uid = self.resource_uid
         self.resource_uid += 1
-        # Project's schema has Type 0 (material) and 1 (work) only; a cost resource is
-        # Type 1 with IsCostResource. Given Type 2, Project 16 opens it as a work
-        # resource marked as cost: its tasks lose their duration and a cost assignment
-        # added in Project gets work instead of an amount (run 2c).
+        # Project writes a cost resource as Type 0 with IsCostResource 1 and opens that
+        # as a cost resource (run 2e probe). Given Type 1 or 2 it opens a work resource:
+        # a cost assignment then gets work instead of an amount (runs 2c and 2e).
         r = E("Resource").add(leaf("UID", uid), leaf("ID", uid), leaf("Name", name),
-                              leaf("Type", {"material": 0, "work": 1, "cost": 1}[kind]), leaf("IsNull", False))
+                              leaf("Type", {"material": 0, "work": 1, "cost": 0}[kind]), leaf("IsNull", False))
         if kind == "work":
             r.add(leaf("MaxUnits", "1.00"))
             r.add(leaf("CalendarUID", self.calendar(lambda u: resource_calendar(u, name, calendar))))
@@ -268,8 +267,10 @@ class Plan:
     def assign(self, task, resource, units=1.0, work_minutes=None, cost=None):
         uid = self.assignment_uid
         self.assignment_uid += 1
-        a = E("Assignment").add(leaf("UID", uid), leaf("TaskUID", task), leaf("ResourceUID", resource),
-                                leaf("Units", units))
+        a = E("Assignment").add(leaf("UID", uid), leaf("TaskUID", task), leaf("ResourceUID", resource))
+        # A cost assignment is an amount: Project writes no Units for it.
+        if units is not None:
+            a.add(leaf("Units", units))
         if work_minutes is not None:
             a.add(leaf("Work", pt(work_minutes)))
         if cost is not None:
@@ -480,7 +481,7 @@ def r_case(n, f):
         plan.assign(t, boxes, quantity, quantity * 60)
     if f["resources"] == "cost":
         travel = plan.resource("Travel", kind="cost")
-        plan.assign(t, travel, 1.0, cost=quantity * 10.0)
+        plan.assign(t, travel, None, cost=quantity * 10.0)
     if f["edit"] == "add person":
         plan.resource("Extra", rate=rate, rate_format=rate_format)
 

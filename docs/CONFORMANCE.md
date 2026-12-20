@@ -166,7 +166,8 @@ Run 1 also settled:
   rates are per hour in currency units. PlanEngine had money in currency units.
 - A work resource's per-use cost is multiplied by its units; a material
   resource's is charged once.
-- Project writes a cost resource as `Type` 1 with `IsCostResource` 1.
+- Project writes a cost resource as `Type` 0 with `IsCostResource` 1 (run 2e
+  probe, 3.13; run 1 had read `Type` 1 from damaged files).
 - Project writes `Manual` after `Active`, and `SaveVersion` 14.
 - The macro's `FileOpenEx` and `LevelingOptions` arguments work as written.
 - Project 16 writes `LevelingDelay` in tenths of a minute whatever its format
@@ -391,6 +392,31 @@ assignment, saves `_probe-cost.xml`, opens that again, sets $600 and saves
 `_probe-cost-reopened.xml`: what Project writes for a real cost resource, and
 whether it opens its own file right. Step 1b logs the type each cost resource
 opened as and, when it opened as cost, sets it to work and back.
+
+### 3.13 Run 2e: how Project saves a cost resource
+
+Run 2e ran macro 2e (its log says `Macro version 2e`). The probe settled the
+encoding:
+
+- Project saves its own cost resource as **`Type` 0 with `IsCostResource` 1**,
+  with no `MaxUnits`, rates or work, and opens that file again as a cost
+  resource (VBA type 2).
+- The assignment has no `Units`; `Cost` holds the amount (50000 for $500) and
+  `Work` an internal value (`PT0H3M0S` for $500, `PT0H3M36S` for $600) that is
+  not work.
+- Opened again, the assignment's amount read as 0 until the macro set it: the
+  import does not keep it, so the macro's step 4 is still needed.
+
+Given `Type` 1 with `IsCostResource` 1 (the run 2c to 2e inputs), Project opened
+*Travel* as a **work** resource (VBA type 0). Setting it to cost raised no error
+but did not take, so the added assignment got work and its amount was refused.
+None of the 5 R results went into the answer key.
+
+PlanEngine and the generator now write a cost resource the way Project does
+(`Type` 0, `IsCostResource` 1, no units, rates or work; no `Units` or `Work` on
+its assignments), and the reader ignores a cost assignment's `Work`. Run 2f runs
+the 5 R cases with those inputs; macro 2f leaves a resource that opened as cost
+alone and logs when a type change does not take.
 
 ## 4. Fields compared and tolerances
 
