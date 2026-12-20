@@ -13,6 +13,7 @@ public enum Scheduler {
         run.run()
         run.apply(to: &project)
         EarnedValueCalculator.apply(to: &project)
+        FormulaCalculator.apply(to: &project)
     }
 }
 
@@ -563,7 +564,10 @@ struct SchedulingRun {
                 // A late finish at the start of working time is shown at the end of the
                 // previous working time (K-006: 4 March 17:00, not 5 March 08:00); a
                 // milestone keeps the time itself (X-014).
-                lateEnd = taskClock[task].previousWorkingEnd(finishCeiling)
+                // Without a task calendar, the end of the last working time on any of its
+                // resources' calendars (R-004); with one, on the task calendar (X-004).
+                lateEnd = item.calendarUID == nil ? taskClock[task].previousWorkingEnd(finishCeiling)
+                    : taskClock[task].base.previousWorkingEnd(finishCeiling)
             }
             var late = start(of: task, toFinishAt: lateEnd)
             if let ceiling = startCeiling, ceiling < late {

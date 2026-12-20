@@ -113,7 +113,7 @@ enum Conformance {
 
     /// Case families whose phase PlanEngine does not calculate yet (CONFORMANCE 3.2):
     /// their inputs may hold elements the reader keeps without using.
-    static let pendingFamilies: Set<String> = ["Y", "F", "P"]
+    static let pendingFamilies: Set<String> = ["P"]
 
     /// Every .xml file under a folder, in name order.
     static func xmlFiles(under folder: URL) -> [URL] {
@@ -243,11 +243,56 @@ enum Conformance {
                 throw Failure("\(name): bad split dates")
             }
             project.splitTask(try task(arg(0)), from: from, to: to)
-        case "recurring", "consolidate":
-            // Phases 6 and 8: not calculated by PlanEngine yet; the differences are reported.
+        case "recurring":
+            let minutes = Int(try arg(1)) ?? 60
+            let (rule, end) = try recurrence(try arg(2), in: name)
+            guard project.insertRecurringTask(name: try arg(0), duration: PlanDuration(minutes: minutes, unit: .hours),
+                                              rule: rule, from: project.startDate, end: end) != nil else {
+                throw Failure("\(name): the recurrence gave no dates")
+            }
+        case "consolidate":
+            // Phase 8: not calculated by PlanEngine yet; the differences are reported.
             break
         default:
             throw Failure("\(name): unknown action \(action.kind)")
+        }
+    }
+
+    /// "daily/2/count=5", "weekly/1/Mon+Wed/count=6", "weekly/1/Fri/until=2026-04-03",
+    /// "monthly/1/day=15/count=4", "monthly/1/first=Mon/count=3" (generate.py, RECURRING).
+    static func recurrence(_ spec: String, in name: String) throws -> (RecurrenceRule, RecurrenceEnd) {
+        let parts = spec.split(separator: "/").map(String.init)
+        guard parts.count >= 3, let every = Int(parts[1]) else { throw Failure("\(name): bad recurrence \(spec)") }
+        let weekdays: [String: Weekday] = ["Sun": .sunday, "Mon": .monday, "Tue": .tuesday, "Wed": .wednesday,
+                                           "Thu": .thursday, "Fri": .friday, "Sat": .saturday]
+        let endText = parts[parts.count - 1]
+        let end: RecurrenceEnd
+        if endText.hasPrefix("count="), let n = Int(endText.dropFirst(6)) {
+            end = .after(occurrences: n)
+        } else if endText.hasPrefix("until=") {
+            let ymd = endText.dropFirst(6).split(separator: "-").compactMap { Int($0) }
+            guard ymd.count == 3 else { throw Failure("\(name): bad end in \(spec)") }
+            end = .on(WallTime(year: ymd[0], month: ymd[1], day: ymd[2]))
+        } else {
+            throw Failure("\(name): no end in \(spec)")
+        }
+        switch parts[0] {
+        case "daily":
+            return (.daily(every: every), end)
+        case "weekly":
+            let days = Set(parts[2].split(separator: "+").compactMap { weekdays[String($0)] })
+            return (.weekly(every: every, on: days), end)
+        case "monthly":
+            let detail = parts[2].split(separator: "=").map(String.init)
+            guard detail.count == 2 else { throw Failure("\(name): bad month rule in \(spec)") }
+            if detail[0] == "day", let day = Int(detail[1]) { return (.monthlyDay(every: every, day: day), end) }
+            let ordinals = ["first": 1, "second": 2, "third": 3, "fourth": 4, "last": 5]
+            guard let ordinal = ordinals[detail[0]], let weekday = weekdays[detail[1]] else {
+                throw Failure("\(name): bad month rule in \(spec)")
+            }
+            return (.monthlyWeekday(every: every, ordinal: ordinal, weekday: weekday), end)
+        default:
+            throw Failure("\(name): bad recurrence \(spec)")
         }
     }
 
@@ -259,16 +304,27 @@ enum Conformance {
         var tasks: [String: [String: String]] = [:]
         var resources: [String: [String: String]] = [:]
         var assignments: [String: [String: String]] = [:]
+        /// Custom field values by task name and field number, and the fields with formulas.
+        var customs: [String: [Int: String]] = [:]
+        var formulaFields: [Int: String] = [:]
 
         init(xml data: Data) throws {
             let root = try XMLItem.parse(data)
             project = Expected.leaves(root)
+            for node in root.child("ExtendedAttributes")?.children(named: "ExtendedAttribute") ?? [] {
+                if let id = node.int("FieldID"), let formula = node.string("Formula"), !formula.isEmpty {
+                    formulaFields[id] = node.string("FieldName") ?? "\(id)"
+                }
+            }
             var taskNames: [Int: String] = [:]
             for node in root.child("Tasks")?.children(named: "Task") ?? [] {
                 // UID 0 is Project's own summary row for the whole plan.
                 guard let uid = node.int("UID"), uid != 0, let name = node.string("Name"), !name.isEmpty else { continue }
                 taskNames[uid] = name
                 tasks[name] = Expected.leaves(node)
+                for attribute in node.children(named: "ExtendedAttribute") {
+                    if let id = attribute.int("FieldID") { customs[name, default: [:]][id] = attribute.string("Value") ?? "" }
+                }
             }
             var resourceNames: [Int: String] = [:]
             for node in root.child("Resources")?.children(named: "Resource") ?? [] {
@@ -339,6 +395,12 @@ enum Conformance {
             checker.money(fields, "Cost", task.cost)
             checker.money(fields, "ActualCost", task.actualCost)
             checker.earnedValue(fields, task.earnedValue, variances: ["CV"])
+            // Formula custom fields (phase 7, SPEC 5.12); Project leaves zero, empty and
+            // false values out.
+            for (id, fieldName) in expected.formulaFields.sorted(by: { $0.key < $1.key }) {
+                checker.custom("Custom \(fieldName)", want: expected.customs[task.name]?[id],
+                               have: task.customValues[id]?.value, money: fieldName.hasPrefix("Cost"))
+            }
         }
         for name in expected.tasks.keys.sorted() where !project.tasks.contains(where: { $0.name == name }) {
             checker.item = name
@@ -428,6 +490,16 @@ enum Conformance {
             guard let text = fields[field], let tenths = Double(text) else { return }
             let want = Int((tenths / 10).rounded())
             if want != value { differ(field, Conformance.hours(want), Conformance.hours(value)) }
+        }
+
+        func custom(_ field: String, want: String?, have: String?, money: Bool) {
+            if want == have { return }
+            if let w = want, let h = have {
+                if let a = Double(w), let b = Double(h), abs(a - b) <= (money ? 1 : 0.01) { return }
+                if let a = WallTime(iso8601: w), let b = WallTime(iso8601: h), a == b { return }
+                if let a = XSDDuration.minutes(w), let b = XSDDuration.minutes(h), a == b { return }
+            }
+            differ(field, want ?? "none", have ?? "none")
         }
 
         func flag(_ fields: [String: String], _ field: String, _ value: Bool) {

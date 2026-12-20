@@ -234,6 +234,13 @@ public enum MSPDIWriter {
         }
         if !task.notes.isEmpty { owned.append(XMLItem.leaf("Notes", task.notes)) }
         for link in task.predecessors { owned.append(predecessorLink(link)) }
+        if task.isRecurring { owned.append(XMLItem.leaf("Recurring", true)) }
+        for fieldID in task.customValues.keys.sorted() {
+            guard let stored = task.customValues[fieldID] else { continue }
+            var children = [XMLItem.leaf("FieldID", fieldID), XMLItem.leaf("Value", stored.value)]
+            if let format = stored.durationFormat { children.append(XMLItem.leaf("DurationFormat", format)) }
+            owned.append(XMLItem("ExtendedAttribute", children: children))
+        }
         for number in task.baselines.keys.sorted() {
             if let baseline = task.baselines[number] { owned.append(self.baseline(baseline, number: number)) }
         }

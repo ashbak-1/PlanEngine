@@ -42,7 +42,7 @@ public enum MSPDIReader {
         "ActualStart", "ActualFinish", "ActualDuration", "RemainingDuration", "ConstraintType", "CalendarUID",
         "ConstraintDate", "Deadline", "Notes", "PredecessorLink", "Baseline", "Manual", "Active", "IgnoreResourceCalendar",
         "LevelingDelay", "LevelingDelayFormat", "FixedCost", "FixedCostAccrual", "Cost", "ActualCost", "RemainingCost",
-        "PhysicalPercentComplete", "EarnedValueMethod", "ACWP", "BCWS", "BCWP", "CV",
+        "PhysicalPercentComplete", "EarnedValueMethod", "ACWP", "BCWS", "BCWP", "CV", "ExtendedAttribute", "Recurring",
     ]
     static let taskDropped: Set<String> = [
         "WBS", "WBSLevel", "Stop", "Resume", "ResumeValid", "OverAllocated", "StartVariance", "FinishVariance",
@@ -141,6 +141,14 @@ private struct Reading {
         project.multipleCriticalPaths = root.bool("MultipleCriticalPaths") ?? false
         project.currencySymbol = root.string("CurrencySymbol") ?? "$"
         project.passThrough = SchemaOrder.keep(root, order: MSPDISchema.projectOrder, owned: MSPDIReader.projectOwned)
+        // Custom field definitions stay in the file as they were; PlanEngine reads
+        // them for their formulas (SPEC 5.12).
+        for node in root.child("ExtendedAttributes")?.children(named: "ExtendedAttribute") ?? [] {
+            guard let fieldID = node.int("FieldID") else { continue }
+            let formula = node.string("Formula").flatMap { $0.isEmpty ? nil : $0 }
+            project.customFields.append(CustomField(fieldID: fieldID, name: node.string("FieldName") ?? "",
+                                                    alias: node.string("Alias") ?? "", formula: formula))
+        }
 
         var calendars: [ProjectCalendar] = []
         for node in root.child("Calendars")?.children(named: "Calendar") ?? [] {
@@ -401,6 +409,11 @@ private struct Reading {
             }
             task.baselines[number] = baseline(baselineNode)
         }
+        for attribute in node.children(named: "ExtendedAttribute") {
+            guard let fieldID = attribute.int("FieldID") else { continue }
+            task.customValues[fieldID] = CustomValue(attribute.string("Value") ?? "", durationFormat: attribute.int("DurationFormat"))
+        }
+        task.isRecurring = node.bool("Recurring") ?? false
         task.passThrough = kept
         return task
     }

@@ -190,6 +190,11 @@ public struct PlanTask: Identifiable, Hashable, Sendable {
     /// Entered by hand for earned value; 0 to 100 (SPEC 5.9).
     public var physicalPercentComplete: Int
     public var earnedValueMethod: EarnedValueMethod
+    /// Values in custom fields by Project field number (SPEC 5.12); formula fields
+    /// are recalculated with the schedule.
+    public var customValues: [Int: CustomValue]
+    /// The summary row of a recurring task (SPEC 7, phase 6).
+    public var isRecurring: Bool
     /// Where the work stops and for how long (SPEC 6.15). Not saved in Project XML
     /// yet: Project keeps splits in timephased data.
     public var splits: [TaskSplit]
@@ -247,6 +252,8 @@ public struct PlanTask: Identifiable, Hashable, Sendable {
         self.physicalPercentComplete = 0
         self.earnedValueMethod = .percentComplete
         self.splits = []
+        self.customValues = [:]
+        self.isRecurring = false
         self.passThrough = []
         self.start = start
         self.finish = start
@@ -586,6 +593,8 @@ public struct Project: Hashable, Sendable {
     public var finishDate: WallTime
     // Calculated
     public var scheduleWarnings: [PlanWarning]
+    /// Custom field definitions and their formulas (SPEC 5.12).
+    public var customFields: [CustomField]
 
     public init(name: String = "New Plan", startDate: WallTime) {
         self.name = name
@@ -613,6 +622,7 @@ public struct Project: Hashable, Sendable {
         self.passThrough = []
         self.finishDate = startDate
         self.scheduleWarnings = []
+        self.customFields = []
     }
 
     public var unitSizes: UnitSizes {

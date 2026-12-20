@@ -705,6 +705,29 @@ split this is the rate times the work, and the % complete share of it (5.6).
 `AvailableTo`, `AvailableUnits`). They do not move work: in the C family Project
 scheduled work on a day with none available. They decide over-allocation (5.7).
 
+### 5.12 Custom fields and formulas (phase 7)
+
+Custom field definitions (`ExtendedAttributes` under the project: `FieldID`,
+`FieldName`, `Alias`, `Formula`) are kept as they were in the file. A task's
+values (`ExtendedAttribute`: `FieldID`, `Value`, `DurationFormat`) are read and
+written by field number. After every reschedule each field with a formula is
+recalculated for every task that is not a summary (Project leaves summary rows
+out unless told otherwise). Formulas are VBA-style expressions: numbers, "text",
+`[Field]` or `[MSPJnnnnnnnnn]` (saved formulas name fields by number), `+ - * /
+\ ^ Mod & = <> < > <= >= And Or Not`, and the functions IIf, Switch, Choose,
+ProjDateAdd, ProjDateSub, ProjDateDiff (on the project calendar), DateDiff,
+DateAdd, Year, Month, Day, Weekday, Format, UCase, LCase, Trim, Len, Left,
+Right, Mid, InStr, CStr, CDbl, Val, Abs, Int, Fix, Sgn, Sqr, Round. Durations,
+slack and work are minutes; money is currency units; `,` or `;` separates
+arguments.
+
+Values are saved the way Project saved them in the F family: numbers without
+trailing zeros (330, 2.5), costs in cents, flags as 1, durations as XML durations
+with format 21, dates as dates; a zero, empty or false value is left out. A
+formula PlanEngine can't calculate leaves its values as they were and gives a
+warning. Definitions made in PlanEngine are not saved yet (there is no editor
+for them).
+
 ### 6.13 Fixed-duration work on people's calendars (phase 5)
 
 Run 2b, R-004: a fixed-duration task of 2 weeks with two people at 50% saved
@@ -793,6 +816,17 @@ units on any day. It is an explicit command, not part of every reschedule.
 6. Nothing is split.
 
 Clearing levelling sets every delay back to 0.
+
+### 7.6 Recurring tasks (phase 6)
+
+`insertRecurringTask` adds, at the end of the plan, a summary row marked
+`Recurring` with one subtask per occurrence named "Name 1", "Name 2" and so on,
+each Start No Earlier Than its date at the default start time, with the given
+duration. Rules, as in Project's dialog: every n days; every n weeks on chosen
+days; day d of every n months (the last day in a shorter month); the first to
+fourth or last weekday of every n months; ending after n occurrences or on a
+date. An occurrence on a non-working day moves to the next working day
+**[verify]** (Y-006, run 2f: the Y family has no Project results yet).
 
 ## 8. CSV export
 
