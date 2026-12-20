@@ -29,10 +29,17 @@ Attribute VB_Name = "PlanKitConformance"
 
 Option Explicit
 
+' Printed in run-log.txt and shown on the first box, so a run made with an older
+' copy of this macro shows up (run 2d ran the run 2c macro: docs/PROJECT-BATCH.md).
+Private Const MacroVersion As String = "2e"
+' Project's PjResourceTypes values, as numbers.
+Private Const ResourceTypeWork As Long = 0
+Private Const ResourceTypeCost As Long = 2
+
 Public Sub RunPlanKitCases()
     Dim folder As String
     folder = InputBox("Folder that holds manifest.csv and the case files (the Conformance\inputs folder):", _
-                      "PlanKit conformance", "C:\PlanKit\Conformance\inputs")
+                      "PlanKit conformance, macro " & MacroVersion, "C:\PlanKit\Conformance\inputs")
     If Len(folder) = 0 Then Exit Sub
     If Right$(folder, 1) <> "\" Then folder = folder & "\"
     If Len(Dir$(folder & "manifest.csv")) = 0 Then
@@ -57,6 +64,7 @@ Public Sub RunPlanKitCases()
     Open outDir & "run-log.txt" For Append As #logFile
     Print #logFile, "PlanKit conformance run, " & Format$(Now, "yyyy-mm-dd hh:nn:ss")
     Print #logFile, "Microsoft Project version " & Application.Version
+    Print #logFile, "Macro version " & MacroVersion
     Print #logFile, "Inputs: " & folder
 
     Dim lines() As String
@@ -64,6 +72,7 @@ Public Sub RunPlanKitCases()
 
     Dim i As Long, j As Long, caseName As String, passed As Long, failed As Long
     Application.DisplayAlerts = False
+    ProbeCostResource outDir, logFile
     i = 1 ' line 0 is the header
     Do While i <= UBound(lines)
         caseName = FieldAt(lines(i), 0)
@@ -163,6 +172,11 @@ Private Function RunCase(folder As String, outDir As String, caseName As String,
         End Select
     Next k
 
+    stage = "enter physical % complete again"
+    Dim physical As String
+    physical = ReenterPhysical(folder & caseName & ".xml")
+    If Len(physical) > 0 Then notes = notes & "; " & physical
+
     stage = "calculate"
     CalculateProject
     stage = "save as XML"
@@ -207,7 +221,7 @@ End Function
 Private Function RepairImport(path As String) As String
     Dim doc As Object, node As Object, dateNode As Object, fmtNode As Object, person As Object
     Dim t As Task, a As Assignment, r As Resource, refused As String, ok As Boolean, needed As Boolean
-    Dim units As Long, costs As Long, durations As Long, constraints As Long, types As Long
+    Dim units As Long, costs As Long, durations As Long, constraints As Long, types As Long, opened As String
     Dim taskUID As Long, resourceUID As Long, value As Double, stored As Double, fmt As Long, kind As Long
 
     Set doc = CreateObject("MSXML2.DOMDocument.6.0")
@@ -257,15 +271,22 @@ Private Function RepairImport(path As String) As String
         End If
     Next node
 
-    ' 1b. Make each cost resource a cost resource. Project's schema has Type 0 and 1
-    ' only; a file that says Type 2 opens as a work resource marked as cost, so a
-    ' cost assignment added again gets work instead of an amount (run 2c). With its
-    ' assignments removed in step 1 the type can be changed.
+    ' 1b. Make each cost resource a cost resource. Runs 2b to 2d opened Travel marked
+    ' as cost, yet the assignment added again in step 4 got work and Project refused
+    ' its amount. With its assignments removed in step 1 the type can be changed: a
+    ' resource that did not open as cost is made cost; one that did is set to work
+    ' and back to cost, the way a person would reset it. The log says which type
+    ' Project opened it as (0 work, 1 material, 2 cost).
     For Each node In doc.SelectNodes("/p:Project/p:Resources/p:Resource[p:IsCostResource='1' or p:Type='2']")
         Set r = ResourceByUID(CLng(node.SelectSingleNode("p:UID").Text))
         If Not r Is Nothing Then
-            If r.Type <> pjResourceTypeCost Then
-                If PutBack(r, "Type", pjResourceTypeCost, r.Name & " resource type", refused) Then types = types + 1
+            opened = opened & "; " & r.Name & " opened as resource type " & r.Type
+            If r.Type <> ResourceTypeCost Then
+                If PutBack(r, "Type", ResourceTypeCost, r.Name & " resource type", refused) Then types = types + 1
+            ElseIf PutBack(r, "Type", ResourceTypeWork, r.Name & " resource type (to work)", refused) Then
+                If PutBack(r, "Type", ResourceTypeCost, r.Name & " resource type (back to cost)", refused) Then
+                    types = types + 1
+                End If
             End If
         End If
     Next node
@@ -352,9 +373,101 @@ Private Function RepairImport(path As String) As String
     If types > 0 Then result = result & ", cost resource types " & types
     If costs > 0 Then result = result & ", cost assignments " & costs
     If Len(result) > 0 Then result = "put back after import: " & Mid$(result, 3)
-    result = result & refused
+    result = result & opened & refused
     If Left$(result, 2) = "; " Then result = Mid$(result, 3)
     RepairImport = result
+End Function
+
+' What Project itself writes for a cost resource, and whether it opens its own file
+' the same way. In runs 2b to 2d an input's cost resource opened with its added
+' assignment as work and its amount refused (CONFORMANCE.md, 3.10). This makes a
+' one-task plan with a $500 cost resource assignment, saves _probe-cost.xml,
+' opens that file again, sets $600 and saves _probe-cost-reopened.xml. The log's
+' "probe" line says what happened at each step. Neither file is a case: the
+' checks and the answer key ignore them.
+Private Sub ProbeCostResource(outDir As String, logFile As Integer)
+    Dim stage As String, notes As String, isOpen As Boolean
+    Dim p As Project, t As Task, r As Resource, a As Assignment
+    On Error GoTo Failed
+
+    stage = "new plan"
+    Set p = Projects.Add(DisplayProjectInfo:=False)
+    isOpen = True
+    p.Activate
+    stage = "add task"
+    Set t = p.Tasks.Add("Job")
+    t.Manual = False
+    t.Duration = 480
+    stage = "add cost resource"
+    Set r = p.Resources.Add("Travel")
+    r.Type = ResourceTypeCost
+    stage = "assign"
+    Set a = t.Assignments.Add(ResourceID:=r.ID)
+    notes = "made as type " & r.Type & ", work " & a.Work
+    stage = "set $500"
+    a.Cost = 500
+    notes = notes & ", cost " & a.Cost
+    stage = "save _probe-cost.xml"
+    FileSaveAs Name:=outDir & "_probe-cost.xml", FormatID:="MSProject.xml"
+    FileCloseEx Save:=pjDoNotSave
+    isOpen = False
+
+    stage = "open _probe-cost.xml again"
+    If Not FileOpenEx(Name:=outDir & "_probe-cost.xml", FormatID:="MSProject.xml", _
+                      DoNotLoadFromEnterprise:=True) Then
+        Err.Raise vbObjectError + 1, , "Project did not open the file"
+    End If
+    isOpen = True
+    Set t = ActiveProject.Tasks(1)
+    Set r = ActiveProject.Resources(1)
+    Set a = t.Assignments(1)
+    notes = notes & "; opened again as type " & r.Type & ", work " & a.Work & ", cost " & a.Cost
+    stage = "set $600"
+    a.Cost = 600
+    notes = notes & ", set to " & a.Cost
+    stage = "save _probe-cost-reopened.xml"
+    FileSaveAs Name:=outDir & "_probe-cost-reopened.xml", FormatID:="MSProject.xml"
+    FileCloseEx Save:=pjDoNotSave
+    isOpen = False
+    Print #logFile, "probe" & vbTab & "cost resource: " & notes
+    Exit Sub
+
+Failed:
+    Print #logFile, "probe" & vbTab & "cost resource stopped at " & stage & ": " & Err.Description & _
+                    IIf(Len(notes) > 0, " (" & notes & ")", "")
+    Resume CloseUp
+CloseUp:
+    On Error Resume Next
+    If isOpen Then FileCloseEx Save:=pjDoNotSave
+End Sub
+
+' Run 2 saved BCWP 0 on every task measured by physical % complete, even at 60%
+' (E-004, E-014), while the field itself kept 60. A value read from the file may
+' not reach Project's earned value calculation, so after the case's edits each
+' physical % complete the file sets is typed again, the way a person enters it:
+' cleared, then set. Returns what it entered, for the log.
+Private Function ReenterPhysical(path As String) As String
+    Dim doc As Object, node As Object, t As Task, value As Long, entered As Long, refused As String
+    Set doc = CreateObject("MSXML2.DOMDocument.6.0")
+    doc.async = False
+    doc.validateOnParse = False
+    doc.setProperty "SelectionLanguage", "XPath"
+    doc.setProperty "SelectionNamespaces", "xmlns:p='http://schemas.microsoft.com/project'"
+    If Not doc.Load(path) Then Exit Function
+    For Each node In doc.SelectNodes("/p:Project/p:Tasks/p:Task[p:PhysicalPercentComplete and p:PhysicalPercentComplete!='0']")
+        Set t = TaskByUID(CLng(node.SelectSingleNode("p:UID").Text))
+        If Not t Is Nothing Then
+            value = CLng(node.SelectSingleNode("p:PhysicalPercentComplete").Text)
+            If PutBack(t, "PhysicalPercentComplete", 0, t.Name & " physical % complete", refused) Then
+                If PutBack(t, "PhysicalPercentComplete", value, t.Name & " physical % complete", refused) Then
+                    entered = entered + 1
+                End If
+            End If
+        End If
+    Next node
+    If entered > 0 Then ReenterPhysical = "physical % complete entered again " & entered
+    ReenterPhysical = ReenterPhysical & refused
+    If Left$(ReenterPhysical, 2) = "; " Then ReenterPhysical = Mid$(ReenterPhysical, 3)
 End Function
 
 ' Sets a property; if Project refuses, notes why and returns False.
@@ -398,6 +511,7 @@ Private Function AddCostAssignment(t As Task, resourceUID As Long, node As Objec
         Exit Function
     End If
     On Error GoTo 0
+    If a.Work > 0 Then refused = refused & "; " & t.Name & " " & r.Name & " assignment added with work " & a.Work & " min"
     If Not node.SelectSingleNode("p:Cost") Is Nothing Then
         AddCostAssignment = PutBack(a, "Cost", Val(node.SelectSingleNode("p:Cost").Text) / 100, _
                                      t.Name & " cost (resource type " & r.Type & ")", refused)

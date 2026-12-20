@@ -50,29 +50,35 @@ minutes the first time, then a few minutes per run.
   type `Y*` in the second box: for each case it shows what to enter, then opens
   the Recurring Task Information dialog. Enter exactly what it showed and OK.
 
-## Run 2d: the 5 cost-resource cases and the Y cases (December 2026)
+## Run 2e: the 5 cost-resource cases, E and Y (December 2026)
 
-Run 2c showed why the 5 cost-resource cases open wrong: their input files said
-`Type` 2, which Project's schema does not have, so Project opened *Travel* as a
-work resource (CONFORMANCE.md, 3.10). Those 5 input files are corrected and the
-macro can now also turn the resource back into a cost resource.
+Run 2d ran the previous copy of the macro (its log has the old wording), so
+its results were set aside (CONFORMANCE.md, 3.12). From run 2e the macro shows
+its version on its first box and in `run-log.txt`.
 
 1. Replace the 5 files `R-001.xml`, `R-005.xml`, `R-012.xml`, `R-015.xml` and
    `R-019.xml` in `C:\PlanKit\Conformance\inputs` with the ones in the pack.
-2. Re-import the macro: Developer > Visual Basic, right-click
-   *PlanKitConformance* > Remove (don't export), then File > Import File… and
-   pick the new `PlanKitConformance.bas`.
-3. Run the macro and type this in the second box:
+2. **Remove every old copy of the macro.** Developer > Visual Basic. In the
+   Project pane on the left, open every project listed (*ProjectGlobal* and any
+   open plan) and its *Modules* folder. Right-click each module whose name
+   starts with *PlanKitConformance* (also *PlanKitConformance1* and so on) >
+   Remove > No (don't export). Then click *ProjectGlobal*, File > Import
+   File…, and pick the new `PlanKitConformance.bas`. There should now be one
+   *PlanKitConformance* under *ProjectGlobal > Modules*. Close the editor.
+3. Run the macro. **The first box's title must say "macro 2e"**; if it doesn't,
+   cancel and repeat step 2. Second box:
    `R-001,R-005,R-012,R-015,R-019`
-4. Run it again and type `Y*` for the 6 interactive recurring-task cases
+4. Run it again and type `E*` (22 earned value cases, about 2 minutes).
+5. Run it again and type `Y*` for the 6 interactive recurring-task cases
    (about 5 minutes; see "Run 2 and later" above).
-5. Zip the `project` folder and upload it.
+6. Zip the `project` folder and upload it.
 
-In the log, `put back after import: durations 1, cost assignments 1` is
-expected on those 5 cases. `cost resource types 1` means Project still opened
-the resource as work and the macro changed it; that is fine. A line with
-`not put back`, `not added` or `not removed` means Project would not take a
-value; send the log as usual.
+Each run starts with a `probe` line in the log and saves `_probe-cost.xml` and
+`_probe-cost-reopened.xml`: a cost resource Project made itself, saved and
+opened again. They're not cases; send them with the rest. On the 5 R cases
+the log also says which type *Travel* opened as. A line with `not put back`,
+`not added` or `not removed` means Project would not take a value; send the
+log as usual.
 
 ## Run
 

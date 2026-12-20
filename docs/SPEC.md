@@ -244,7 +244,7 @@ dropped.
 | `Manual` | `isManual`; for a manual task the reader keeps `Start` as `manualStart`. Written right after `Active`'s place, and only for manual tasks |
 | `IgnoreResourceCalendar` | `ignoresResourceCalendars` (6.6) |
 | `LevelingDelay`, `LevelingDelayFormat` | `levelingDelay`. In tenths of a minute whatever the format, as Project 16 writes it (Project run 1: 3 elapsed days is `43200` with format 8), not in the format's unit as Microsoft's example page shows |
-| `FixedCost`, `FixedCostAccrual` | `fixedCost`, `fixedCostAccrual` (1 start, 2 prorated, 3 end) |
+| `FixedCost`, `FixedCostAccrual` | `fixedCost`, `fixedCostAccrual` (1 start, 2 end, 3 prorated: Project 16's `PjAccrueAt` values, not the order on Microsoft's element page; Project run 2, family E) |
 | `Cost`, `ActualCost`, `RemainingCost` | written, calculated (5.6) |
 | `PredecessorLink` | `predecessors` (see 4.5) |
 | `Baseline` | `baselines` (see 4.6) |
@@ -442,8 +442,17 @@ Project XML elements `BaselineForEarnedValue`, `DefaultTaskEVMethod`,
   date: per-use costs and start-accrued fixed cost at the baseline start; the
   rest spread evenly over the baseline's working time on the task calendar;
   end-accrued fixed cost at the baseline finish.
-- BCWP (earned value) = BAC × the task's % complete, or its physical %
-  complete when its method is physical % complete.
+- BCWP (earned value) = the baseline cost accrued at the earned share of the
+  way through the baseline: per-use costs and start-accrued fixed cost once
+  anything is earned (E-002: all of a start-accrued fixed cost at 30%), the
+  spread part in proportion, end-accrued fixed cost at 100%. The earned share
+  counts only progress made by the measuring date: nothing before the actual
+  start (E-005, E-009, E-017); with % complete, the working time done by then
+  over the task's span, up to its % complete (E-011: 100% of a 7-day task
+  measured after 3 days earns 3/7); with physical % complete, all of it once
+  the task has started **[verify]**: run 2 saved BCWP 0 for every task measured
+  by physical % complete (E-004, E-014), which run 2e checks by typing the
+  value again in Project.
 - ACWP = the actual cost that had accrued by the measuring date, spread the
   same way from the actual start to where progress has reached (the actual
   finish, or the actual start plus % complete of the task's working span).

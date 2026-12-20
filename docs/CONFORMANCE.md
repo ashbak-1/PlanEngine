@@ -334,7 +334,8 @@ A real cost resource never carries work, so Project had opened *Travel* as a
 work resource marked as cost. The inputs said `Type` 2. Microsoft's general
 Type element page lists 2 for cost, but the Resources schema allows only 0 and
 1 and marks a cost resource with `IsCostResource`; Project itself saves one as
-`Type` 1 with `IsCostResource` 1. That also explains run 2b: the imported
+`Type` 1 with `IsCostResource` 1 (but see 3.12: that was read from these
+damaged files, not from a cost resource Project made). That also explains run 2b: the imported
 assignment had units 0 on what Project treated as work, so the task's duration
 became 0.
 
@@ -345,7 +346,51 @@ Project). PlanKit still reads `Type` 2 as cost. Only the 5 R inputs changed.
 The macro also makes each cost resource a cost resource after removing its
 assignments, in case Project still opens it as work, and logs the resource
 type if an amount is refused. None of the 5 results went into the answer key;
-they are run again in run 2d.
+they are run again in run 2e (3.12).
+
+### 3.11 Earned value against the E results (December 2026)
+
+Fixed costs: the 21 E results only fit if Project's `FixedCostAccrual` codes are
+1 start, 2 end, 3 prorated (its `PjAccrueAt` values). Microsoft's element page
+gives 2 prorated, 3 end, and PlanKit followed it. With the page's order, a
+prorated task 30% done would have $0 actual cost and an end-accrued one 30%
+(E-002, E-007, E-019); with Project's order every result agrees. Every
+resource Project saved has `AccrueAt` 3, its default of prorated, which fits
+too. PlanKit now reads and writes 1 start, 2 end, 3 prorated (SPEC 4.4). The
+generated files are unchanged; the manifest's descriptions now say what each
+file's code means.
+
+BCWP: Project earns the baseline the way it was planned to accrue, and only
+for progress made by the status date (SPEC 5.9). That explains E-002, E-005,
+E-009, E-011 and E-017.
+
+Physical % complete: Project saved BCWP 0 for every task measured by physical
+% complete, even at 60% (E-004, E-014), though the field kept 60. That may be
+the value not reaching Project's calculation when it comes from a file, so the
+macro now types each physical % complete again after the case's edits, and
+run 2e runs the E family again (run 2d did not: 3.12).
+
+### 3.12 Project run 2d (2026-12-20): an older macro
+
+The 5 R cases were run again, but the log has the run 2c macro's wording: the
+refused amount without "(resource type N)" and no "cost resource types". The
+run 2d macro was not the one that ran (most likely the old module was still in
+Project). The results match run 2c apart from GUIDs and save times, so none
+went into the answer key. Whether the corrected inputs were used can't be told
+from the results: Project saved *Travel* as `Type` 1 with `IsCostResource` 1
+and no resource work either way.
+
+So two things are still open. Project's own way of saving a cost resource has
+not been seen; 3.10 read it from these damaged files. And Project may have
+opened *Travel* as a cost resource all along, with the trouble in the
+assignment the macro adds again rather than in the resource.
+
+Run 2e settles both. The macro prints its version in the log and on its first
+box. Before the cases it makes a one-task plan with a $500 cost resource
+assignment, saves `_probe-cost.xml`, opens that again, sets $600 and saves
+`_probe-cost-reopened.xml`: what Project writes for a real cost resource, and
+whether it opens its own file right. Step 1b logs the type each cost resource
+opened as and, when it opened as cost, sets it to work and back.
 
 ## 4. Fields compared and tolerances
 
@@ -396,4 +441,5 @@ MPPKit is AGPL-3.0. PlanKit is MIT. To keep it that way:
 - Only generated plans are committed. They contain no real names or data.
 - Real plans stay on your machine.
 - Comparisons run on Linux runners; only the app builds and screenshots use
-  macOS minutes.
+  macOS runners. The repository is public (from 2026-12-20), so standard
+  GitHub-hosted runners are free; a private repository ran out of minutes.

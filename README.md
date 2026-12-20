@@ -6,6 +6,9 @@ in Swift and SwiftUI.
 PlanKit works with **Microsoft Project XML** (in Project: *File > Save As >
 XML Format*). It does not read or write `.mpp` files.
 
+> The repository is now **PlanEngine**; the Swift module is renamed from
+> PlanKit to PlanEngine in the next pull request.
+>
 > Status: early development. The specification is in
 > [docs/SPEC.md](docs/SPEC.md); how the code was written is recorded in
 > [CLEANROOM.md](CLEANROOM.md).
@@ -64,8 +67,9 @@ change it there if you need to).
   Linux): PlanKit must match every result Microsoft Project saved for the
   generated test plans; see [docs/CONFORMANCE.md](docs/CONFORMANCE.md).
 
-Engine and App comment their result on the pull request. macOS runners use
-ten times the Actions minutes of Linux runners on a private repository.
+Engine and App comment their result on the pull request. The repository is
+public, so GitHub's standard Linux and macOS runners cost nothing; on a private
+repository macOS runners would use ten times the Actions minutes of Linux.
 
 ## Licence
 

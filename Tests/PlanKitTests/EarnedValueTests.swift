@@ -137,4 +137,86 @@ final class EarnedValueTests: XCTestCase {
         XCTAssertEqual(back.t(a).earnedValue.bcwp, p.t(a).earnedValue.bcwp, accuracy: 0.001)
         XCTAssertEqual(back.resource(uid: pat)!.earnedValue.bcws, 2400, accuracy: 0.001)
     }
+
+    // Project run 2, family E (SPEC 5.9).
+
+    /// E-011: 100% of a 7-day task measured after 3 days earned 3/7 of its baseline.
+    func testOnlyProgressMadeByTheStatusDateIsEarned() {
+        var (p, a, _) = fiveDayTask()
+        p.setPercentComplete(a, 100)
+        p.setStatusDate(at(3, 17))
+        XCTAssertEqual(p.t(a).earnedValue.bcwp, 1600, accuracy: 0.001, "2 of the 5 days done by Tuesday evening")
+        XCTAssertEqual(p.assignments.first!.earnedValue.bcwp, 1600, accuracy: 0.001)
+        XCTAssertEqual(p.t(a).earnedValue.acwp, 1600, accuracy: 0.001)
+        p.setStatusDate(at(6, 17))
+        XCTAssertEqual(p.t(a).earnedValue.bcwp, 4000, accuracy: 0.001)
+    }
+
+    /// E-005, E-009, E-017: nothing is earned before the task's actual start.
+    func testNothingIsEarnedBeforeTheActualStart() {
+        var (p, a, _) = fiveDayTask()
+        p.setPercentComplete(a, 100)
+        p.setPhysicalPercentComplete(a, 60)
+        p.setStatusDate(at(27, 17, month: 2))
+        XCTAssertEqual(p.t(a).earnedValue.bcwp, 0, accuracy: 0.001)
+        p.setEarnedValueMethod(a, .physicalPercentComplete)
+        XCTAssertEqual(p.t(a).earnedValue.bcwp, 0, accuracy: 0.001)
+    }
+
+    func fixedCostTask(_ accrual: CostAccrual) -> (Project, Int) {
+        var a = 0
+        var p = plan { p in
+            a = p.add("A", 5)
+            p.edit(a) {
+                $0.fixedCost = 1000
+                $0.fixedCostAccrual = accrual
+            }
+        }
+        p.setBaseline(0)
+        p.setStatusDate(at(31, 17))
+        return (p, a)
+    }
+
+    /// E-002: a fixed cost charged at the start is all earned and all spent once the
+    /// task has started; E-019: a prorated one in proportion; E-007: one charged at
+    /// the end, neither until the task finishes.
+    func testFixedCostIsEarnedAndSpentByItsAccrual() {
+        var (p, a) = fixedCostTask(.start)
+        p.setPercentComplete(a, 30)
+        XCTAssertEqual(p.t(a).earnedValue.bcwp, 1000, accuracy: 0.001)
+        XCTAssertEqual(p.t(a).actualCost, 1000, accuracy: 0.001)
+
+        (p, a) = fixedCostTask(.prorated)
+        p.setPercentComplete(a, 30)
+        XCTAssertEqual(p.t(a).earnedValue.bcwp, 300, accuracy: 0.001)
+        XCTAssertEqual(p.t(a).actualCost, 300, accuracy: 0.001)
+
+        (p, a) = fixedCostTask(.end)
+        p.setPercentComplete(a, 30)
+        XCTAssertEqual(p.t(a).earnedValue.bcwp, 0, accuracy: 0.001)
+        XCTAssertEqual(p.t(a).actualCost, 0, accuracy: 0.001)
+        p.setPercentComplete(a, 100)
+        XCTAssertEqual(p.t(a).earnedValue.bcwp, 1000, accuracy: 0.001)
+        XCTAssertEqual(p.t(a).actualCost, 1000, accuracy: 0.001)
+    }
+
+    /// Project writes FixedCostAccrual 1 start, 2 end, 3 prorated (its PjAccrueAt
+    /// values): all 21 E results fit that and not Microsoft's element page.
+    func testFixedCostAccrualCodes() throws {
+        var p = try MSPDIReader.read(Data("""
+        <Project><StartDate>2026-03-02T08:00:00</StartDate><Tasks>\
+        <Task><UID>1</UID><ID>1</ID><Name>A</Name><Duration>PT8H0M0S</Duration><FixedCostAccrual>2</FixedCostAccrual></Task>\
+        <Task><UID>2</UID><ID>2</ID><Name>B</Name><Duration>PT8H0M0S</Duration><FixedCostAccrual>3</FixedCostAccrual></Task>\
+        <Task><UID>3</UID><ID>3</ID><Name>C</Name><Duration>PT8H0M0S</Duration><FixedCostAccrual>1</FixedCostAccrual></Task>\
+        </Tasks></Project>
+        """.utf8)).project
+        XCTAssertEqual(p.t(1).fixedCostAccrual, .end)
+        XCTAssertEqual(p.t(2).fixedCostAccrual, .prorated)
+        XCTAssertEqual(p.t(3).fixedCostAccrual, .start)
+        p.reschedule()
+        let xml = MSPDIWriter.xml(p)
+        XCTAssertTrue(xml.contains("<Name>A</Name>"))
+        let a = xml.components(separatedBy: "<Name>A</Name>")[1].components(separatedBy: "</Task>")[0]
+        XCTAssertTrue(a.contains("<FixedCostAccrual>2</FixedCostAccrual>"), "end is written as 2")
+    }
 }

@@ -150,17 +150,41 @@ struct EarnedValueCalculator {
         return clock.addWorking(started, Int((Double(span) * Double(task.percentComplete) / 100).rounded()))
     }
 
+    /// The share of the task earned by `date` (SPEC 5.9): with % complete, the part
+    /// of its progress made by then (E-011: 100% of a 7-day task measured after 3
+    /// days earns 3/7); with physical % complete, all of it once the task has
+    /// started by then **[verify]**. 0 before the actual start (E-005, E-009, E-017).
+    func earnedFraction(_ task: PlanTask, at date: WallTime?, on clock: WorkingTime) -> Double {
+        let whole = Double(task.earnedPercent) / 100
+        guard let date else { return whole }
+        guard let started = task.actualStart, date > started, whole > 0 else { return 0 }
+        if task.earnedValueMethod == .physicalPercentComplete { return whole }
+        guard let reached = progressReached(task, on: clock), date < reached else { return whole }
+        let span = clock.workingMinutes(from: started, to: max(started, task.actualFinish ?? task.finish))
+        guard span > 0 else { return whole }
+        return min(whole, Double(clock.workingMinutes(from: started, to: date)) / Double(span))
+    }
+
+    /// The baseline cost earned at `fraction` of the way through the baseline: up-front
+    /// amounts once anything is earned, the spread part in proportion, end amounts at
+    /// 100% (E-002: a start-accrued fixed cost is all earned at 30%).
+    func earned(_ planned: Accrual, fraction: Double) -> Double {
+        if fraction <= 0 { return 0 }
+        if fraction >= 1 { return planned.atStart + planned.spread + planned.atEnd }
+        return planned.atStart + planned.spread * fraction
+    }
+
     func taskValue(_ task: PlanTask, assignments: [Assignment], baseline number: Int, at date: WallTime?) -> EarnedValue {
         let baseline = task.baselines[number]
         let bac = baseline?.cost ?? 0
         var value = EarnedValue(bac: bac)
-        value.bcwp = bac * Double(task.earnedPercent) / 100
-        guard let date else { return value }
         let clock = clocks.base(task)
         let fixedAtStart = task.fixedCostAccrual == .start ? task.fixedCost : 0
         let fixedAtEnd = task.fixedCostAccrual == .end ? task.fixedCost : 0
+        let planned = Accrual(total: bac, upFront: perUse(assignments) + fixedAtStart, atEnd: fixedAtEnd)
+        value.bcwp = earned(planned, fraction: earnedFraction(task, at: date, on: clock))
+        guard let date else { return value }
         if let start = baseline?.start, let finish = baseline?.finish, bac != 0 {
-            let planned = Accrual(total: bac, upFront: perUse(assignments) + fixedAtStart, atEnd: fixedAtEnd)
             value.bcws = planned.accrued(from: start, to: max(start, finish), at: date, on: clock)
         }
         if let started = task.actualStart, let reached = progressReached(task, on: clock) {
@@ -175,10 +199,10 @@ struct EarnedValueCalculator {
         let baseline = assignment.baselines[number]
         let bac = baseline?.cost ?? 0
         var value = EarnedValue(bac: bac)
-        value.bcwp = bac * Double(task.earnedPercent) / 100
-        guard let date else { return value }
         let clock = clocks.base(task)
         let upFront = resources[assignment.resourceUID]?.perUseCost(units: assignment.units) ?? 0
+        value.bcwp = earned(Accrual(total: bac, upFront: upFront, atEnd: 0), fraction: earnedFraction(task, at: date, on: clock))
+        guard let date else { return value }
         let taskBaseline = task.baselines[number]
         if let start = baseline?.start ?? taskBaseline?.start, let finish = baseline?.finish ?? taskBaseline?.finish, bac != 0 {
             value.bcws = Accrual(total: bac, upFront: upFront, atEnd: 0)

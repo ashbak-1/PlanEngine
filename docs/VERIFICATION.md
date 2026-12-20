@@ -18,7 +18,7 @@ comparison with Project, over generated combinations of inputs, is
 |---|---|---|
 | Namespace `http://schemas.microsoft.com/project` (4.1) | Microsoft Learn, SaveVersion element page, example | Confirmed |
 | `TotalSlack` and `FreeSlack` in tenths of a minute (4.4) | Microsoft Learn, TotalSlack and FreeSlack element pages (9600 = 2 days of 8 hours) | Confirmed |
-| Resource `Type` values (4.7) | Microsoft Learn, Type element (multiple parents): 0 material, 1 work, 2 cost; the Resources schema (mspdi_pj12.xsd): 0 and 1 only, cost resources marked by `IsCostResource` | v1 wrote cost resources as 1; changed to 2 in v1.1; back to 1 after Project run 2c showed it opens Type 2 as a work resource |
+| Resource `Type` values (4.7) | Microsoft Learn, Type element (multiple parents): 0 material, 1 work, 2 cost; the Resources schema (mspdi_pj12.xsd): 0 and 1 only, cost resources marked by `IsCostResource` | v1 wrote cost resources as 1; changed to 2 in v1.1; back to 1 after Project run 2c showed it opens Type 2 as a work resource. [verify] What Project writes for a cost resource it made itself: run 2e's probe (CONFORMANCE 3.12) |
 | `LevelingDelay` value is in the unit of `LevelingDelayFormat` (4.4) | Microsoft Learn, LevelingDelay element page: 3 days written as `3` with format 7 | Followed, still worth checking in Project |
 
 ## Still to check in Microsoft Project
