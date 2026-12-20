@@ -451,7 +451,7 @@ Project XML elements `BaselineForEarnedValue`, `DefaultTaskEVMethod`,
   over the task's span, up to its % complete (E-011: 100% of a 7-day task
   measured after 3 days earns 3/7); with physical % complete, all of it once
   the task has started **[verify]**: run 2 saved BCWP 0 for every task measured
-  by physical % complete (E-004, E-014), which run 2d checks by typing the
+  by physical % complete (E-004, E-014), which run 2e checks by typing the
   value again in Project.
 - ACWP = the actual cost that had accrued by the measuring date, spread the
   same way from the actual start to where progress has reached (the actual
