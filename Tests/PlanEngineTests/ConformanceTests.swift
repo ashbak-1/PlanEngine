@@ -353,7 +353,8 @@ enum Conformance {
             }
             checker.minutes(fields, "Work", resource.work)
             checker.money(fields, "Cost", resource.cost)
-            checker.number(fields, "PeakUnits", resource.peakUnits, tolerance: 0.001)
+            // Project writes peak units to two decimals (C-004: 1.13 for 1.125).
+            checker.number(fields, "PeakUnits", resource.peakUnits, tolerance: 0.005)
             checker.flag(fields, "OverAllocated", resource.isOverallocated)
             checker.earnedValue(fields, resource.earnedValue, variances: ["SV", "CV"])
         }

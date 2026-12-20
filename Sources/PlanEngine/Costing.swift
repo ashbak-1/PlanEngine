@@ -61,7 +61,8 @@ struct WorkProfile {
 /// time (SPEC 5.6, 5.10).
 enum Costing {
     static func costs(of assignment: Assignment, resource: Resource?, task: PlanTask,
-                      profile: () -> WorkProfile?) -> (cost: Double, actual: Double) {
+                      taskStart: WallTime, taskFinish: WallTime,
+                      profile: () -> WorkProfile?, stopTime: () -> WallTime) -> (cost: Double, actual: Double) {
         let percent = Double(task.percentComplete) / 100
         let started = task.actualStart != nil || task.percentComplete > 0
         guard let resource, resource.type != .cost else {
@@ -83,12 +84,18 @@ enum Costing {
             let cost = amount(entry) + upFront
             return (cost, (started ? upFront : 0) + (cost - upFront) * percent)
         }
-        if entries.count == 1 && assignment.contour == .flat && task.splits.isEmpty { return flat(entries[0]) }
+        // An assignment that spans its task does its share of the work by % complete.
+        let spansTask = assignment.start == taskStart && assignment.finish == taskFinish
+        if entries.count == 1 && assignment.contour == .flat && task.splits.isEmpty && spansTask { return flat(entries[0]) }
         guard let shape = profile(), shape.length > 0 else { return flat(first) }
         // Regular and overtime work are spread alike, so each dated rate is charged on
         // the share of the work inside its dates (O-002: $6,216.11), and the actual
         // cost on the share done by the % complete point.
-        let stop = percent * Double(shape.length)
+        // Otherwise its actual work is what it had done by the point % complete has
+        // reached on the task's time (R-006: 40% of a 3-day task is 9.6 of the 16
+        // hours of someone off on day 3).
+        let stop = spansTask ? percent * Double(shape.length)
+            : task.percentComplete >= 100 ? Double(shape.length) : Double(shape.position(stopTime()))
         var cost = upFront
         var actual = started ? upFront : 0
         for entry in entries {

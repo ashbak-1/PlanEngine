@@ -563,7 +563,7 @@ struct SchedulingRun {
                 // A late finish at the start of working time is shown at the end of the
                 // previous working time (K-006: 4 March 17:00, not 5 March 08:00); a
                 // milestone keeps the time itself (X-014).
-                lateEnd = taskClock[task].base.previousWorkingEnd(finishCeiling)
+                lateEnd = taskClock[task].previousWorkingEnd(finishCeiling)
             }
             var late = start(of: task, toFinishAt: lateEnd)
             if let ceiling = startCeiling, ceiling < late {
@@ -710,9 +710,9 @@ struct SchedulingRun {
                     // what the resource can do there (R-004, R-011: a day of leave
                     // takes a day's work off).
                     let start = clock.nextWorkingStart(earlyStart[task])
-                    let end = clock.previousWorkingEnd(earlyFinish[task])
+                    let end = clock.previousWorkingEnd(item.actualFinish ?? earlyFinish[task])
                     project.assignments[index].start = start
-                    project.assignments[index].finish = item.actualFinish ?? max(start, end)
+                    project.assignments[index].finish = max(start, end)
                     if assignment.contour == .flat && assignment.overtimeWork == 0 && !item.isManual {
                         let available = clock.workingMinutes(from: earlyStart[task], to: earlyFinish[task])
                         project.assignments[index].work = Int((assignment.units * Double(available)).rounded())
@@ -722,15 +722,24 @@ struct SchedulingRun {
                     let own = assignment.contour != .flat || assignment.overtimeWork > 0
                         ? Scheduler.assignmentSpan(assignment) ?? length : length
                     project.assignments[index].start = start
-                    project.assignments[index].finish = item.actualFinish ?? clock.addWorking(start, own + gaps)
+                    // Done, an assignment still ends when its own work does (R-002: the
+                    // added person finished on the 6th, the task on the 10th).
+                    let end = clock.addWorking(start, own + gaps)
+                    project.assignments[index].finish = item.actualFinish.map { min($0, end) } ?? end
                 } else {
                     project.assignments[index].start = earlyStart[task]
                     project.assignments[index].finish = earlyFinish[task]
                 }
                 let placed = project.assignments[index]
-                let costs = Costing.costs(of: placed, resource: resource, task: item) {
+                let costs = Costing.costs(of: placed, resource: resource, task: item,
+                                          taskStart: earlyStart[task], taskFinish: earlyFinish[task]) {
                     WorkProfile(clock: clock, start: placed.start, finish: placed.finish,
                                 contour: placed.contour, splits: item.splits)
+                } stopTime: {
+                    // Where % complete has got to, on the task's own time (R-006).
+                    let base = self.taskClock[task].base
+                    return base.addWorking(self.earlyStart[task],
+                                           Int((Double(item.percentComplete) / 100 * Double(SchedulingRun.span(item))).rounded()))
                 }
                 project.assignments[index].cost = costs.cost
                 project.assignments[index].actualCost = costs.actual
@@ -807,7 +816,9 @@ struct SchedulingRun {
             }
             project.tasks[task].percentComplete = percent
             project.tasks[task].isCritical = percent < 100 && summarySlack <= limit
-            project.tasks[task].actualStart = startedDates.min()
+            // A started summary's actual start is its start, not its first subtask's
+            // (answer key: all 81 started summaries; X-020: 2 March, its child 18 March).
+            project.tasks[task].actualStart = startedDates.isEmpty ? nil : project.tasks[task].start
             project.tasks[task].actualFinish = allFinished ? finishedDates.max() : nil
             project.tasks[task].isMilestone = false
             project.tasks[task].work = childWork
@@ -850,9 +861,6 @@ struct SchedulingRun {
             work[assignment.resourceUID, default: 0] += assignment.work
             guard let task = taskByUID[assignment.taskUID], let resource = clocks.resource(assignment.resourceUID),
                   resource.type == .work else { continue }
-            // Work that is done books no units: a resource whose tasks are all complete
-            // peaks at 0 (answer key: all 5 such resources; R-002, R-016).
-            if task.isFinished { continue }
             // An assignment that ignores its resource's calendar still loads the resource (Project run 1: R-004).
             let clock = clocks.isScheduled(assignment, of: task) ? clocks.clock(for: assignment, of: task) : clocks.base(task)
             let shaped = assignment.contour != .flat || !task.splits.isEmpty
@@ -869,6 +877,13 @@ struct SchedulingRun {
                 load[assignment.resourceUID, default: [:]][day, default: 0] += units
             }
         }
+        // A resource whose tasks are all complete peaks at 0 (answer key: all 5 such
+        // resources); one with work left counts its finished tasks too (R-002: 2.0).
+        var unfinished = Set<Int>()
+        for assignment in project.assignments where !inactiveUIDs.contains(assignment.taskUID) {
+            if let task = taskByUID[assignment.taskUID], !task.isFinished { unfinished.insert(assignment.resourceUID) }
+        }
+        for uid in Array(load.keys) where !unfinished.contains(uid) { load[uid] = [:] }
         for resource in project.resources where !resource.availability.isEmpty {
             // Over-allocated against the units available that day (SPEC 5.11).
             let days = load[resource.uid] ?? [:]

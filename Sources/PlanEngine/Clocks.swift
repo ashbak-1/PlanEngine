@@ -28,6 +28,13 @@ struct TaskClock {
         return parts.map { $0.addWorking(f, -duration) }.min() ?? f
     }
 
+    /// The latest moment at or before `t` the task can be finishing: the end of the
+    /// last working time before it on any of its assignments' calendars (R-004: a
+    /// Monday-to-Wednesday person's task finishes late on Wednesday, not Friday).
+    func previousWorkingEnd(_ t: WallTime) -> WallTime {
+        parts.map { $0.previousWorkingEnd(t) }.max() ?? base.previousWorkingEnd(t)
+    }
+
     var fellBack: Bool { base.anyFellBack || parts.contains { $0.anyFellBack } }
 }
 
