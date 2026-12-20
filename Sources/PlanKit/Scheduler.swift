@@ -72,6 +72,8 @@ struct SchedulingRun {
     var projectFinish: WallTime
     /// ALAP tasks pinned at their late start for the second round.
     var pinnedStart: [WallTime?]
+    /// Set during the backward pass that places a plan scheduled from its finish.
+    var placingFromFinish = false
     /// Where an inactive task's successors see it: a zero-length task placed by its
     /// own links alone (SPEC 6.12).
     var shadow: [WallTime]
@@ -499,6 +501,19 @@ struct SchedulingRun {
 
             let pinned = !project.honorConstraints
                 && (item.constraint.kind == .mustStartOn || item.constraint.kind == .mustFinishOn)
+            if pinned && placingFromFinish && item.actualStart == nil, let date = item.constraint.date {
+                // Placing a plan scheduled from its finish, such a task stays on its
+                // constraint date and its predecessors move earlier (S-030: the project
+                // start moved to Saturday 28 February for a Must Start On of 3 March).
+                if item.constraint.kind == .mustStartOn {
+                    lateStart[task] = normalizedStart(of: task, date)
+                    lateFinish[task] = finish(of: task, from: lateStart[task])
+                } else {
+                    lateFinish[task] = date
+                    lateStart[task] = start(of: task, toFinishAt: date)
+                }
+                continue
+            }
             if item.actualFinish != nil || pinned {
                 // With honor constraints off a Must Start On or Must Finish On task's late
                 // dates are its early dates, deadline or not (S-002, S-010, S-018, S-021, S-041).
@@ -560,7 +575,9 @@ struct SchedulingRun {
             planStart = project.startDate
             forwardPass()
             projectFinish = fixedFinish
+            placingFromFinish = true
             backwardPass()
+            placingFromFinish = false
             var earliest = fixedFinish
             for task in 0..<count where !isSummary[task] && !isInactive[task] { earliest = min(earliest, lateStart[task]) }
             planStart = earliest
@@ -588,6 +605,12 @@ struct SchedulingRun {
             project.tasks[task].earlyFinish = earlyFinish[task]
             project.tasks[task].lateStart = lateStart[task]
             project.tasks[task].lateFinish = lateFinish[task]
+            if isSummary[task] && !project.scheduleFromStart {
+                // From the finish, a summary's late dates are its own dates (all 12
+                // summaries in from-finish plans, S-002 to S-035), not its subtasks' span.
+                project.tasks[task].lateStart = earlyStart[task]
+                project.tasks[task].lateFinish = earlyFinish[task]
+            }
             project.tasks[task].start = earlyStart[task]
             project.tasks[task].finish = earlyFinish[task]
             if project.tasks[task].isManual && project.tasks[task].manualStart == nil {
@@ -690,8 +713,9 @@ struct SchedulingRun {
             // critical by its own slack (answer key: 48 of 49 summaries' slack, all 203
             // summaries' critical flags; K-014: 16 hours, not its subtask's 0).
             let summaryTime = taskClock[task].base
-            let summarySlack = min(summaryTime.workingMinutes(from: earlyStart[task], to: lateStart[task]),
-                                   summaryTime.workingMinutes(from: earlyFinish[task], to: lateFinish[task]))
+            let summarySlack = !project.scheduleFromStart ? 0 :
+                min(summaryTime.workingMinutes(from: earlyStart[task], to: lateStart[task]),
+                    summaryTime.workingMinutes(from: earlyFinish[task], to: lateFinish[task]))
             var summaryFree: Int? = nil
             for linkIndex in outgoing[task] where !ignoredLinks.contains(linkIndex) {
                 let entry = links[linkIndex]
