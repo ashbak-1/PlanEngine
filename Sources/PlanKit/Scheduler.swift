@@ -7,10 +7,28 @@ public enum Scheduler {
     /// the assignments, costs and resource loads, and the project's start or finish.
     public static func schedule(_ project: inout Project) {
         project.normalizeOutline()
+        finishLinksIntoSummariesBecomeFinishToStart(&project)
         var run = SchedulingRun(project: project)
         run.run()
         run.apply(to: &project)
         EarnedValueCalculator.apply(to: &project)
+    }
+}
+
+extension Scheduler {
+    /// A summary can't be the successor of a finish-to-finish or start-to-finish link;
+    /// Project makes such a link finish-to-start, lag kept (answer key: all 29 FF and
+    /// SF links into a summary saved as FS, e.g. S-004).
+    static func finishLinksIntoSummariesBecomeFinishToStart(_ project: inout Project) {
+        let parents = project.parentIndices()
+        var isSummary = Array(repeating: false, count: project.tasks.count)
+        for parent in parents.compactMap({ $0 }) { isSummary[parent] = true }
+        for index in project.tasks.indices where isSummary[index] {
+            for row in project.tasks[index].predecessors.indices
+            where project.tasks[index].predecessors[row].type.toFinish {
+                project.tasks[index].predecessors[row].type = .finishToStart
+            }
+        }
     }
 }
 

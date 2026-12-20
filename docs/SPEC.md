@@ -337,6 +337,13 @@ A task with zero duration is a milestone. A task flagged `Milestone` with a
 duration is drawn as a milestone at its finish and scheduled with its
 duration.
 
+### 5.3a Links into summary tasks
+
+A summary task can't be the successor of a finish-to-finish or start-to-finish
+link. Project makes such a link finish-to-start and keeps its lag (all 29 in
+the answer key, e.g. S-004's SF+2d into a summary saved as FS+2d); PlanKit does
+the same when it schedules, so the plan is saved that way too.
+
 ### 5.4 Lags
 
 Lag is counted on the **successor's** calendar (its task calendar, else the
