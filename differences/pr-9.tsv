@@ -38,24 +38,6 @@ cases	S-008	B	Finish	2026-03-08T12:00:00	2026-03-04T08:00:00
 cases	S-008	B	EarlyStart	2026-03-07T12:00:00	2026-03-03T08:00:00
 cases	S-008	B	EarlyFinish	2026-03-08T12:00:00	2026-03-04T08:00:00
 cases	S-008	B	TotalSlack	-100h	0h
-cases	S-010	Project	StartDate	2026-03-16T08:00:00	2026-03-02T08:00:00
-cases	S-010	A	Start	2026-03-16T08:00:00	2026-03-02T08:00:00
-cases	S-010	A	Finish	2026-03-16T17:00:00	2026-03-02T17:00:00
-cases	S-010	A	EarlyStart	2026-03-16T08:00:00	2026-03-02T08:00:00
-cases	S-010	A	EarlyFinish	2026-03-16T17:00:00	2026-03-02T17:00:00
-cases	S-010	A	LateStart	2026-03-16T08:00:00	2026-03-02T08:00:00
-cases	S-010	A	LateFinish	2026-03-16T17:00:00	2026-03-02T17:00:00
-cases	S-010	A	ActualStart	2026-03-16T08:00:00	2026-03-02T08:00:00
-cases	S-010	A	ActualFinish	2026-03-16T17:00:00	2026-03-02T17:00:00
-cases	S-010	B	LateStart	2026-03-16T08:00:00	2026-03-02T08:00:00
-cases	S-010	B	LateFinish	2026-03-18T17:00:00	2026-03-04T17:00:00
-cases	S-010	B	TotalSlack	0h	-72h
-cases	S-010	C	Start	2026-03-16T08:00:00	2026-03-02T08:00:00
-cases	S-010	C	Finish	2026-03-17T17:00:00	2026-03-03T17:00:00
-cases	S-010	C	EarlyStart	2026-03-16T08:00:00	2026-03-02T08:00:00
-cases	S-010	C	EarlyFinish	2026-03-17T17:00:00	2026-03-03T17:00:00
-cases	S-010	C	TotalSlack	224h	296h
-cases	S-010	C	FreeSlack	8h	80h
 cases	S-012	B	Start	2026-03-02T07:00:00	2026-03-03T08:00:00
 cases	S-012	B	Finish	2026-03-04T15:30:00	2026-03-09T08:00:00
 cases	S-012	B	LateFinish	2026-03-04T17:00:00	2026-03-04T15:30:00
@@ -117,13 +99,8 @@ cases	S-016	Done	EarlyFinish	2026-04-20T17:00:00	2026-04-24T17:00:00
 cases	S-016	Done	TotalSlack	32h	0h
 cases	S-016	Done	FreeSlack	32h	0h
 cases	S-016	Done	Critical	false	true
-cases	S-018	A	LateFinish	2026-03-18T01:00:00	2026-03-05T08:00:00
-cases	S-018	A	TotalSlack	305h	-8h
-cases	S-018	A	FreeSlack	305h	0h
-cases	S-018	A	Critical	false	true
-cases	S-018	B	LateStart	2026-03-17T17:00:00	2026-03-03T17:00:00
-cases	S-018	B	LateFinish	2026-03-18T17:00:00	2026-03-04T17:00:00
-cases	S-018	B	TotalSlack	0h	-336h
+cases	S-018	A	TotalSlack	305h	72h
+cases	S-018	A	FreeSlack	305h	72h
 cases	S-020	A	LateFinish	2026-03-09T12:00:00	2026-03-10T12:00:00
 cases	S-020	A	TotalSlack	0h	8h
 cases	S-020	A	FreeSlack	0h	8h
@@ -192,7 +169,37 @@ cases	S-027	Done	LateStart	2026-03-05T17:00:00	2026-03-05T15:30:00
 cases	S-027	Done	LateFinish	2026-03-05T17:00:00	2026-03-05T15:30:00
 cases	S-028	Group	LateFinish	2026-04-10T17:00:00	2026-04-24T17:00:00
 cases	S-029	Group	LateFinish	2026-04-23T15:30:00	2026-04-24T17:00:00
+cases	S-030	Project	StartDate	2026-02-28T08:00:00	2026-03-02T08:00:00
+cases	S-030	A	Start	2026-02-28T08:00:00	2026-03-02T08:00:00
+cases	S-030	A	Finish	2026-03-03T08:00:00	2026-03-05T08:00:00
+cases	S-030	A	EarlyStart	2026-02-28T08:00:00	2026-03-02T08:00:00
+cases	S-030	A	EarlyFinish	2026-03-03T08:00:00	2026-03-05T08:00:00
+cases	S-030	A	LateStart	2026-02-28T08:00:00	2026-03-02T08:00:00
+cases	S-030	A	LateFinish	2026-03-03T08:00:00	2026-03-05T08:00:00
+cases	S-030	A	ActualStart	2026-02-28T08:00:00	2026-03-02T08:00:00
+cases	S-030	Group	Start	2026-03-03T08:00:00	2026-03-05T08:00:00
+cases	S-030	Group	Finish	2026-03-09T08:00:00	2026-03-11T08:00:00
+cases	S-030	Group	EarlyStart	2026-03-03T08:00:00	2026-03-05T08:00:00
+cases	S-030	Group	EarlyFinish	2026-03-09T08:00:00	2026-03-11T08:00:00
+cases	S-030	Group	LateStart	2026-03-03T08:00:00	2026-03-05T08:00:00
 cases	S-030	Group	LateFinish	2026-03-09T08:00:00	2026-04-24T17:00:00
+cases	S-030	B	Start	2026-03-03T08:00:00	2026-03-05T08:00:00
+cases	S-030	B	Finish	2026-03-09T08:00:00	2026-03-11T08:00:00
+cases	S-030	B	EarlyStart	2026-03-03T08:00:00	2026-03-05T08:00:00
+cases	S-030	B	EarlyFinish	2026-03-09T08:00:00	2026-03-11T08:00:00
+cases	S-030	B	LateStart	2026-03-03T08:00:00	2026-03-05T08:00:00
+cases	S-030	B	LateFinish	2026-03-09T08:00:00	2026-03-11T08:00:00
+cases	S-030	C	Start	2026-03-03T08:00:00	2026-03-05T08:00:00
+cases	S-030	C	Finish	2026-03-04T17:00:00	2026-03-06T17:00:00
+cases	S-030	C	EarlyStart	2026-03-03T08:00:00	2026-03-05T08:00:00
+cases	S-030	C	EarlyFinish	2026-03-04T17:00:00	2026-03-06T17:00:00
+cases	S-030	C	TotalSlack	288h	272h
+cases	S-030	Done	Start	2026-03-09T08:00:00	2026-03-11T08:00:00
+cases	S-030	Done	Finish	2026-03-09T08:00:00	2026-03-11T08:00:00
+cases	S-030	Done	EarlyStart	2026-03-09T08:00:00	2026-03-11T08:00:00
+cases	S-030	Done	EarlyFinish	2026-03-09T08:00:00	2026-03-11T08:00:00
+cases	S-030	Done	TotalSlack	272h	256h
+cases	S-030	Done	FreeSlack	272h	256h
 cases	S-032	Group	LateFinish	2026-03-04T15:30:00	2026-04-24T17:00:00
 cases	S-033	B	EarlyStart	2026-03-03T13:00:00	2026-03-04T12:00:00
 cases	S-033	B	EarlyFinish	2026-03-04T13:00:00	2026-03-05T12:00:00
@@ -231,13 +238,6 @@ cases	S-040	Done	LateFinish	2026-03-16T17:00:00	2026-03-17T08:00:00
 cases	S-040	Done	TotalSlack	64h	0h
 cases	S-040	Done	FreeSlack	64h	0h
 cases	S-040	Done	Critical	false	true
-cases	S-041	A	LateFinish	2026-03-16T08:00:00	2026-03-02T08:00:00
-cases	S-041	A	TotalSlack	80h	0h
-cases	S-041	A	Critical	false	true
-cases	S-041	Group	LateStart	2026-03-16T08:00:00	2026-03-02T08:00:00
-cases	S-041	B	LateStart	2026-03-16T08:00:00	2026-03-02T08:00:00
-cases	S-041	B	LateFinish	2026-03-18T17:00:00	2026-03-04T17:00:00
-cases	S-041	B	TotalSlack	0h	-80h
 cases	S-043	A	TotalSlack	-72h	-24h
 cases	R-002	Job	Duration	56h	40h
 cases	R-002	Extra	PeakUnits	0.00	1.0000
@@ -1268,14 +1268,12 @@ cases	X-001	Task 4 / Ann	Start	2026-03-17T08:00:00	2026-03-12T08:00:00
 cases	X-001	Task 4 / Ann	Finish	2026-03-18T17:00:00	2026-03-13T17:00:00
 cases	X-001	Task 11 / Ben	Start	2026-02-23T13:00:00	2026-03-02T08:00:00
 cases	X-001	Task 11 / Ben	Finish	2026-02-25T17:00:00	2026-03-04T12:00:00
-cases	X-002	Task 3	LateStart	2026-03-20T08:00:00	2026-03-12T08:00:00
-cases	X-002	Task 3	LateFinish	2026-03-20T17:00:00	2026-03-12T17:00:00
-cases	X-002	Task 3	TotalSlack	112h	64h
-cases	X-002	Task 4	LateStart	2026-03-22T08:00:00	2026-03-13T08:00:00
-cases	X-002	Task 4	LateFinish	2026-03-22T08:00:00	2026-03-13T08:00:00
-cases	X-002	Task 4	TotalSlack	0h	-48h
+cases	X-002	Task 6	LateStart	2026-03-13T08:00:00	2026-03-23T08:00:00
+cases	X-002	Task 6	LateFinish	2026-03-19T17:00:00	2026-03-27T17:00:00
+cases	X-002	Task 6	TotalSlack	-48h	0h
 cases	X-002	Task 10	Start	2026-03-22T08:00:00	2026-03-23T08:00:00
 cases	X-002	Task 10	EarlyStart	2026-03-22T08:00:00	2026-03-23T08:00:00
+cases	X-002	Task 10	LateStart	2026-03-22T08:00:00	2026-03-23T08:00:00
 cases	X-002	Task 12	Finish	2026-03-22T08:00:00	2026-03-20T17:00:00
 cases	X-002	Task 12	EarlyFinish	2026-03-22T08:00:00	2026-03-20T17:00:00
 cases	X-002	Task 15	TotalSlack	648h	152h
@@ -1295,6 +1293,9 @@ cases	X-002	Task 30	Start	2026-03-13T08:00:00	2026-03-23T08:00:00
 cases	X-002	Task 30	Finish	2026-03-17T10:00:00	2026-03-24T10:00:00
 cases	X-002	Task 30	EarlyStart	2026-03-13T08:00:00	2026-03-23T08:00:00
 cases	X-002	Task 30	EarlyFinish	2026-03-17T10:00:00	2026-03-24T10:00:00
+cases	X-002	Task 30	LateStart	2026-03-13T08:00:00	2026-03-23T08:00:00
+cases	X-002	Task 30	LateFinish	2026-03-17T10:00:00	2026-03-24T10:00:00
+cases	X-002	Task 30	TotalSlack	-33h	0h
 cases	X-002	Task 31	LateStart	2026-03-17T15:30:00	2026-03-18T08:00:00
 cases	X-002	Task 31	LateFinish	2026-03-24T15:30:00	2026-03-24T17:00:00
 cases	X-002	Task 31	TotalSlack	94h30	96h
@@ -2730,6 +2731,7 @@ cases	X-023	Task 5	EarlyFinish	2026-03-27T15:00:00	2026-03-29T08:00:00
 cases	X-023	Task 5	TotalSlack	14h30	-112h
 cases	X-023	Task 5	Critical	false	true
 cases	X-023	Task 5	ActualStart	2026-03-07T17:00:00	2026-03-27T08:00:00
+cases	X-023	Task 6	TotalSlack	-54h	0h
 cases	X-023	Task 8	Start	2026-03-07T17:00:00	2026-03-27T08:00:00
 cases	X-023	Task 8	Finish	2026-03-09T17:00:00	2026-03-29T08:00:00
 cases	X-023	Task 8	EarlyStart	2026-03-07T17:00:00	2026-03-27T08:00:00
@@ -2739,7 +2741,9 @@ cases	X-023	Task 11	Start	2026-03-19T08:00:00	2026-03-27T15:00:00
 cases	X-023	Task 11	Finish	2026-03-21T08:00:00	2026-03-29T15:00:00
 cases	X-023	Task 11	EarlyStart	2026-03-19T08:00:00	2026-03-27T15:00:00
 cases	X-023	Task 11	EarlyFinish	2026-03-21T08:00:00	2026-03-29T15:00:00
-cases	X-023	Task 11	TotalSlack	-199h	-54h
+cases	X-023	Task 11	LateStart	2026-03-19T08:00:00	2026-03-27T15:00:00
+cases	X-023	Task 11	LateFinish	2026-03-21T08:00:00	2026-03-29T15:00:00
+cases	X-023	Task 11	TotalSlack	-199h	0h
 cases	X-023	Task 13	Start	2026-03-20T13:00:00	2026-03-27T08:00:00
 cases	X-023	Task 13	Finish	2026-03-24T17:00:00	2026-03-31T12:00:00
 cases	X-023	Task 13	EarlyStart	2026-03-20T13:00:00	2026-03-27T08:00:00
@@ -3747,16 +3751,6 @@ corpus	run1/S-008	B	Finish	2026-03-05T08:00:00	2026-03-03T08:00:00
 corpus	run1/S-008	B	EarlyStart	2026-03-05T08:00:00	2026-03-03T08:00:00
 corpus	run1/S-008	B	EarlyFinish	2026-03-05T08:00:00	2026-03-03T08:00:00
 corpus	run1/S-008	B	TotalSlack	-48h	0h
-corpus	run1/S-010	Project	StartDate	2026-03-12T08:00:00	2026-03-04T17:00:00
-corpus	run1/S-010	B	LateStart	2026-03-16T08:00:00	2026-03-04T17:00:00
-corpus	run1/S-010	B	LateFinish	2026-03-16T08:00:00	2026-03-04T17:00:00
-corpus	run1/S-010	B	TotalSlack	0h	-48h
-corpus	run1/S-010	C	Start	2026-03-12T08:00:00	2026-03-04T17:00:00
-corpus	run1/S-010	C	Finish	2026-03-12T08:00:00	2026-03-04T17:00:00
-corpus	run1/S-010	C	EarlyStart	2026-03-12T08:00:00	2026-03-04T17:00:00
-corpus	run1/S-010	C	EarlyFinish	2026-03-12T08:00:00	2026-03-04T17:00:00
-corpus	run1/S-010	C	TotalSlack	256h	288h
-corpus	run1/S-010	C	FreeSlack	16h	48h
 corpus	run1/S-011	B	Start	2026-02-27T08:00:00	2026-03-02T08:00:00
 corpus	run1/S-011	B	Finish	2026-02-27T08:00:00	2026-03-02T08:00:00
 corpus	run1/S-011	B	EarlyStart	2026-02-27T08:00:00	2026-03-02T08:00:00
@@ -3789,12 +3783,8 @@ corpus	run1/S-014	Done	EarlyFinish	2026-03-02T12:30:00	2026-03-05T17:00:00
 corpus	run1/S-014	Done	LateStart	2026-03-02T12:30:00	2026-03-05T17:00:00
 corpus	run1/S-014	Done	LateFinish	2026-03-02T12:30:00	2026-03-05T17:00:00
 corpus	run1/S-015	Group	LateFinish	2026-03-18T17:00:00	2026-04-24T17:00:00
-corpus	run1/S-018	A	LateFinish	2026-03-18T01:00:00	2026-03-04T01:00:00
-corpus	run1/S-018	A	TotalSlack	377h	16h
-corpus	run1/S-018	A	FreeSlack	377h	16h
-corpus	run1/S-018	B	LateStart	2026-03-18T17:00:00	2026-03-04T17:00:00
-corpus	run1/S-018	B	LateFinish	2026-03-18T17:00:00	2026-03-04T17:00:00
-corpus	run1/S-018	B	TotalSlack	0h	-336h
+corpus	run1/S-018	A	TotalSlack	377h	96h
+corpus	run1/S-018	A	FreeSlack	377h	96h
 corpus	run1/S-020	A	LateFinish	2026-03-05T17:00:00	2026-03-06T01:00:00
 corpus	run1/S-021	A	FreeSlack	0h	8h
 corpus	run1/S-021	Group	Start	2026-02-27T08:00:00	2026-03-02T08:00:00
@@ -3889,12 +3879,6 @@ corpus	run1/S-040	Done	EarlyStart	2026-03-02T12:00:00	2026-03-16T08:00:00
 corpus	run1/S-040	Done	EarlyFinish	2026-03-02T12:00:00	2026-03-16T08:00:00
 corpus	run1/S-040	Done	LateStart	2026-03-02T12:00:00	2026-03-16T08:00:00
 corpus	run1/S-040	Done	LateFinish	2026-03-02T12:00:00	2026-03-16T08:00:00
-corpus	run1/S-041	A	LateFinish	2026-03-18T17:00:00	2026-03-04T17:00:00
-corpus	run1/S-041	A	TotalSlack	104h	24h
-corpus	run1/S-041	Group	LateStart	2026-03-18T17:00:00	2026-03-04T17:00:00
-corpus	run1/S-041	B	LateStart	2026-03-18T17:00:00	2026-03-04T17:00:00
-corpus	run1/S-041	B	LateFinish	2026-03-18T17:00:00	2026-03-04T17:00:00
-corpus	run1/S-041	B	TotalSlack	0h	-80h
 corpus	run1/X-001	Task 1	EarlyStart	2026-03-02T08:00:00	2026-03-08T17:00:00
 corpus	run1/X-001	Task 1	EarlyFinish	2026-03-02T08:00:00	2026-03-08T17:00:00
 corpus	run1/X-001	Task 2	EarlyStart	2026-03-02T08:00:00	2026-03-08T17:00:00
@@ -3959,9 +3943,6 @@ corpus	run1/X-002	Task 1	Duration	160h	121h
 corpus	run1/X-002	Task 1	EarlyStart	2026-02-23T08:00:00	2026-03-02T08:00:00
 corpus	run1/X-002	Task 1	EarlyFinish	2026-03-22T08:00:00	2026-03-23T09:00:00
 corpus	run1/X-002	Task 1	TotalSlack	-20h	-60h
-corpus	run1/X-002	Task 4	LateStart	2026-03-22T08:00:00	2026-02-28T15:00:00
-corpus	run1/X-002	Task 4	LateFinish	2026-03-22T08:00:00	2026-02-28T15:00:00
-corpus	run1/X-002	Task 4	TotalSlack	0h	-120h
 corpus	run1/X-002	Task 6	Start	2026-03-02T08:00:00	2026-03-23T08:00:00
 corpus	run1/X-002	Task 6	Finish	2026-03-02T09:00:00	2026-03-23T09:00:00
 corpus	run1/X-002	Task 6	EarlyStart	2026-03-02T08:00:00	2026-03-23T08:00:00
@@ -5281,7 +5262,7 @@ corpus	run1/X-023	Task 5	TotalSlack	8h	-88h
 corpus	run1/X-023	Task 5	Critical	false	true
 corpus	run1/X-023	Task 5	PercentComplete	0	16
 corpus	run1/X-023	Task 5	ActualStart	2026-03-09T17:00:00	2026-03-25T08:00:00
-corpus	run1/X-023	Task 6	TotalSlack	-32h	-144h
+corpus	run1/X-023	Task 6	TotalSlack	-32h	0h
 corpus	run1/X-023	Task 7	LateStart	2026-03-26T08:00:00	2026-04-07T13:30:00
 corpus	run1/X-023	Task 7	LateFinish	2026-03-26T08:00:00	2026-04-07T13:30:00
 corpus	run1/X-023	Task 7	TotalSlack	8h	76h30
@@ -5302,8 +5283,9 @@ corpus	run1/X-023	Task 11	Start	2026-03-19T08:00:00	2026-03-25T08:00:00
 corpus	run1/X-023	Task 11	Finish	2026-03-19T08:00:00	2026-03-25T08:00:00
 corpus	run1/X-023	Task 11	EarlyStart	2026-03-19T08:00:00	2026-03-25T08:00:00
 corpus	run1/X-023	Task 11	EarlyFinish	2026-03-19T08:00:00	2026-03-25T08:00:00
-corpus	run1/X-023	Task 11	LateStart	2026-03-19T08:00:00	2026-02-27T08:00:00
-corpus	run1/X-023	Task 11	LateFinish	2026-03-19T08:00:00	2026-02-27T08:00:00
+corpus	run1/X-023	Task 11	LateStart	2026-03-19T08:00:00	2026-03-25T08:00:00
+corpus	run1/X-023	Task 11	LateFinish	2026-03-19T08:00:00	2026-03-25T08:00:00
+corpus	run1/X-023	Task 11	TotalSlack	-144h	0h
 corpus	run1/X-023	Task 12	LateStart	2026-03-26T08:00:00	2026-04-07T13:30:00
 corpus	run1/X-023	Task 12	LateFinish	2026-03-26T08:00:00	2026-04-07T13:30:00
 corpus	run1/X-023	Task 12	TotalSlack	8h	61h
