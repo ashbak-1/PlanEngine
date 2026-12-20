@@ -31,6 +31,7 @@ jobs:
         env:
           # The comparison with Microsoft Project's results (docs/CONFORMANCE.md) reports here.
           CONFORMANCE_REPORT: ${{ github.workspace }}/conformance-report.md
+          CONFORMANCE_DIFFERENCES: ${{ github.workspace }}/conformance-differences.tsv
         run: |
           set -o pipefail
           swift test --skip-build 2>&1 | tee test.log
@@ -42,6 +43,7 @@ jobs:
           path: |
             *.log
             conformance-report.md
+            conformance-differences.tsv
           if-no-files-found: ignore
 
   inputs:
@@ -64,6 +66,7 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       pull-requests: write
+      contents: write
     steps:
       - uses: actions/download-artifact@v4
         with:
@@ -97,3 +100,26 @@ jobs:
           } > body.md
           head -c 60000 body.md > comment.md
           gh pr comment "$PR" --repo "$GITHUB_REPOSITORY" --body-file comment.md
+      - name: Publish every difference on the ci-reports branch
+        # The comment shows examples only; the full list is kept as differences/pr-<number>.tsv.
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+          SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          [ -f logs/conformance-differences.tsv ] || exit 0
+          gh api "repos/${GITHUB_REPOSITORY}/branches/ci-reports" --silent 2>/dev/null || exit 0
+          path="differences/pr-${PR}.tsv"
+          old=$(gh api "repos/${GITHUB_REPOSITORY}/contents/${path}?ref=ci-reports" --jq .sha 2>/dev/null || true)
+          python3 - "$path" "$old" <<'EOF'
+          import base64, json, os, sys
+          path, old = sys.argv[1], sys.argv[2]
+          data = open("logs/conformance-differences.tsv", "rb").read()
+          body = {"message": f"Conformance differences for PR {os.environ['PR']} at {os.environ['SHA'][:7]}",
+                  "branch": "ci-reports", "content": base64.b64encode(data).decode()}
+          if len(old) == 40 and all(c in "0123456789abcdef" for c in old):
+              body["sha"] = old
+          with open("put.json", "w") as f:
+              json.dump(body, f)
+          EOF
+          gh api -X PUT "repos/${GITHUB_REPOSITORY}/contents/${path}" --input put.json --jq .commit.sha

@@ -31,7 +31,7 @@ public enum MSPDIReader {
     static let projectOwned: Set<String> = [
         "SaveVersion", "Name", "Title", "ScheduleFromStart", "StartDate", "FinishDate", "StatusDate",
         "CalendarUID", "DefaultStartTime", "DefaultFinishTime", "MinutesPerDay", "MinutesPerWeek",
-        "DaysPerMonth", "HonorConstraints", "CriticalSlackLimit", "CurrencySymbol",
+        "DaysPerMonth", "HonorConstraints", "CriticalSlackLimit", "MultipleCriticalPaths", "CurrencySymbol",
         "Calendars", "Tasks", "Resources", "Assignments", "CurrentDate", "BaselineForEarnedValue", "DefaultTaskEVMethod",
     ]
     static let calendarOwned: Set<String> = ["UID", "Name", "IsBaseCalendar", "BaseCalendarUID", "WeekDays", "Exceptions", "WorkWeeks"]
@@ -138,6 +138,7 @@ private struct Reading {
         project.daysPerMonth = positive(root.int("DaysPerMonth")) ?? 20
         project.honorConstraints = root.bool("HonorConstraints") ?? true
         project.criticalSlackLimit = root.int("CriticalSlackLimit") ?? 0
+        project.multipleCriticalPaths = root.bool("MultipleCriticalPaths") ?? false
         project.currencySymbol = root.string("CurrencySymbol") ?? "$"
         project.passThrough = SchemaOrder.keep(root, order: MSPDISchema.projectOrder, owned: MSPDIReader.projectOwned)
 
@@ -412,10 +413,8 @@ private struct Reading {
         let format = DurationFormatCode(code: formatCode)
         var link = Dependency(predecessorUID: predecessor, type: type)
         if format.isPercent {
+            // Project writes the percentage itself (run 2): 50 is 50% of the predecessor's duration.
             link.percentLag = PercentLag(linkLag: lagTenths, format: formatCode)
-            if lagTenths != 0 {
-                warnOnce("percent-lag", "Lags given as a percentage are kept but scheduled as no lag in this version.")
-            }
         } else {
             link.lag = PlanDuration(minutes: lagTenths / 10, unit: format.unit, isElapsed: format.isElapsed,
                                     isEstimated: format.isEstimated)

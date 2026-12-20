@@ -337,12 +337,22 @@ A task with zero duration is a milestone. A task flagged `Milestone` with a
 duration is drawn as a milestone at its finish and scheduled with its
 duration.
 
+### 5.3a Links into summary tasks
+
+A summary task can't be the successor of a finish-to-finish or start-to-finish
+link. Project makes such a link finish-to-start and keeps its lag (all 29 in
+the answer key, e.g. S-004's SF+2d into a summary saved as FS+2d); PlanKit does
+the same when it schedules, so the plan is saved that way too.
+
 ### 5.4 Lags
 
 Lag is counted on the **successor's** calendar (its task calendar, else the
 project calendar), or on the 24 × 7 clock for elapsed formats. Negative lag
-(lead) goes backwards. Percentage lags (formats 19, 20, 51, 52) are kept and
-written back unchanged but scheduled as zero lag with a warning (phase 2).
+(lead) goes backwards. A percentage lag (formats 19, 20, 51, 52) is that
+share of the **predecessor's** duration, counted like any other lag (phase 2,
+Project run 2: K-004 SS+25% after a 3-day task is 6 hours, K-015 FS+50% is 12
+hours, K-003 FS−25% is a 6-hour lead, K-014 FF+100% is 3 days). After an
+inactive predecessor a percentage lag is none (6.12).
 
 Encoding, from Project run 2: `LinkLag` holds the **percentage itself**, not
 tenths of a minute: FS+50% is `LinkLag` 50 with `LagFormat` 19, FS−25% is −25,
@@ -406,7 +416,9 @@ have working time that day (on the calendar the assignment is scheduled on,
 6.6, or the task's calendar when it ignores resource calendars; Project run 1,
 R-004).
 Its peak is the highest daily load, and it is over-allocated when the peak is
-above its maximum units.
+above its maximum units. A material resource's peak is always 1: Project
+saved 1.00 for all 45 material resources in the answer key, with or without
+assignments.
 
 ### 5.8 (reserved)
 
@@ -533,19 +545,36 @@ A deadline limits the late finish: LF ≤ deadline. It never moves the task.
 
 ### 6.7 Backward pass (late dates)
 
-Project finish = the latest EF of all tasks. Each node starts with
+Project finish = the latest EF of all active tasks. Each node starts with
 LF = project finish. In reverse topological order:
 
 - Each successor link with lag L lowers the predecessor's late dates:
   FS: LF ≤ succ.LS − L; SS: LS ≤ succ.LS − L;
-  FF: LF ≤ succ.LF − L; SF: LS ≤ succ.LF − L.
-- A parent roll-up passes its late ceilings down to every child.
+  FF: LF ≤ succ.LF − L; SF: LS ≤ succ.LF − L. Taking a lead off counts
+  forwards and the limit is the next working start (S-011).
+- A parent roll-up passes its late ceilings down to every child. A summary's
+  Finish No Later Than or Must Finish On date *replaces* the project finish for
+  its subtasks, even when it is later (K-012, K-014: a subtask without
+  successors finishes late on the summary's date, after the plan's finish).
+- **Multiple critical paths** (`MultipleCriticalPaths` 1): a task that ends a
+  chain (no successors, nor any on a summary above it) has LF = its EF (K-004,
+  K-020), so every chain's last task is critical. Plans scheduled from their
+  finish ignore the setting.
 - A summary gate's late dates are its children's earliest LS and latest LF,
   used for links into the summary.
 - Constraints and deadlines (6.4).
 - LS = the earlier of (LF − d) and the start ceiling, with
   LF recomputed as LS + d.
-- Finished tasks (actual finish set) have LS = ES and LF = EF.
+- A late finish at the start of working time is the end of the previous
+  working time on the task's calendar (K-006: 4 March 17:00, not 5 March
+  08:00; S-001: 15:30 on a calendar that ends then). Milestones and elapsed
+  tasks keep the time itself (X-014, S-011).
+- Finished tasks (actual finish set) have LS = ES and LF = EF. So do Must
+  Start On and Must Finish On tasks when constraints are not honoured; their
+  deadline is then ignored (S-002, S-010, S-018, S-021, S-041).
+- Started tasks: LS = the actual start. Their LF is shown no earlier than
+  LS + d (K-010), and their total slack is the finish slack alone (K-019, and
+  all 112 started tasks in the answer key have LS = actual start).
 
 ### 6.8 Slack and the critical path (both directions)
 
@@ -556,9 +585,16 @@ LF = project finish. In reverse topological order:
   succ ES; SS: from ES + L to succ ES; FF: from EF + L to succ EF; SF: from
   ES + L to succ EF), never more than total slack. With no successors it is
   the total slack.
-- A leaf task is critical when total slack ≤ `criticalSlackLimit` days.
-  A summary is critical when any of its children is.
-- Finished tasks are never critical.
+- A leaf task is critical when total slack ≤ `criticalSlackLimit` days
+  (K-003: 10 hours of slack with a 2-day limit is critical).
+- A summary's slack is measured the same way on its own rolled-up dates, its
+  free slack from its own links (its total slack without any), and it is
+  critical by its own slack unless complete. This matches 48 of the 49
+  summaries' slack and all 203 summaries' critical flags in the answer key
+  (K-014: 16 hours, not its critical subtask's 0); taking the least slack of
+  the children, as v1 did, did not.
+- Finished and inactive tasks are never critical; an inactive task's free
+  slack is 0.
 
 ### 6.9 Manually scheduled tasks
 
@@ -585,23 +621,32 @@ early dates include the delay.
    stay at their early dates.
 4. The backward pass runs again against the fixed finish for slack, so work
    that cannot fit before the finish shows negative slack.
-### 6.12 Inactive tasks (phase 2; progress rule in v1.2)
+### 6.12 Inactive tasks (phase 2)
 
 An inactive task (`Active` 0) stays in the plan. Microsoft Project 16 refuses
 to record progress on it: setting % complete fails with "The argument value is
 not valid" (run 2, K-005, K-011, K-013). `setPercentComplete` returns false and
 changes nothing for an inactive task, as it does for a summary.
 
-What run 2 shows about scheduling, to be implemented in phase 2:
+Scheduling, implemented in phase 2 from run 2's K results:
 
-- The inactive task gets its own dates from its predecessors as usual.
-- Its successors are scheduled as if it took no time: they follow its early
-  start, not its finish (K-016: Done is at 12:00, where the inactive task's
-  work would begin after lunch at 13:00).
-- Summaries leave it out of their dates (K-001, K-007).
-- It is never critical; its total slack is its late finish (from its
-  successors, as a zero-length task) minus its own early finish, so it is
-  often negative (K-002: −2 days).
+- The inactive task gets its own dates as usual: from its links, with
+  percentage lags, and its summary's constraints.
+- Its successors see it as a **zero-length task placed by its links alone**
+  (not by a summary's constraint): K-016 Done is at 12:00, where FS+50% puts
+  it, not at 13:00; K-001 Done follows an FF+100% link to 9 March; K-010 Done
+  is at 4 March 10:00 although the summary starts no earlier than 5 March. A
+  percentage lag out of it is none (K-005).
+- Backwards, its own late dates come from its successors as usual, lags
+  included (K-002, K-005, K-013). Its predecessors see it as zero-length at
+  its late finish, with no lag (K-016: A's late finish is B's; K-010: −6
+  hours of slack).
+- Summaries and the plan's finish leave it out (K-012, K-016).
+- It is never critical and its free slack is 0; its total slack is often
+  negative (K-002: −2 days).
+- **[verify]** Its work and cost are left out of summaries and of resource
+  totals (Microsoft documents that an inactive task does not affect resource
+  availability; run 3 checks the figures).
 
 ### 6.13 Fixed-duration work on people's calendars (phase 5)
 

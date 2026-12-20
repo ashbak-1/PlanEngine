@@ -492,5 +492,24 @@ enum Conformance {
         let url = URL(fileURLWithPath: path)
         let previous = (try? String(contentsOf: url, encoding: .utf8)) ?? ""
         try? (previous + text + "\n").write(to: url, atomically: true, encoding: .utf8)
+        writeEveryDifference(title: title, open: open)
+    }
+
+    /// Every difference, one per line (tab-separated), for analysis outside the
+    /// pull-request comment, which shows only examples. CI publishes the file on the
+    /// `ci-reports` branch.
+    static func writeEveryDifference(title: String, open: [Difference]) {
+        guard let path = ProcessInfo.processInfo.environment["CONFORMANCE_DIFFERENCES"] else { return }
+        let source = title.contains("wrote") ? "corpus" : "cases"
+        func clean(_ text: String) -> String {
+            text.replacingOccurrences(of: "\t", with: " ").replacingOccurrences(of: "\n", with: " ")
+        }
+        var lines = ""
+        for d in open {
+            lines += [source, d.caseName, d.item, d.field, d.project, d.plankit].map(clean).joined(separator: "\t") + "\n"
+        }
+        let url = URL(fileURLWithPath: path)
+        let previous = (try? String(contentsOf: url, encoding: .utf8)) ?? ""
+        try? (previous + lines).write(to: url, atomically: true, encoding: .utf8)
     }
 }

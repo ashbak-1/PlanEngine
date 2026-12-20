@@ -37,8 +37,9 @@ public enum LinkType: Int, CaseIterable, Sendable, Hashable {
     public var toFinish: Bool { self == .finishToFinish || self == .startToFinish }
 }
 
-/// A lag Project stores as a percentage of the predecessor's duration. Kept
-/// verbatim and scheduled as zero lag in v1 (SPEC 5.4).
+/// A lag Project stores as a percentage of the predecessor's duration (`linkLag` is
+/// the percentage, format 19 or 20 elapsed). Scheduled as that share of the
+/// predecessor's duration since phase 2 (SPEC 5.4).
 public struct PercentLag: Hashable, Sendable {
     public var linkLag: Int
     public var format: Int
@@ -420,6 +421,8 @@ public struct Project: Hashable, Sendable {
     public var honorConstraints: Bool
     /// Days.
     public var criticalSlackLimit: Int
+    /// Every chain ends critical: a task without successors finishes late on its early finish (SPEC 6.8).
+    public var multipleCriticalPaths: Bool
     public var currencySymbol: String
     public var calendars: [ProjectCalendar]
     /// In outline order.
@@ -450,6 +453,7 @@ public struct Project: Hashable, Sendable {
         self.daysPerMonth = 20
         self.honorConstraints = true
         self.criticalSlackLimit = 0
+        self.multipleCriticalPaths = false
         self.currencySymbol = "$"
         self.calendars = [.standard(uid: 1)]
         self.tasks = []
