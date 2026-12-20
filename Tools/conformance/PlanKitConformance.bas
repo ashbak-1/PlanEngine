@@ -163,6 +163,11 @@ Private Function RunCase(folder As String, outDir As String, caseName As String,
         End Select
     Next k
 
+    stage = "enter physical % complete again"
+    Dim physical As String
+    physical = ReenterPhysical(folder & caseName & ".xml")
+    If Len(physical) > 0 Then notes = notes & "; " & physical
+
     stage = "calculate"
     CalculateProject
     stage = "save as XML"
@@ -355,6 +360,35 @@ Private Function RepairImport(path As String) As String
     result = result & refused
     If Left$(result, 2) = "; " Then result = Mid$(result, 3)
     RepairImport = result
+End Function
+
+' Run 2 saved BCWP 0 on every task measured by physical % complete, even at 60%
+' (E-004, E-014), while the field itself kept 60. A value read from the file may
+' not reach Project's earned value calculation, so after the case's edits each
+' physical % complete the file sets is typed again, the way a person enters it:
+' cleared, then set. Returns what it entered, for the log.
+Private Function ReenterPhysical(path As String) As String
+    Dim doc As Object, node As Object, t As Task, value As Long, entered As Long, refused As String
+    Set doc = CreateObject("MSXML2.DOMDocument.6.0")
+    doc.async = False
+    doc.validateOnParse = False
+    doc.setProperty "SelectionLanguage", "XPath"
+    doc.setProperty "SelectionNamespaces", "xmlns:p='http://schemas.microsoft.com/project'"
+    If Not doc.Load(path) Then Exit Function
+    For Each node In doc.SelectNodes("/p:Project/p:Tasks/p:Task[p:PhysicalPercentComplete and p:PhysicalPercentComplete!='0']")
+        Set t = TaskByUID(CLng(node.SelectSingleNode("p:UID").Text))
+        If Not t Is Nothing Then
+            value = CLng(node.SelectSingleNode("p:PhysicalPercentComplete").Text)
+            If PutBack(t, "PhysicalPercentComplete", 0, t.Name & " physical % complete", refused) Then
+                If PutBack(t, "PhysicalPercentComplete", value, t.Name & " physical % complete", refused) Then
+                    entered = entered + 1
+                End If
+            End If
+        End If
+    Next node
+    If entered > 0 Then ReenterPhysical = "physical % complete entered again " & entered
+    ReenterPhysical = ReenterPhysical & refused
+    If Left$(ReenterPhysical, 2) = "; " Then ReenterPhysical = Mid$(ReenterPhysical, 3)
 End Function
 
 ' Sets a property; if Project refuses, notes why and returns False.

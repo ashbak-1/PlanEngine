@@ -436,6 +436,16 @@ R_FACTORS = {
 }
 
 
+# Project's FixedCostAccrual codes are 1 start, 2 end, 3 prorated (Project run 2,
+# family E), not 1 start, 2 prorated, 3 end as these design labels assumed. The
+# labels stay as they are, since the pairwise design depends on them and the
+# answer key on the files; the manifest shows what each file's code means.
+SHOWN = {
+    ("accrual", "prorated"): "end", ("accrual", "end"): "prorated",
+    ("costs", "fixed prorated"): "fixed end", ("costs", "fixed end"): "fixed prorated",
+}
+
+
 def r_allowed(row):
     # Adding a person only makes sense where people are assigned.
     if row.get("edit") == "add person" and row.get("resources") in ("material", "cost"):
@@ -662,7 +672,7 @@ def e_case(n, f):
     level = 2 if f["summary"] == "yes" else 1
     a = plan.task("A", "5d", level=level, fixed_cost=fixed, accrual=accrual)
     b = plan.task("B", "3d", level=level)
-    c = plan.task("C", "2d", fixed_cost=500.0, accrual=2)
+    c = plan.task("C", "2d", fixed_cost=500.0, accrual=2)  # charged at the end
     plan.link(b, a)
     for uid in (a, b, c):
         plan.extra("task", uid, leaf("EarnedValueMethod", method))
@@ -981,7 +991,7 @@ def build():
         for n, row in enumerate(rows, 1):
             plan, actions = make(n, row)
             note = "" if effective(row) == row else "; Project refuses the edit"
-            add(plan, actions, "; ".join(f"{k}={v}" for k, v in row.items()) + note)
+            add(plan, actions, "; ".join(f"{k}={SHOWN.get((k, v), v)}" for k, v in row.items()) + note)
         summary.append((name, len(rows), want))
 
     for seed in range(1, 31):

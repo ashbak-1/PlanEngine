@@ -64,12 +64,16 @@ macro can now also turn the resource back into a cost resource.
    pick the new `PlanKitConformance.bas`.
 3. Run the macro and type this in the second box:
    `R-001,R-005,R-012,R-015,R-019`
-4. Run it again and type `Y*` for the 6 interactive recurring-task cases
+4. Run it again and type `E*` (22 earned value cases, about 2 minutes): the
+   macro now types each physical % complete again after the case's edits
+   (CONFORMANCE.md, 3.11).
+5. Run it again and type `Y*` for the 6 interactive recurring-task cases
    (about 5 minutes; see "Run 2 and later" above).
-5. Zip the `project` folder and upload it.
+6. Zip the `project` folder and upload it.
 
 In the log, `put back after import: durations 1, cost assignments 1` is
-expected on those 5 cases. `cost resource types 1` means Project still opened
+expected on those 5 cases, and `physical % complete entered again 1` on the E
+cases that set one. `cost resource types 1` means Project still opened
 the resource as work and the macro changed it; that is fine. A line with
 `not put back`, `not added` or `not removed` means Project would not take a
 value; send the log as usual.

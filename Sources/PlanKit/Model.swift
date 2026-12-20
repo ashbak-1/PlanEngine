@@ -104,11 +104,13 @@ public struct Constraint: Hashable, Sendable {
     public static let asSoonAsPossible = Constraint(.asSoonAsPossible)
 }
 
-/// How a task's fixed cost is charged (Project XML `FixedCostAccrual`).
+/// How a task's fixed cost is charged (Project XML `FixedCostAccrual`). Project 16
+/// reads and writes 1 start, 2 end, 3 prorated, as its `PjAccrueAt` values, not the
+/// order Microsoft's element page gives (Project run 2, family E; SPEC 4.4).
 public enum CostAccrual: Int, CaseIterable, Sendable, Hashable {
     case start = 1
-    case prorated = 2
-    case end = 3
+    case prorated = 3
+    case end = 2
 
     public var name: String {
         switch self {

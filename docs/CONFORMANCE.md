@@ -347,6 +347,28 @@ assignments, in case Project still opens it as work, and logs the resource
 type if an amount is refused. None of the 5 results went into the answer key;
 they are run again in run 2d.
 
+### 3.11 Earned value against the E results (December 2026)
+
+Fixed costs: the 21 E results only fit if Project's `FixedCostAccrual` codes are
+1 start, 2 end, 3 prorated (its `PjAccrueAt` values). Microsoft's element page
+gives 2 prorated, 3 end, and PlanKit followed it. With the page's order, a
+prorated task 30% done would have $0 actual cost and an end-accrued one 30%
+(E-002, E-007, E-019); with Project's order every result agrees. Every
+resource Project saved has `AccrueAt` 3, its default of prorated, which fits
+too. PlanKit now reads and writes 1 start, 2 end, 3 prorated (SPEC 4.4). The
+generated files are unchanged; the manifest's descriptions now say what each
+file's code means.
+
+BCWP: Project earns the baseline the way it was planned to accrue, and only
+for progress made by the status date (SPEC 5.9). That explains E-002, E-005,
+E-009, E-011 and E-017.
+
+Physical % complete: Project saved BCWP 0 for every task measured by physical
+% complete, even at 60% (E-004, E-014), though the field kept 60. That may be
+the value not reaching Project's calculation when it comes from a file, so the
+macro now types each physical % complete again after the case's edits, and
+run 2d runs the E family again.
+
 ## 4. Fields compared and tolerances
 
 | Item | Fields | Tolerance |

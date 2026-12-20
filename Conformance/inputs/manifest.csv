@@ -42,30 +42,30 @@ S-040,percent,A,100,,link=SF; lag=4h; pred=2w; constraint=MSO; cdate=late; calen
 S-041,percent,A,50,,link=SF; lag=0d; pred=0d; constraint=MFO; cdate=late; calendar=none; projectCalendar=standard; honor=off; from=start; deadline=before; progress=50; summary=yes
 S-042,open,,,,link=FS; lag=0d; pred=0d; constraint=ASAP; cdate=late; calendar=none; projectCalendar=holiday; honor=off; from=finish; deadline=after; progress=0; summary=no
 S-043,open,,,,link=FF; lag=0d; pred=3ed; constraint=ALAP; cdate=early; calendar=none; projectCalendar=holiday; honor=off; from=start; deadline=before; progress=0; summary=yes
-R-001,percent,Job,40,,dur=1d; type=fixed work; effort=on; resources=cost; units=low; personCalendar=base; rate=85/h; perUse=0; fixedCost=0; accrual=prorated; progress=40; ignoreCalendars=on; edit=none
+R-001,percent,Job,40,,dur=1d; type=fixed work; effort=on; resources=cost; units=low; personCalendar=base; rate=85/h; perUse=0; fixedCost=0; accrual=end; progress=40; ignoreCalendars=on; edit=none
 R-002,assign,Job,Extra,,dur=2w; type=fixed work; effort=off; resources=person; units=mid; personCalendar=leave; rate=600/d; perUse=50; fixedCost=1234.56; accrual=start; progress=100; ignoreCalendars=off; edit=add person
 R-002,percent,Job,100,,
-R-003,duration,Job,2400,,dur=3d; type=fixed units; effort=off; resources=material; units=high; personCalendar=part-time; rate=0; perUse=0; fixedCost=0; accrual=end; progress=0; ignoreCalendars=off; edit=duration
-R-004,percent,Job,100,,dur=2w; type=fixed duration; effort=on; resources=two people; units=low; personCalendar=part-time; rate=0; perUse=50; fixedCost=1234.56; accrual=end; progress=100; ignoreCalendars=on; edit=none
+R-003,duration,Job,2400,,dur=3d; type=fixed units; effort=off; resources=material; units=high; personCalendar=part-time; rate=0; perUse=0; fixedCost=0; accrual=prorated; progress=0; ignoreCalendars=off; edit=duration
+R-004,percent,Job,100,,dur=2w; type=fixed duration; effort=on; resources=two people; units=low; personCalendar=part-time; rate=0; perUse=50; fixedCost=1234.56; accrual=prorated; progress=100; ignoreCalendars=on; edit=none
 R-005,duration,Job,1440,,dur=1d; type=fixed units; effort=on; resources=cost; units=high; personCalendar=base; rate=600/d; perUse=50; fixedCost=1234.56; accrual=start; progress=0; ignoreCalendars=on; edit=duration
-R-006,assign,Job,Extra,,dur=3d; type=fixed duration; effort=off; resources=two people; units=mid; personCalendar=leave; rate=85/h; perUse=50; fixedCost=0; accrual=prorated; progress=40; ignoreCalendars=on; edit=add person
+R-006,assign,Job,Extra,,dur=3d; type=fixed duration; effort=off; resources=two people; units=mid; personCalendar=leave; rate=85/h; perUse=50; fixedCost=0; accrual=end; progress=40; ignoreCalendars=on; edit=add person
 R-006,percent,Job,40,,
 R-007,percent,Job,40,,dur=3d; type=fixed duration; effort=on; resources=material; units=low; personCalendar=leave; rate=600/d; perUse=0; fixedCost=1234.56; accrual=start; progress=40; ignoreCalendars=off; edit=none
-R-008,assign,Job,Extra,,dur=2w; type=fixed units; effort=on; resources=person; units=high; personCalendar=base; rate=85/h; perUse=0; fixedCost=0; accrual=prorated; progress=100; ignoreCalendars=off; edit=add person
+R-008,assign,Job,Extra,,dur=2w; type=fixed units; effort=on; resources=person; units=high; personCalendar=base; rate=85/h; perUse=0; fixedCost=0; accrual=end; progress=100; ignoreCalendars=off; edit=add person
 R-008,percent,Job,100,,
-R-009,assign,Job,Extra,,dur=1d; type=fixed work; effort=on; resources=two people; units=mid; personCalendar=base; rate=0; perUse=0; fixedCost=0; accrual=end; progress=0; ignoreCalendars=off; edit=add person
-R-010,duration,Job,1440,,dur=1d; type=fixed work; effort=off; resources=material; units=mid; personCalendar=part-time; rate=85/h; perUse=50; fixedCost=1234.56; accrual=prorated; progress=100; ignoreCalendars=on; edit=duration
+R-009,assign,Job,Extra,,dur=1d; type=fixed work; effort=on; resources=two people; units=mid; personCalendar=base; rate=0; perUse=0; fixedCost=0; accrual=prorated; progress=0; ignoreCalendars=off; edit=add person
+R-010,duration,Job,1440,,dur=1d; type=fixed work; effort=off; resources=material; units=mid; personCalendar=part-time; rate=85/h; perUse=50; fixedCost=1234.56; accrual=end; progress=100; ignoreCalendars=on; edit=duration
 R-010,percent,Job,100,,
-R-011,duration,Job,1440,,dur=1d; type=fixed duration; effort=off; resources=person; units=high; personCalendar=leave; rate=0; perUse=50; fixedCost=1234.56; accrual=end; progress=40; ignoreCalendars=on; edit=duration
+R-011,duration,Job,1440,,dur=1d; type=fixed duration; effort=off; resources=person; units=high; personCalendar=leave; rate=0; perUse=50; fixedCost=1234.56; accrual=prorated; progress=40; ignoreCalendars=on; edit=duration
 R-011,percent,Job,40,,
-R-012,percent,Job,40,,dur=2w; type=fixed units; effort=off; resources=cost; units=mid; personCalendar=part-time; rate=600/d; perUse=50; fixedCost=0; accrual=end; progress=40; ignoreCalendars=off; edit=none
+R-012,percent,Job,40,,dur=2w; type=fixed units; effort=off; resources=cost; units=mid; personCalendar=part-time; rate=600/d; perUse=50; fixedCost=0; accrual=prorated; progress=40; ignoreCalendars=off; edit=none
 R-013,open,,,,dur=3d; type=fixed duration; effort=off; resources=person; units=low; personCalendar=base; rate=85/h; perUse=50; fixedCost=0; accrual=start; progress=0; ignoreCalendars=off; edit=none
-R-014,duration,Job,5760,,dur=2w; type=fixed units; effort=on; resources=two people; units=low; personCalendar=leave; rate=600/d; perUse=0; fixedCost=0; accrual=prorated; progress=0; ignoreCalendars=on; edit=duration
+R-014,duration,Job,5760,,dur=2w; type=fixed units; effort=on; resources=two people; units=low; personCalendar=leave; rate=600/d; perUse=0; fixedCost=0; accrual=end; progress=0; ignoreCalendars=on; edit=duration
 R-015,percent,Job,100,,dur=3d; type=fixed work; effort=on; resources=cost; units=high; personCalendar=leave; rate=0; perUse=50; fixedCost=1234.56; accrual=start; progress=100; ignoreCalendars=off; edit=none
 R-016,assign,Job,Extra,,dur=3d; type=fixed units; effort=off; resources=two people; units=high; personCalendar=part-time; rate=85/h; perUse=0; fixedCost=0; accrual=start; progress=100; ignoreCalendars=on; edit=add person
 R-016,percent,Job,100,,
-R-017,percent,Job,100,,dur=2w; type=fixed units; effort=off; resources=material; units=mid; personCalendar=base; rate=85/h; perUse=50; fixedCost=1234.56; accrual=end; progress=100; ignoreCalendars=off; edit=none
-R-018,assign,Job,Extra,,dur=2w; type=fixed work; effort=off; resources=person; units=low; personCalendar=part-time; rate=0; perUse=50; fixedCost=1234.56; accrual=prorated; progress=40; ignoreCalendars=on; edit=add person
+R-017,percent,Job,100,,dur=2w; type=fixed units; effort=off; resources=material; units=mid; personCalendar=base; rate=85/h; perUse=50; fixedCost=1234.56; accrual=prorated; progress=100; ignoreCalendars=off; edit=none
+R-018,assign,Job,Extra,,dur=2w; type=fixed work; effort=off; resources=person; units=low; personCalendar=part-time; rate=0; perUse=50; fixedCost=1234.56; accrual=end; progress=40; ignoreCalendars=on; edit=add person
 R-018,percent,Job,40,,
 R-019,duration,Job,5760,,dur=2w; type=fixed duration; effort=off; resources=cost; units=mid; personCalendar=leave; rate=85/h; perUse=0; fixedCost=1234.56; accrual=start; progress=0; ignoreCalendars=off; edit=duration
 L-001,level,priority,0,0,"tasks=2; priorities=one 1000; units=one 50%; links=none; slack=one has slack; people=two, one shared"
@@ -106,20 +106,20 @@ E-004,baseline,1,,,status=during; method=physical; evBaseline=1; progress=30; ph
 E-004,percent,A,30,,
 E-004,percent,C,30,,
 E-004,statusdate,2026-03-04T17:00:00,,,
-E-005,baseline,1,,,status=before; method=percent; evBaseline=1; progress=100; physical=60; costs=fixed prorated; change=shorter; summary=yes
+E-005,baseline,1,,,status=before; method=percent; evBaseline=1; progress=100; physical=60; costs=fixed end; change=shorter; summary=yes
 E-005,duration,A,1440,,
 E-005,percent,A,100,,
 E-005,percent,C,100,,
 E-005,statusdate,2026-02-27T17:00:00,,,
-E-006,baseline,0,,,status=after; method=physical; evBaseline=0; progress=0; physical=0; costs=fixed end; change=longer; summary=yes
+E-006,baseline,0,,,status=after; method=physical; evBaseline=0; progress=0; physical=0; costs=fixed prorated; change=longer; summary=yes
 E-006,duration,A,3360,,
 E-006,statusdate,2026-03-31T17:00:00,,,
-E-007,baseline,0,,,status=during; method=physical; evBaseline=0; progress=30; physical=0; costs=fixed prorated; change=shorter; summary=no
+E-007,baseline,0,,,status=during; method=physical; evBaseline=0; progress=30; physical=0; costs=fixed end; change=shorter; summary=no
 E-007,duration,A,1440,,
 E-007,percent,A,30,,
 E-007,percent,C,30,,
 E-007,statusdate,2026-03-04T17:00:00,,,
-E-008,baseline,1,,,status=before; method=percent; evBaseline=1; progress=0; physical=60; costs=fixed end; change=none; summary=no
+E-008,baseline,1,,,status=before; method=percent; evBaseline=1; progress=0; physical=60; costs=fixed prorated; change=none; summary=no
 E-008,statusdate,2026-02-27T17:00:00,,,
 E-009,baseline,1,,,status=before; method=physical; evBaseline=1; progress=30; physical=60; costs=rate+perUse; change=longer; summary=no
 E-009,duration,A,3360,,
@@ -143,12 +143,12 @@ E-012,statusdate,2026-03-31T17:00:00,,,
 E-013,baseline,0,,,status=before; method=percent; evBaseline=0; progress=0; physical=60; costs=rate; change=longer; summary=no
 E-013,duration,A,3360,,
 E-013,statusdate,2026-02-27T17:00:00,,,
-E-014,baseline,0,,,status=during; method=physical; evBaseline=0; progress=100; physical=60; costs=fixed end; change=shorter; summary=no
+E-014,baseline,0,,,status=during; method=physical; evBaseline=0; progress=100; physical=60; costs=fixed prorated; change=shorter; summary=no
 E-014,duration,A,1440,,
 E-014,percent,A,100,,
 E-014,percent,C,100,,
 E-014,statusdate,2026-03-04T17:00:00,,,
-E-015,baseline,0,,,status=after; method=percent; evBaseline=0; progress=0; physical=60; costs=fixed prorated; change=longer; summary=yes
+E-015,baseline,0,,,status=after; method=percent; evBaseline=0; progress=0; physical=60; costs=fixed end; change=longer; summary=yes
 E-015,duration,A,3360,,
 E-015,statusdate,2026-03-31T17:00:00,,,
 E-016,baseline,0,,,status=before; method=percent; evBaseline=0; progress=0; physical=0; costs=fixed start; change=shorter; summary=yes
@@ -161,7 +161,7 @@ E-018,baseline,0,,,status=after; method=physical; evBaseline=0; progress=100; ph
 E-018,percent,A,100,,
 E-018,percent,C,100,,
 E-018,statusdate,2026-03-31T17:00:00,,,
-E-019,baseline,0,,,status=after; method=percent; evBaseline=0; progress=30; physical=0; costs=fixed end; change=none; summary=no
+E-019,baseline,0,,,status=after; method=percent; evBaseline=0; progress=30; physical=0; costs=fixed prorated; change=none; summary=no
 E-019,percent,A,30,,
 E-019,percent,C,30,,
 E-019,statusdate,2026-03-31T17:00:00,,,
@@ -170,7 +170,7 @@ E-020,duration,A,3360,,
 E-020,percent,A,30,,
 E-020,percent,C,30,,
 E-020,statusdate,2026-03-04T17:00:00,,,
-E-021,baseline,1,,,status=during; method=physical; evBaseline=1; progress=100; physical=0; costs=fixed prorated; change=none; summary=no
+E-021,baseline,1,,,status=during; method=physical; evBaseline=1; progress=100; physical=0; costs=fixed end; change=none; summary=no
 E-021,percent,A,100,,
 E-021,percent,C,100,,
 E-021,statusdate,2026-03-04T17:00:00,,,
