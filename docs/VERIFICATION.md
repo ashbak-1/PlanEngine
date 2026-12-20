@@ -41,5 +41,6 @@ comparison with Project, over generated combinations of inputs, is
 ## Known differences, by design
 
 Overtime, variable rates and cost rate tables B to E are not calculated;
-levelling never splits a task; percentage lags are scheduled as no lag;
-recurring tasks are not created.
+levelling never splits a task; recurring tasks are not created. Percentage
+lags, inactive tasks and multiple critical paths are calculated since phase 2
+(SPEC 5.4, 6.7, 6.12).

@@ -115,6 +115,8 @@ final class PhaseTwoTests: XCTestCase {
         XCTAssertEqual(p.finishDate, at(10, 17))
         XCTAssertEqual(p.t(c).lateFinish, at(13, 17))
         XCTAssertEqual(p.t(work).lateFinish, at(13, 17))
+        XCTAssertEqual(p.t(work).totalSlack, 3 * 480, "a summary's slack is on its own dates (K-014)")
+        XCTAssertEqual(p.t(work).freeSlack, 3 * 480)
     }
 
     /// K-019 and 112 started tasks in the answer key: the late start is the actual

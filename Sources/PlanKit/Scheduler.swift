@@ -202,9 +202,10 @@ struct SchedulingRun {
     /// The lag in minutes. A percentage lag is that share of the predecessor's
     /// duration (Project run 2, K-004: SS+25% after a 3-day task is 6 hours); after an
     /// inactive predecessor, which its successors see as zero-length, it is none (K-005).
-    func lagMinutes(_ link: Dependency, predecessor: Int) -> Int {
+    func lagMinutes(_ link: Dependency, predecessor: Int, seenBySuccessor: Bool = true) -> Int {
         guard let percent = link.percentLag else { return link.lag.minutes }
-        if isInactive[predecessor] { return 0 }
+        // The inactive task's own late dates keep the lag (K-002, K-005, K-013).
+        if seenBySuccessor && isInactive[predecessor] { return 0 }
         return Int((Double(percent.linkLag) * Double(minutes(predecessor)) / 100).rounded())
     }
 
@@ -449,7 +450,7 @@ struct SchedulingRun {
                     continue
                 }
                 let time = lagTime(entry.link, successor: succ)
-                let lag = lagMinutes(entry.link, predecessor: task)
+                let lag = lagMinutes(entry.link, predecessor: task, seenBySuccessor: false)
                 // Taking a lead off counts forwards; the limit is then the next working
                 // start, the latest moment it stands for (S-011: 5 March 08:00 for an elapsed task).
                 func back(_ t: WallTime) -> WallTime {
@@ -663,11 +664,29 @@ struct SchedulingRun {
         let calendarTime = clocks.projectTime
         for task in (0..<count).reversed() where isSummary[task] {
             let kids = rollupChildren(task)
-            let anyCritical = kids.contains { project.tasks[$0].isCritical }
-            let leastSlack = kids.map { project.tasks[$0].totalSlack }.min() ?? 0
-            project.tasks[task].isCritical = anyCritical
-            project.tasks[task].totalSlack = leastSlack
-            project.tasks[task].freeSlack = 0
+            // A summary's slack is measured on its own dates like a task's, and it is
+            // critical by its own slack (answer key: 48 of 49 summaries' slack, all 203
+            // summaries' critical flags; K-014: 16 hours, not its subtask's 0).
+            let summaryTime = taskClock[task].base
+            let summarySlack = min(summaryTime.workingMinutes(from: earlyStart[task], to: lateStart[task]),
+                                   summaryTime.workingMinutes(from: earlyFinish[task], to: lateFinish[task]))
+            var summaryFree: Int? = nil
+            for linkIndex in outgoing[task] where !ignoredLinks.contains(linkIndex) {
+                let entry = links[linkIndex]
+                let succ = entry.succ
+                let lagClock = lagTime(entry.link, successor: succ)
+                let lag = lagMinutes(entry.link, predecessor: task)
+                let room: Int
+                switch entry.link.type {
+                case .finishToStart: room = summaryTime.workingMinutes(from: lagClock.addWorking(earlyFinish[task], lag), to: earlyStart[succ])
+                case .startToStart: room = summaryTime.workingMinutes(from: lagClock.addWorking(earlyStart[task], lag), to: earlyStart[succ])
+                case .finishToFinish: room = summaryTime.workingMinutes(from: lagClock.addWorking(earlyFinish[task], lag), to: earlyFinish[succ])
+                case .startToFinish: room = summaryTime.workingMinutes(from: lagClock.addWorking(earlyStart[task], lag), to: earlyFinish[succ])
+                }
+                summaryFree = summaryFree.map { min($0, room) } ?? room
+            }
+            project.tasks[task].totalSlack = summarySlack
+            project.tasks[task].freeSlack = max(0, min(summaryFree ?? summarySlack, summarySlack))
             let span = calendarTime.workingMinutes(from: earlyStart[task], to: earlyFinish[task])
             project.tasks[task].duration = PlanDuration(minutes: max(0, span), unit: .days)
             var weighted = 0.0
@@ -697,6 +716,7 @@ struct SchedulingRun {
                 percent = kids.isEmpty ? 0 : sum / kids.count
             }
             project.tasks[task].percentComplete = percent
+            project.tasks[task].isCritical = percent < 100 && summarySlack <= limit
             project.tasks[task].actualStart = startedDates.min()
             project.tasks[task].actualFinish = allFinished ? finishedDates.max() : nil
             project.tasks[task].isMilestone = false
@@ -732,7 +752,9 @@ struct SchedulingRun {
         var load: [Int: [Int: Double]] = [:]
         var cost: [Int: Double] = [:]
         var work: [Int: Int] = [:]
-        for assignment in project.assignments {
+        // An inactive task does not use its resources (SPEC 6.12, [verify]).
+        let inactiveUIDs = Set((0..<count).filter { isInactive[$0] }.map { project.tasks[$0].uid })
+        for assignment in project.assignments where !inactiveUIDs.contains(assignment.taskUID) {
             cost[assignment.resourceUID, default: 0] += assignment.cost
             work[assignment.resourceUID, default: 0] += assignment.work
             guard let task = taskByUID[assignment.taskUID], clocks.resource(assignment.resourceUID)?.type == .work
@@ -745,7 +767,9 @@ struct SchedulingRun {
         }
         for index in project.resources.indices {
             let uid = project.resources[index].uid
-            let peak = load[uid]?.values.max() ?? 0
+            // Project gives every material resource a peak of 1 (all 45 in the answer key,
+            // with or without assignments).
+            let peak = project.resources[index].type == .material ? 1 : load[uid]?.values.max() ?? 0
             project.resources[index].cost = cost[uid] ?? 0
             project.resources[index].work = work[uid] ?? 0
             project.resources[index].peakUnits = peak
