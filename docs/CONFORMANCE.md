@@ -300,11 +300,11 @@ the patterns across all 217 answers. Each rule cites the cases it came from.
 
 | | Before | After |
 |---|---|---|
-| Unexplained differences, generated cases | 5,423 | 3,646 |
+| Unexplained differences, generated cases | 5,423 | 3,650 |
 | Family K (percentage lag, inactive tasks, critical paths, summary constraints) | 454 | 0 |
 | Family S (scheduling) | 504 | 241 |
-| Family X (random plans) | 3,378 | 2,376 |
-| Run-1 files that recalculate exactly | 32 of 114 | 40 of 114 |
+| Family X (random plans) | 3,378 | 2,380 |
+| Run-1 files that recalculate exactly | 32 of 114 | 42 of 114 |
 
 Rules found in the answer key rather than in one family: a late finish at the
 start of working time is the end of the previous working time; a started
