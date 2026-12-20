@@ -273,8 +273,11 @@ Resource: `UID`, `ID`, `Name`, `Type` (0 material, 1 work), `IsCostResource`,
 `Initials`, `Group`,
 `EmailAddress`, `MaterialLabel`, `MaxUnits` (1.0 = 100%), `CalendarUID`,
 `Notes`, `StandardRate`, `StandardRateFormat`, `OvertimeRate`, `CostPerUse`.
-A cost resource is written as `Type` 1 with `IsCostResource` 1, the way Project
-writes one; `Type` 2 is still read as a cost resource. Rates are read
+A cost resource is written as `Type` 0 with `IsCostResource` 1 and no
+`MaxUnits`, rates or work, the way Project writes one (CONFORMANCE 3.13); its
+assignments have no `Units` or `Work`. `IsCostResource` 1 or `Type` 2 is read as
+a cost resource, and a cost assignment's `Work` (an internal value in Project's
+files) is ignored. Rates are read
 and written per hour for work resources (the format element only says how
 Project shows the rate) and per unit for material resources (confirmed by
 Project run 1: a $600/day rate is held as 75 with format 3). Every other money

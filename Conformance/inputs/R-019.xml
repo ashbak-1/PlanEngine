@@ -175,7 +175,7 @@
       <UID>2</UID>
       <ID>2</ID>
       <Name>Travel</Name>
-      <Type>1</Type>
+      <Type>0</Type>
       <IsNull>0</IsNull>
       <IsCostResource>1</IsCostResource>
     </Resource>
@@ -193,7 +193,6 @@
       <TaskUID>1</TaskUID>
       <ResourceUID>2</ResourceUID>
       <Cost>40000.00</Cost>
-      <Units>1.0</Units>
     </Assignment>
   </Assignments>
 </Project>

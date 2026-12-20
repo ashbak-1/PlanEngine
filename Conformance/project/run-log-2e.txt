@@ -1,0 +1,11 @@
+PlanKit conformance run, 2026-12-20 14:03:54
+Microsoft Project version 16.0
+Macro version 2e
+Inputs: C:\PlanKit\Conformance\inputs\
+probe	cost resource: made as type 2, work , cost 500; opened again as type 2, work , cost 0, set to 600
+R-001	saved	put back after import: durations 1, cost resource types 1; Travel opened as resource type 0; Job Travel assignment added with work 480 min; Job cost (resource type 0) not put back: Application-defined or object-defined error
+R-005	saved	put back after import: durations 1, cost resource types 1; Travel opened as resource type 0; Job Travel assignment added with work 480 min; Job cost (resource type 0) not put back: Application-defined or object-defined error
+R-012	saved	put back after import: durations 1, cost resource types 1; Travel opened as resource type 0; Job Travel assignment added with work 4800 min; Job cost (resource type 0) not put back: Application-defined or object-defined error
+R-015	saved	put back after import: durations 1, cost resource types 1; Travel opened as resource type 0; Job Travel assignment added with work 1440 min; Job cost (resource type 0) not put back: Application-defined or object-defined error
+R-019	saved	put back after import: durations 1, cost resource types 1; Travel opened as resource type 0; Job Travel assignment added with work 4800 min; Job cost (resource type 0) not put back: Application-defined or object-defined error
+Done: 5 saved, 0 failed.
