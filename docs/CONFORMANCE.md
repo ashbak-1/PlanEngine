@@ -441,4 +441,5 @@ MPPKit is AGPL-3.0. PlanKit is MIT. To keep it that way:
 - Only generated plans are committed. They contain no real names or data.
 - Real plans stay on your machine.
 - Comparisons run on Linux runners; only the app builds and screenshots use
-  macOS minutes.
+  macOS runners. The repository is public (from 2026-12-20), so standard
+  GitHub-hosted runners are free; a private repository ran out of minutes.
