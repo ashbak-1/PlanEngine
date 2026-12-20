@@ -192,10 +192,12 @@ End Function
 ' constraints rewritten. A task whose only resource is a cost resource opens at
 ' 0 days with the amount at $0 and keeps 0 days even when the case sets a
 ' duration (run 2b, R-001 and R-005); on a fixed-duration task the cost
-' assignment opens as work (R-019). Before the case's edits, this puts back
-' each value the input file sets, the way a person would in Project: cost
-' assignments are removed, then units, durations and constraints are put back,
-' then each cost assignment is added again with its amount.
+' assignment opens as work (R-019). The cause was the input's Type 2, which
+' Project's schema does not have (run 2c); inputs now say Type 1 with
+' IsCostResource. Before the case's edits, this puts back each value the input
+' file sets, the way a person would in Project: cost assignments are removed,
+' cost resources made cost resources, units, durations and constraints put
+' back, then each cost assignment is added again with its amount.
 ' A duration is put back only where the import changed it: on a task nobody
 ' works on, or a fixed-duration task. On a fixed-units or fixed-work task with
 ' people Project works the duration out from their work and calendars, which is
@@ -204,8 +206,8 @@ End Function
 ' logged and left as Project has it.
 Private Function RepairImport(path As String) As String
     Dim doc As Object, node As Object, dateNode As Object, fmtNode As Object, person As Object
-    Dim t As Task, a As Assignment, refused As String, ok As Boolean, needed As Boolean
-    Dim units As Long, costs As Long, durations As Long, constraints As Long
+    Dim t As Task, a As Assignment, r As Resource, refused As String, ok As Boolean, needed As Boolean
+    Dim units As Long, costs As Long, durations As Long, constraints As Long, types As Long
     Dim taskUID As Long, resourceUID As Long, value As Double, stored As Double, fmt As Long, kind As Long
 
     Set doc = CreateObject("MSXML2.DOMDocument.6.0")
@@ -251,6 +253,19 @@ Private Function RepairImport(path As String) As String
                     Err.Clear
                 End If
                 On Error GoTo 0
+            End If
+        End If
+    Next node
+
+    ' 1b. Make each cost resource a cost resource. Project's schema has Type 0 and 1
+    ' only; a file that says Type 2 opens as a work resource marked as cost, so a
+    ' cost assignment added again gets work instead of an amount (run 2c). With its
+    ' assignments removed in step 1 the type can be changed.
+    For Each node In doc.SelectNodes("/p:Project/p:Resources/p:Resource[p:IsCostResource='1' or p:Type='2']")
+        Set r = ResourceByUID(CLng(node.SelectSingleNode("p:UID").Text))
+        If Not r Is Nothing Then
+            If r.Type <> pjResourceTypeCost Then
+                If PutBack(r, "Type", pjResourceTypeCost, r.Name & " resource type", refused) Then types = types + 1
             End If
         End If
     Next node
@@ -334,6 +349,7 @@ Private Function RepairImport(path As String) As String
     If durations > 0 Then result = result & ", durations " & durations
     If constraints > 0 Then result = result & ", constraints " & constraints
     If units > 0 Then result = result & ", units " & units
+    If types > 0 Then result = result & ", cost resource types " & types
     If costs > 0 Then result = result & ", cost assignments " & costs
     If Len(result) > 0 Then result = "put back after import: " & Mid$(result, 3)
     result = result & refused
@@ -369,11 +385,7 @@ End Function
 Private Function AddCostAssignment(t As Task, resourceUID As Long, node As Object, refused As String) As Boolean
     Dim r As Resource, a As Assignment
     If t Is Nothing Then Exit Function
-    For Each r In ActiveProject.Resources
-        If Not r Is Nothing Then
-            If r.UniqueID = resourceUID Then Exit For
-        End If
-    Next r
+    Set r = ResourceByUID(resourceUID)
     If r Is Nothing Then
         refused = refused & "; no resource " & resourceUID
         Exit Function
@@ -387,10 +399,23 @@ Private Function AddCostAssignment(t As Task, resourceUID As Long, node As Objec
     End If
     On Error GoTo 0
     If Not node.SelectSingleNode("p:Cost") Is Nothing Then
-        AddCostAssignment = PutBack(a, "Cost", Val(node.SelectSingleNode("p:Cost").Text) / 100, t.Name & " cost", refused)
+        AddCostAssignment = PutBack(a, "Cost", Val(node.SelectSingleNode("p:Cost").Text) / 100, _
+                                     t.Name & " cost (resource type " & r.Type & ")", refused)
     Else
         AddCostAssignment = True
     End If
+End Function
+
+Private Function ResourceByUID(resourceUID As Long) As Resource
+    Dim r As Resource
+    For Each r In ActiveProject.Resources
+        If Not r Is Nothing Then
+            If r.UniqueID = resourceUID Then
+                Set ResourceByUID = r
+                Exit Function
+            End If
+        End If
+    Next r
 End Function
 
 Private Function AssignmentByUID(taskUID As Long, resourceUID As Long) As Assignment

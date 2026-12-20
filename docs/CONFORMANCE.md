@@ -322,6 +322,31 @@ is ignored (S-002, S-010, S-018, S-021, S-041). Seen but not yet built: a plan
 scheduled from its finish ignores a deadline on a Finish No Earlier Than task
 (S-003).
 
+### 3.10 Project run 2c (2026-12-20): cost resources
+
+The 5 cases whose task has only a cost resource (R-001, R-005, R-012, R-015,
+R-019) were run again with the macro that removes each cost assignment, puts
+the duration back and adds the assignment again. The durations went back, but
+every re-added assignment was given work (8 to 96 hours) and Project refused
+the amount ("Application-defined or object-defined error").
+
+A real cost resource never carries work, so Project had opened *Travel* as a
+work resource marked as cost. The inputs said `Type` 2. Microsoft's general
+Type element page lists 2 for cost, but the Resources schema allows only 0 and
+1 and marks a cost resource with `IsCostResource`; Project itself saves one as
+`Type` 1 with `IsCostResource` 1. That also explains run 2b: the imported
+assignment had units 0 on what Project treated as work, so the task's duration
+became 0.
+
+Changed: the generator and PlanKit's writer now write a cost resource as
+`Type` 1 with `IsCostResource` 1 (SPEC 4.7; PlanKit has written `Type` 2 since
+v1.1, so a Plan View file with a cost resource would have opened wrong in
+Project). PlanKit still reads `Type` 2 as cost. Only the 5 R inputs changed.
+The macro also makes each cost resource a cost resource after removing its
+assignments, in case Project still opens it as work, and logs the resource
+type if an amount is refused. None of the 5 results went into the answer key;
+they are run again in run 2d.
+
 ## 4. Fields compared and tolerances
 
 | Item | Fields | Tolerance |
