@@ -146,6 +146,7 @@ struct EarnedValueCalculator {
     func progressReached(_ task: PlanTask, on clock: WorkingTime) -> WallTime? {
         guard let started = task.actualStart else { return nil }
         if let done = task.actualFinish { return done }
+        let clock = task.duration.isElapsed ? clocks.elapsed : clock
         let span = clock.workingMinutes(from: started, to: max(started, task.finish))
         return clock.addWorking(started, Int((Double(span) * Double(task.percentComplete) / 100).rounded()))
     }
@@ -198,7 +199,14 @@ struct EarnedValueCalculator {
             // A cost resource's actual cost is not in ACWP (run 2f: R-001, R-012, R-015).
             let costResources = assignments.filter { resources[$0.resourceUID]?.type == .cost }
                 .reduce(0) { $0 + $1.actualCost }
-            let actual = Accrual(total: task.actualCost - costResources, upFront: perUse(assignments) + fixedAtStart,
+            var spent = task.actualCost - costResources
+            if task.fixedCostAccrual == .prorated && !task.isFinished && task.percentComplete > 0
+                && clock.workingMinutes(from: started, to: reached) == 0 {
+                // With no working time to spread it over, a prorated fixed cost counts in
+                // full (X-011 Task 28, a milestone; X-026 Task 25, at a weekend).
+                spent += task.fixedCost - SchedulingRun.actualFixedCost(task)
+            }
+            let actual = Accrual(total: spent, upFront: perUse(assignments) + fixedAtStart,
                                  atEnd: task.isFinished ? fixedAtEnd : 0)
             value.acwp = actual.accrued(from: started, to: max(started, reached), at: date, on: clock)
         }

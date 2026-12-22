@@ -123,6 +123,9 @@ public final class WorkingTime {
 
     public func isWorkingDay(_ day: Int) -> Bool { schedule(onDay: day).isWorking }
 
+    /// Working minutes in a day.
+    func minutes(onDay day: Int) -> Int { schedule(onDay: day).intervals.reduce(0) { $0 + $1.end - $1.start } }
+
     /// Whether this clock or any of its parts gave up and counted 24 x 7.
     public var anyFellBack: Bool { fellBackToElapsed || parts.contains { $0.anyFellBack } }
 
