@@ -881,64 +881,33 @@ Resources, Cost, Baseline Start, Baseline Finish, Total Slack (days), Critical`
   by `;`.
 - Cost as a plain number with two decimals and no currency symbol.
 
-## 9. Chart geometry (engine, no UI framework)
+## 9. Speed
 
-The engine computes what the Gantt chart shows; the app only draws it.
+Plan View recalculates on every edit, so a full reschedule has to feel
+immediate. Release build, a plan of chained tasks with an assignment each:
+5,000 tasks within 20 ms and 20,000 within 100 ms on an M-series Mac
+(`Tools/bench`). Time must grow in proportion to the plan: `ScaleTests` fails
+if a plan four times the size takes much more than four times as long.
 
-- Horizontal axis: **days (a Double) since the chart origin**, the Monday on
-  or before 7 days before the project start. The app multiplies by points per
-  day (zoom).
-- Vertical axis: row index of the visible rows; collapsed summaries hide their
-  subtree.
-- For each visible row: kind (task, summary, milestone), start and end x,
-  progress end x, baseline start and end x (for the chosen baseline),
-  deadline x, critical flag, manual flag, outline level.
-- Links: predecessor row, successor row, x where the line leaves (start or
-  finish of the predecessor, by type) and x where it arrives.
-- Non-working day bands of the project calendar across the chart range, where
-  a whole day has no working time.
-- Hit test: row = floor(y ÷ row height); a bar is hit when x is within it
-  (milestones get half a day either side).
+- Working minutes between two dates come from a running total per calendar, not
+  from walking the days between them.
 
-## 10. App (SwiftUI)
+## 10. (Removed)
 
-- Document app: opens and saves `.xml` (Project XML). New documents start from
-  an empty plan with the Standard calendar and the start date set to the next
-  Monday 08:00.
-- Regular width (Mac, iPad): task table on the left (ID, name, duration,
-  start, finish, % complete, predecessors), Gantt chart on the right sharing
-  the vertical scroll, an inspector panel for the selected task.
-- Compact width (iPhone): a task list; tapping a task opens its details; the
-  Gantt chart is a separate read-only screen.
-- Toolbar: add task, delete, indent, outdent, link selected tasks (FS), zoom
-  (day, week, month), set baseline, project settings, calendar, resources,
-  export CSV.
-- Every edit is undoable through the document's undo manager.
-- Import warnings are shown once after opening.
-- Dates are formatted and picked in UTC (2.1).
-- v1.1 adds: manual scheduling, ignore resource calendars, fixed cost and
-  cost figures in the inspector; rates, cost per use, days off, cost, work,
-  peak units and over-allocation for each resource; schedule from start or
-  finish in project settings; Level Resources and Clear Levelling commands
-  with a summary of what moved; a Cost column in the CSV.
-- A screenshot harness (a second app target that opens a built-in sample plan
-  on a chosen screen) lets CI launch the app in the iPhone and iPad simulators
-  and capture each main screen. A Mac build of the harness saves a picture of
-  its own window, needing no screen-recording permission, and can write the
-  sample plan as XML. CI then opens that XML file in the real Mac app to check
-  the document path.
+PlanEngine is an engine only. Its first months included a small SwiftUI app and
+chart geometry; they were removed in December 2026 (tag `plans-app-archive`).
+Plan View is the app.
 
 ## 11. Testing
 
 - Unit tests for date arithmetic, duration parsing and formatting, calendar
   resolution, working-time arithmetic, each link type with positive and
   negative lag, each constraint, progress, summaries, slack and the critical
-  path, cycles, baselines, assignments, CSV export, chart geometry.
+  path, cycles, baselines, assignments, CSV export.
 - Round trip: write → read gives the same model, and pass-through elements
   survive unchanged.
 - Hand-written XML fixtures only, written from the schema. No test file is
   taken from another project.
-- Screens are checked from simulator and Mac screenshots taken in CI (10).
 - Items marked **[verify]** are checked by saving plans from Microsoft Project
   as XML, opening them in PlanEngine and comparing dates; differences are
   recorded in `docs/VERIFICATION.md`.

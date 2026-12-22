@@ -56,6 +56,20 @@ final class ConformanceTests: XCTestCase {
             + "\(open.count) unexplained differences, \(differences.count - open.count) known."
         print(summary)
         Conformance.writeReport(title: "Conformance with Microsoft Project", summary: summary, open: open)
+        // No step back: a case may not differ from Project in more values than recorded.
+        let counts = Dictionary(grouping: open, by: \.caseName).mapValues(\.count)
+        if let path = ProcessInfo.processInfo.environment["CONFORMANCE_RECORD"] {
+            let lines = counts.sorted { $0.key < $1.key }.map { "\($0.key) \($0.value)" }
+            try (Conformance.openDifferencesHeader + lines.joined(separator: "\n") + "\n")
+                .write(toFile: path, atomically: true, encoding: .utf8)
+        } else {
+            let allowed = Conformance.openDifferences()
+            let worse = counts.filter { $0.value > allowed[$0.key] ?? 0 }.sorted { $0.key < $1.key }
+            XCTAssertTrue(worse.isEmpty, "Further from Microsoft Project than before: "
+                + worse.map { "\($0.key) \(allowed[$0.key] ?? 0) → \($0.value)" }.joined(separator: ", "))
+            let better = allowed.filter { counts[$0.key] ?? 0 < $0.value }.count
+            if better > 0 { print("\(better) cases are closer to Microsoft Project: run Tools/conformance/record.sh") }
+        }
         if ProcessInfo.processInfo.environment["CONFORMANCE_STRICT"] != nil {
             // Release gate (CONFORMANCE section 5): every case has a result from Project.
             XCTAssertEqual(waiting, 0, "\(waiting) cases have no result from Microsoft Project yet")
@@ -554,6 +568,23 @@ enum Conformance {
     // MARK: Known differences and the report
 
     /// Lines of `case | item | field | reason`; `*` as the case matches every case.
+    static let openDifferencesHeader = """
+        # How many values still differ from Microsoft Project, by case. A case may not get worse.
+        # Written by Tools/conformance/record.sh; an empty list is the release gate (docs/CONFORMANCE.md, 5).
+
+        """
+
+    static func openDifferences() -> [String: Int] {
+        let url = root.appendingPathComponent("open-differences.txt")
+        guard let text = try? String(contentsOf: url, encoding: .utf8) else { return [:] }
+        var out: [String: Int] = [:]
+        for line in text.split(separator: "\n") where !line.hasPrefix("#") {
+            let parts = line.split(separator: " ")
+            if parts.count == 2 { out[String(parts[0])] = Int(parts[1]) }
+        }
+        return out
+    }
+
     static func knownDifferences() -> Set<String> {
         let url = root.appendingPathComponent("known-differences.txt")
         guard let text = try? String(contentsOf: url, encoding: .utf8) else { return [] }

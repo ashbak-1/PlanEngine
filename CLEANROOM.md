@@ -45,6 +45,8 @@ file (`Sources/MPPGantt/GanttLayout.swift`) while answering a question about
 refactoring MPPKit. To keep a clear separation:
 
 - No MPPKit code was copied, translated or paraphrased into PlanEngine.
+- The one file read, `GanttLayout.swift`, is about chart geometry. PlanEngine's own
+  chart geometry was removed on 2026-12-23, so nothing here covers that ground.
 - PlanEngine's design choices differ where MPPKit's were seen. For example,
   PlanEngine stores times as whole minutes on a wall clock instead of `Date`,
   its chart axis is in days rather than minutes, hit testing is by row
@@ -62,6 +64,8 @@ developer who has never seen MPPKit, and the code rewritten from it.
 | Date | What was read | Why | Effect on PlanEngine |
 |---|---|---|---|
 | 2026-12-19 | MPPKit's public `README.md` again | To list the calculations MPPKit offers, so the owner could decide which PlanEngine must also provide and verify (docs/CONFORMANCE.md) | Feature scope only. No code, tests or fixtures. Rules still come from Microsoft's documentation and Project's own results. |
+| 2026-12-23 | MPPKit's public `README.md`, `Package.swift`, `THIRD_PARTY_NOTICES.md`, `CONTRIBUTING.md` and its list of file names and sizes, by a second AI assistant (Claude Code) | To assess replacing MPPKit in Plan View | None on the rules. The README describes in prose how MPPKit treats progress, float and constraints; no rule is taken from it, and each rule added since cites the Microsoft Project result it comes from. |
+| 2026-12-23 | The dates MPPKit calculated for the plans in `Conformance/project`, run privately through Plan View | To compare both engines' accuracy and speed | None. Output values only, not committed here. |
 
 From 2026-12-19, MPPKit may also be **run** as a second opinion in the separate
 private `PlanEngine-oracle` repository, under the rules in CONFORMANCE.md section
@@ -70,7 +74,4 @@ fixed by reading how MPPKit works.
 
 ## Third-party code
 
-None. The engine depends only on the Swift standard library and Foundation;
-the app also uses SwiftUI. The app's Xcode project is generated with
-[XcodeGen](https://github.com/yonaskolb/XcodeGen) (MIT), a build tool that is
-not shipped in the app.
+None. The engine depends only on the Swift standard library and Foundation.

@@ -12,6 +12,33 @@ public final class WorkingTime {
     /// When set, working time is only where every part has working time.
     private let parts: [WorkingTime]
     private var cache: [Int: DaySchedule] = [:]
+    /// Running total of working minutes before each day, from `firstTotalDay`, so the
+    /// slack between two dates years apart costs the same as between two days (SPEC 11).
+    private var totals: [Int] = [0]
+    private var firstTotalDay: Int?
+
+    private func minutes(beforeDay day: Int) -> Int {
+        if firstTotalDay == nil { firstTotalDay = day }
+        if day < firstTotalDay! {
+            var head: [Int] = [0]
+            for d in day..<firstTotalDay! { head.append(head.last! + schedule(onDay: d).intervals.reduce(0) { $0 + $1.end - $1.start }) }
+            let shift = head.removeLast()
+            totals = head + totals.map { $0 + shift }
+            firstTotalDay = day
+        }
+        let index = day - firstTotalDay!
+        while totals.count <= index {
+            let d = firstTotalDay! + totals.count - 1
+            totals.append(totals.last! + schedule(onDay: d).intervals.reduce(0) { $0 + $1.end - $1.start })
+        }
+        return totals[index]
+    }
+
+    private func minutes(intoDay t: WallTime) -> Int {
+        let minute = t.minuteOfDay
+        if minute == 0 { return 0 }
+        return schedule(onDay: t.dayIndex).intervals.reduce(0) { $0 + max(0, min($1.end, minute) - $1.start) }
+    }
 
     /// Set when a calculation found no working time within ten years and fell
     /// back to the 24 x 7 clock.
@@ -213,22 +240,7 @@ public final class WorkingTime {
         if a == b { return 0 }
         if isElapsed { return b.minutes - a.minutes }
         if b < a { return -workingMinutes(from: b, to: a) }
-        var total = 0
-        let firstDay = a.dayIndex
-        let lastDay = b.dayIndex
-        var day = firstDay
-        while day <= lastDay {
-            let low = day == firstDay ? a.minuteOfDay : 0
-            let high = day == lastDay ? b.minuteOfDay : 1440
-            if high > low {
-                for interval in schedule(onDay: day).intervals {
-                    let start = max(interval.start, low)
-                    let end = min(interval.end, high)
-                    if end > start { total += end - start }
-                }
-            }
-            day += 1
-        }
-        return total
+        let before = minutes(beforeDay: a.dayIndex) + minutes(intoDay: a) // first: it may move firstTotalDay back
+        return minutes(beforeDay: b.dayIndex) + minutes(intoDay: b) - before
     }
 }

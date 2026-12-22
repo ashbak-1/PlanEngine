@@ -14,7 +14,7 @@ let package = Package(
         .library(name: "PlanEngine", targets: ["PlanEngine"]),
     ],
     targets: [
-        // Model, Project XML, calendars, scheduler, CSV and chart geometry. Plain Swift and Foundation.
+        // Model, Project XML, calendars, scheduler and CSV. Plain Swift and Foundation.
         .target(name: "PlanEngine"),
         .testTarget(name: "PlanEngineTests", dependencies: ["PlanEngine"]),
     ]
