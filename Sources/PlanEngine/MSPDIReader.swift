@@ -136,7 +136,9 @@ private struct Reading {
         project.minutesPerDay = positive(root.int("MinutesPerDay")) ?? 480
         project.minutesPerWeek = positive(root.int("MinutesPerWeek")) ?? project.minutesPerDay * 5
         project.daysPerMonth = positive(root.int("DaysPerMonth")) ?? 20
-        project.honorConstraints = root.bool("HonorConstraints") ?? true
+        // Project's XML holds the opposite of the setting: with 1 in the file links win over
+        // constraint dates, with 0 the dates win (answer key: S-008, S-014, X-002 Task 30).
+        project.honorConstraints = !(root.bool("HonorConstraints") ?? false)
         project.criticalSlackLimit = root.int("CriticalSlackLimit") ?? 0
         project.multipleCriticalPaths = root.bool("MultipleCriticalPaths") ?? false
         project.currencySymbol = root.string("CurrencySymbol") ?? "$"

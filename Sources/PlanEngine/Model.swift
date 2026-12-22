@@ -82,6 +82,9 @@ public enum ConstraintKind: Int, CaseIterable, Sendable, Hashable {
 
     public var needsDate: Bool { self != .asSoonAsPossible && self != .asLateAsPossible }
 
+    /// The four kinds that can win over links when constraint dates are honoured (SPEC 6.4).
+    var isHard: Bool { self == .mustStartOn || self == .mustFinishOn || self == .startNoLaterThan || self == .finishNoLaterThan }
+
     public var shortName: String {
         ["ASAP", "ALAP", "MSO", "MFO", "SNET", "SNLT", "FNET", "FNLT"][rawValue]
     }

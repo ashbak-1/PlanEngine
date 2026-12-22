@@ -34,7 +34,7 @@ public enum MSPDIWriter {
             XMLItem.leaf("MinutesPerDay", project.minutesPerDay),
             XMLItem.leaf("MinutesPerWeek", project.minutesPerWeek),
             XMLItem.leaf("DaysPerMonth", project.daysPerMonth),
-            XMLItem.leaf("HonorConstraints", project.honorConstraints),
+            XMLItem.leaf("HonorConstraints", !project.honorConstraints),
             XMLItem.leaf("MultipleCriticalPaths", project.multipleCriticalPaths),
         ]
         if let status = project.statusDate { owned.append(XMLItem.leaf("StatusDate", status)) }
