@@ -407,6 +407,11 @@ public enum MSPDIWriter {
             }
             if assignment.contour != .flat { owned.append(XMLItem.leaf("WorkContour", assignment.contour.rawValue)) }
         }
+        if assignment.delay > 0 { owned.append(XMLItem.leaf("Delay", assignment.delay * 10)) }
+        if assignment.levelingDelay > 0 {
+            // In tenths of a minute of working time, shown in days (V-002: 19200 for 4 days).
+            owned += [XMLItem.leaf("LevelingDelay", assignment.levelingDelay * 10), XMLItem.leaf("LevelingDelayFormat", 7)]
+        }
         if assignment.costRateTable != 0 { owned.append(XMLItem.leaf("CostRateTable", assignment.costRateTable)) }
         owned += [
             XMLItem.leaf("Cost", money(assignment.cost)),

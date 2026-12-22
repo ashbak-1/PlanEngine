@@ -14,6 +14,11 @@ struct TaskClock {
     /// The task's duration, and with its splits, that `lengths` stand for.
     var nominal = 0
     var gaps = 0
+    /// How long each assignment waits after the task starts, when any does.
+    var waits: [Int]? = nil
+
+    /// From the task's start to the end of assignment `part`'s work.
+    func reach(_ part: Int, _ duration: Int) -> Int { length(part, duration) + (waits?[part] ?? 0) }
 
     /// The working time of assignment `part` when the task's own is `duration`.
     func length(_ part: Int, _ duration: Int) -> Int {
@@ -32,16 +37,16 @@ struct TaskClock {
     /// When the task finishes if it may start at `t`: when its last assignment does.
     func finish(from t: WallTime, duration: Int) -> WallTime {
         guard duration > 0 else { return t }
-        if parts.count == 1 { return parts[0].addWorking(parts[0].nextWorkingStart(t), duration) }
-        return parts.indices.map { parts[$0].addWorking(parts[$0].nextWorkingStart(t), length($0, duration)) }.max() ?? t
+        if parts.count == 1 && waits == nil { return parts[0].addWorking(parts[0].nextWorkingStart(t), duration) }
+        return parts.indices.map { parts[$0].addWorking(parts[$0].nextWorkingStart(t), reach($0, duration)) }.max() ?? t
     }
 
     /// The latest start that lets every assignment finish by `f`. Also the
     /// earliest start at which the task's finish reaches `f`.
     func latestStart(finishingBy f: WallTime, duration: Int) -> WallTime {
         guard duration > 0 else { return f }
-        if parts.count == 1 { return parts[0].addWorking(f, -duration) }
-        return parts.indices.map { parts[$0].addWorking(f, -length($0, duration)) }.min() ?? f
+        if parts.count == 1 && waits == nil { return parts[0].addWorking(f, -duration) }
+        return parts.indices.map { parts[$0].addWorking(f, -reach($0, duration)) }.min() ?? f
     }
 
     /// The latest moment at or before `t` the task can be finishing: the end of the
@@ -133,6 +138,7 @@ final class ClockFactory {
         let scheduled = assignments.filter { isScheduled($0, of: task) }
         if scheduled.isEmpty { return TaskClock(parts: [base], base: base) }
         var clock = TaskClock(parts: scheduled.map { self.clock(for: $0, of: task) }, base: base)
+        if scheduled.contains(where: { $0.delay + $0.levelingDelay > 0 }) { clock.waits = scheduled.map { $0.delay + $0.levelingDelay } }
         clock.lengths = lengths(of: scheduled, task: task, clocks: clock.parts)
         clock.nominal = task.duration.minutes
         clock.gaps = SchedulingRun.span(task) - task.duration.minutes

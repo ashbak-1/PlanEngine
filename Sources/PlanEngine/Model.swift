@@ -512,6 +512,10 @@ public struct Assignment: Identifiable, Hashable, Sendable {
     /// The cost rate table it is charged at, 0 (A) to 4 (E) (SPEC 5.10).
     public var costRateTable: Int
     public var contour: WorkContour
+    /// Working minutes, on the assignment's calendar, it starts after its task does: as
+    /// entered (Assignment Delay), and as levelling added.
+    public var delay: Int
+    public var levelingDelay: Int
     /// Baseline number (0 to 10) to the assignment's saved dates, work and cost (SPEC 4.7).
     public var baselines: [Int: Baseline]
     public var passThrough: [PassThrough]
@@ -536,6 +540,8 @@ public struct Assignment: Identifiable, Hashable, Sendable {
         self.overtimeWork = 0
         self.costRateTable = 0
         self.contour = .flat
+        self.delay = 0
+        self.levelingDelay = 0
         self.baselines = [:]
         self.passThrough = []
         self.start = WallTime(minutes: 0)

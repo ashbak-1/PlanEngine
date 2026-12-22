@@ -228,9 +228,12 @@ enum Conformance {
             }
             project.assign(resource: resource.uid, to: try task(arg(0)))
         case "level":
-            // Phase 0: priority-then-standard order, may delay, no splitting (CONFORMANCE 3.1).
-            // The order and option arguments are phase 3.
-            project.levelResources()
+            // level <order> <withinSlack 0/1> <canSplit 0/1><individual 0/1>
+            let flags = action.args.count > 2 ? action.args[2] : "00"
+            project.levelResources(LevelingOptions(
+                order: try arg(0) == "id" ? .idOnly : try arg(0) == "standard" ? .standard : .priorityStandard,
+                onlyWithinSlack: action.args.count > 1 && action.args[1] == "1",
+                individualAssignments: flags.count > 1 && flags.last == "1"))
         case "baseline":
             project.setBaseline(Int(try arg(0)) ?? 0)
         case "statusdate":

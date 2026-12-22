@@ -65,6 +65,7 @@ public enum MSPDIReader {
         "UID", "TaskUID", "ResourceUID", "Units", "Work", "Start", "Finish", "ActualStart", "ActualFinish",
         "PercentWorkComplete", "ActualWork", "RemainingWork", "Cost", "ActualCost", "RemainingCost",
         "SV", "CV", "VAC", "ACWP", "BCWS", "BCWP", "Baseline", "OvertimeWork", "CostRateTable", "WorkContour",
+        "Delay", "LevelingDelay", "LevelingDelayFormat",
     ]
     static let assignmentDropped: Set<String> = [
         "CostVariance", "WorkVariance", "StartVariance", "FinishVariance",
@@ -530,6 +531,8 @@ private struct Reading {
         assignment.costRateTable = min(4, max(0, node.int("CostRateTable") ?? 0))
         // 8 is "Contoured" (edited by hand): its shape is in the timephased data, read as flat.
         assignment.contour = WorkContour(rawValue: node.int("WorkContour") ?? 0) ?? .flat
+        assignment.delay = max(0, (node.int("Delay") ?? 0) / 10)
+        assignment.levelingDelay = max(0, (node.int("LevelingDelay") ?? 0) / 10)
         if isCost {
             assignment.costAmount = node.money("Cost") ?? 0
         }
