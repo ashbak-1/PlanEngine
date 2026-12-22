@@ -109,6 +109,10 @@ final class ConformanceTests: XCTestCase {
             project.reschedule()
             differences += Conformance.compare(name, expected: try Conformance.Expected(xml: data), actual: project)
         }
+        if let path = ProcessInfo.processInfo.environment["PROJECT_FILES_DIFFERENCES"] {
+            try differences.map { [$0.caseName, $0.item, $0.field, $0.project, $0.plankit].joined(separator: "\t") }
+                .joined(separator: "\n").write(toFile: path, atomically: true, encoding: .utf8)
+        }
         let cases = Set(differences.map(\.caseName)).count
         let summary = "Files Project wrote: \(urls.count) reopened and recalculated by PlanEngine; "
             + "\(urls.count - cases) match exactly, \(cases) have differences (\(differences.count) values)."

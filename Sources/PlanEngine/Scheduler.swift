@@ -525,7 +525,9 @@ struct SchedulingRun {
                 (es, ef) = place(nil, finishFloor)
             }
         } else {
-            if kind == .finishNoEarlierThan || kind == .mustFinishOn, let date { finishFloor = SchedulingRun.later(finishFloor, date) }
+            // Must Finish On, like Must Start On, gives way to links that only set the other end
+            // (run 1: S-014 Task B).
+            if kind == .finishNoEarlierThan || (kind == .mustFinishOn && (finishFloor != nil || !linked)), let date { finishFloor = SchedulingRun.later(finishFloor, date) }
             (es, ef) = place(startFloor, finishFloor)
         }
         shownEarlyStart[task] = nil
@@ -677,6 +679,8 @@ struct SchedulingRun {
                         // progress reaches (X-006 Task 3, X-028 Task 17).
                         let done = Int((Double(span(succ)) * Double(next.percentComplete) / 100).rounded())
                         from = normalizedStart(of: succ, finish(of: succ, from: earlyStart[succ], working: done))
+                        // A started milestone still has until its late finish (run 1: X-002 Task 21, X-014 Task 14).
+                        if minutes(succ) == 0 { from = max(lateFinish[succ], earlyFinish[succ]) }
                     } else if !isSummary[succ] && next.levelingDelay.minutes > 0 && !next.isManual {
                         // The successor's levelling delay comes off too (L-002, V-010).
                         let delayClock = next.levelingDelay.isElapsed ? clocks.elapsed : taskClock[succ].base
@@ -764,6 +768,13 @@ struct SchedulingRun {
                let date = item.constraint.date {
                 // Where dates win, the task still can't finish before its date (S-003 Task B).
                 finishCeiling = max(finishCeiling, date)
+            }
+            if item.constraint.kind == .mustFinishOn && project.scheduleFromStart, let date = item.constraint.date {
+                // As for Must Start On (run 1: S-014 Task B, late after the plan's finish).
+                lateFinish[task] = started ? earlyFinish[task]
+                    : minutes(task) > 0 && !item.duration.isElapsed ? taskClock[task].previousWorkingEnd(date) : date
+                lateStart[task] = started ? earlyStart[task] : start(of: task, toFinishAt: lateFinish[task])
+                continue
             }
             var lateEnd = finishCeiling
             // A manually scheduled task keeps the limit's own time of day (M-001), and so does
@@ -909,9 +920,9 @@ struct SchedulingRun {
             } else if item.actualFinish == nil && linkedStart[task] == nil && slackStart == earlyStart[task] && lateFinish[task] <= earlyFinish[task] {
                 // Late by no working time is not late: the late dates are shown as the
                 // scheduled ones (S-011 Task A, X-004 Tasks 3 and 8).
-                let base = taskClock[task].base
-                if base.workingMinutes(from: lateFinish[task], to: earlyFinish[task]) == 0
-                    && base.workingMinutes(from: lateStart[task], to: earlyStart[task]) == 0 {
+                let clock = minutes(task) == 0 ? time : taskClock[task].base
+                if clock.workingMinutes(from: lateFinish[task], to: earlyFinish[task]) == 0
+                    && clock.workingMinutes(from: lateStart[task], to: earlyStart[task]) == 0 {
                     total = 0
                     project.tasks[task].lateStart = earlyStart[task]
                     project.tasks[task].lateFinish = earlyFinish[task]
@@ -1042,13 +1053,9 @@ struct SchedulingRun {
                 childCost += child.cost
                 childActual += child.actualCost
             }
-            let percent: Int
-            if total > 0 {
-                percent = Int((weighted / total).rounded())
-            } else {
-                let sum = leaves.reduce(0) { $0 + project.tasks[$1].percentComplete }
-                percent = leaves.isEmpty ? 0 : sum / leaves.count
-            }
+            // Without any duration under it, it is complete or it is not (run 1: X-008 Task 20);
+            // and short of 100% until all of it is done (run 1: X-026 Task 15).
+            let percent = allFinished && !leaves.isEmpty ? 100 : total > 0 ? min(99, Int((weighted / total).rounded())) : 0
             project.tasks[task].percentComplete = percent
             project.tasks[task].isCritical = percent < 100 && summarySlack <= limit
             // A started summary's actual start is its start, not its first subtask's
