@@ -9,3 +9,4 @@ DerivedData/
 !*.xcodeproj/project.xcworkspace
 build/
 /App/Generated/
+Tools/bench/.build

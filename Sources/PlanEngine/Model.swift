@@ -190,6 +190,14 @@ public struct PlanTask: Identifiable, Hashable, Sendable {
     /// Entered by hand for earned value; 0 to 100 (SPEC 5.9).
     public var physicalPercentComplete: Int
     public var earnedValueMethod: EarnedValueMethod
+    /// Values in custom fields by Project field number (SPEC 5.12); formula fields
+    /// are recalculated with the schedule.
+    public var customValues: [Int: CustomValue]
+    /// The summary row of a recurring task (SPEC 7, phase 6).
+    public var isRecurring: Bool
+    /// Where the work stops and for how long (SPEC 6.15). Not saved in Project XML
+    /// yet: Project keeps splits in timephased data.
+    public var splits: [TaskSplit]
     public var passThrough: [PassThrough]
 
     // Calculated by the scheduler
@@ -243,6 +251,9 @@ public struct PlanTask: Identifiable, Hashable, Sendable {
         self.fixedCostAccrual = .prorated
         self.physicalPercentComplete = 0
         self.earnedValueMethod = .percentComplete
+        self.splits = []
+        self.customValues = [:]
+        self.isRecurring = false
         self.passThrough = []
         self.start = start
         self.finish = start
@@ -299,6 +310,11 @@ public struct Resource: Identifiable, Hashable, Sendable {
     public var costPerUse: Double
     /// How Project shows the rate (Project XML `StandardRateFormat`); 2 is per hour.
     public var standardRateFormat: Int
+    /// Cost rate tables A to E (0 to 4) with their dated rates (SPEC 5.10). Empty
+    /// when the plan has none: table A is then the rates above.
+    public var rates: [RateEntry]
+    /// Units available by date (SPEC 5.11); empty means `maxUnits` throughout.
+    public var availability: [AvailabilityPeriod]
     public var passThrough: [PassThrough]
 
     // Calculated (SPEC 5.6, 5.7)
@@ -328,6 +344,8 @@ public struct Resource: Identifiable, Hashable, Sendable {
         self.overtimeRate = 0
         self.costPerUse = 0
         self.standardRateFormat = type == .material ? 8 : 2
+        self.rates = []
+        self.availability = []
         self.passThrough = []
         self.cost = 0
         self.work = 0
@@ -344,6 +362,136 @@ public struct Resource: Identifiable, Hashable, Sendable {
         case .cost: return 0
         }
     }
+
+    /// The dated rates of cost rate table `table` (0 is A), earliest first (SPEC 5.10).
+    /// Table A with at most one rate is the resource's own rates, so editing those
+    /// edits it; a table the plan doesn't have falls back to table A.
+    public func rateEntries(table: Int) -> [RateEntry] {
+        let own = rates.filter { $0.table == table }
+            .sorted { ($0.from?.minutes ?? Int.min) < ($1.from?.minutes ?? Int.min) }
+        if table == 0 && own.count <= 1 {
+            return [RateEntry(table: 0, standardRate: standardRate, standardRateFormat: standardRateFormat,
+                              overtimeRate: overtimeRate, overtimeRateFormat: own.first?.overtimeRateFormat ?? 2,
+                              costPerUse: costPerUse)]
+        }
+        return own.isEmpty ? rateEntries(table: 0) : own
+    }
+
+    /// The units available at `t` (SPEC 5.11).
+    public func availableUnits(at t: WallTime) -> Double {
+        for period in availability {
+            if let from = period.from, t < from { continue }
+            if let to = period.to, t >= to { continue }
+            return period.units
+        }
+        return maxUnits
+    }
+}
+
+/// One dated rate in a cost rate table (SPEC 5.10). `from` nil: from the start of
+/// time; `to` nil: on and on. Rates are per hour (work) or per unit (material);
+/// `costPerUse` is in currency units.
+public struct RateEntry: Hashable, Sendable {
+    public var table: Int
+    public var from: WallTime?
+    public var to: WallTime?
+    public var standardRate: Double
+    public var standardRateFormat: Int
+    public var overtimeRate: Double
+    public var overtimeRateFormat: Int
+    public var costPerUse: Double
+
+    public init(table: Int, from: WallTime? = nil, to: WallTime? = nil, standardRate: Double, standardRateFormat: Int = 2,
+                overtimeRate: Double = 0, overtimeRateFormat: Int = 2, costPerUse: Double = 0) {
+        self.table = table
+        self.from = from
+        self.to = to
+        self.standardRate = standardRate
+        self.standardRateFormat = standardRateFormat
+        self.overtimeRate = overtimeRate
+        self.overtimeRateFormat = overtimeRateFormat
+        self.costPerUse = costPerUse
+    }
+
+    func covers(_ t: WallTime) -> Bool {
+        if let from, t < from { return false }
+        if let to, t >= to { return false }
+        return true
+    }
+}
+
+/// Units a resource has from `from` to `to` (SPEC 5.11); nil ends are open.
+public struct AvailabilityPeriod: Hashable, Sendable {
+    public var from: WallTime?
+    public var to: WallTime?
+    public var units: Double
+
+    public init(from: WallTime?, to: WallTime?, units: Double) {
+        self.from = from
+        self.to = to
+        self.units = units
+    }
+}
+
+/// How an assignment's work is spread over its time (SPEC 6.14; Project XML `WorkContour`).
+public enum WorkContour: Int, CaseIterable, Sendable, Hashable {
+    case flat = 0, backLoaded, frontLoaded, doublePeak, earlyPeak, latePeak, bell, turtle
+
+    public var name: String {
+        ["Flat", "Back Loaded", "Front Loaded", "Double Peak", "Early Peak", "Late Peak", "Bell", "Turtle"][rawValue]
+    }
+
+    /// The share of the assignment's units worked in each tenth of its time, as
+    /// Project 16 saved them (run 2, C family timephased work).
+    public var tenths: [Double] {
+        switch self {
+        case .flat: return Array(repeating: 1, count: 10)
+        case .backLoaded: return [0.10, 0.15, 0.25, 0.50, 0.50, 0.75, 0.75, 1, 1, 1]
+        case .frontLoaded: return [1, 1, 1, 0.75, 0.75, 0.50, 0.50, 0.25, 0.15, 0.10]
+        case .doublePeak: return [0.25, 0.50, 1, 0.50, 0.25, 0.25, 0.50, 1, 0.50, 0.25]
+        case .earlyPeak: return [0.25, 0.50, 1, 1, 0.75, 0.50, 0.50, 0.25, 0.15, 0.10]
+        case .latePeak: return [0.10, 0.15, 0.25, 0.50, 0.50, 0.75, 1, 1, 0.50, 0.25]
+        case .bell: return [0.10, 0.20, 0.40, 0.80, 1, 1, 0.80, 0.40, 0.20, 0.10]
+        case .turtle: return [0.25, 0.50, 0.75, 1, 1, 1, 1, 0.75, 0.50, 0.25]
+        }
+    }
+
+    /// The average share: the assignment takes 1/average times as long as flat.
+    public var average: Double { tenths.reduce(0, +) / 10 }
+
+    /// The share of the work done when `x` (0 to 1) of the assignment's time has passed.
+    public func done(at x: Double) -> Double {
+        let position = min(max(x, 0), 1) * 10
+        let shares = tenths
+        let total = shares.reduce(0, +)
+        var sum = 0.0
+        for index in 0..<10 {
+            let low = Double(index)
+            if position <= low { break }
+            sum += shares[index] * min(1, position - low)
+        }
+        return sum / total
+    }
+
+    /// The highest share worked between `x0` and `x1` (0 to 1) of the time.
+    public func peak(from x0: Double, to x1: Double) -> Double {
+        let shares = tenths
+        let first = min(9, max(0, Int((x0 * 10).rounded(.down))))
+        let last = min(9, max(first, Int((x1 * 10).rounded(.up)) - 1))
+        return shares[first...last].max() ?? 1
+    }
+}
+
+/// A stop in a task's work (SPEC 6.15): after `offset` working minutes of work,
+/// the task stops for `length` working minutes.
+public struct TaskSplit: Hashable, Sendable {
+    public var offset: Int
+    public var length: Int
+
+    public init(offset: Int, length: Int) {
+        self.offset = offset
+        self.length = length
+    }
 }
 
 public struct Assignment: Identifiable, Hashable, Sendable {
@@ -356,6 +504,11 @@ public struct Assignment: Identifiable, Hashable, Sendable {
     public var work: Int
     /// The amount, for a cost resource (SPEC 5.6).
     public var costAmount: Double
+    /// Minutes of the work done as overtime (SPEC 5.10); part of `work`.
+    public var overtimeWork: Int
+    /// The cost rate table it is charged at, 0 (A) to 4 (E) (SPEC 5.10).
+    public var costRateTable: Int
+    public var contour: WorkContour
     /// Baseline number (0 to 10) to the assignment's saved dates, work and cost (SPEC 4.7).
     public var baselines: [Int: Baseline]
     public var passThrough: [PassThrough]
@@ -377,6 +530,9 @@ public struct Assignment: Identifiable, Hashable, Sendable {
         self.units = units
         self.work = work
         self.costAmount = 0
+        self.overtimeWork = 0
+        self.costRateTable = 0
+        self.contour = .flat
         self.baselines = [:]
         self.passThrough = []
         self.start = WallTime(minutes: 0)
@@ -437,6 +593,8 @@ public struct Project: Hashable, Sendable {
     public var finishDate: WallTime
     // Calculated
     public var scheduleWarnings: [PlanWarning]
+    /// Custom field definitions and their formulas (SPEC 5.12).
+    public var customFields: [CustomField]
 
     public init(name: String = "New Plan", startDate: WallTime) {
         self.name = name
@@ -464,6 +622,7 @@ public struct Project: Hashable, Sendable {
         self.passThrough = []
         self.finishDate = startDate
         self.scheduleWarnings = []
+        self.customFields = []
     }
 
     public var unitSizes: UnitSizes {

@@ -234,6 +234,13 @@ public enum MSPDIWriter {
         }
         if !task.notes.isEmpty { owned.append(XMLItem.leaf("Notes", task.notes)) }
         for link in task.predecessors { owned.append(predecessorLink(link)) }
+        if task.isRecurring { owned.append(XMLItem.leaf("Recurring", true)) }
+        for fieldID in task.customValues.keys.sorted() {
+            guard let stored = task.customValues[fieldID] else { continue }
+            var children = [XMLItem.leaf("FieldID", fieldID), XMLItem.leaf("Value", stored.value)]
+            if let format = stored.durationFormat { children.append(XMLItem.leaf("DurationFormat", format)) }
+            owned.append(XMLItem("ExtendedAttribute", children: children))
+        }
         for number in task.baselines.keys.sorted() {
             if let baseline = task.baselines[number] { owned.append(self.baseline(baseline, number: number)) }
         }
@@ -338,8 +345,40 @@ public enum MSPDIWriter {
             ]
         }
         owned.append(XMLItem.leaf("Cost", money(resource.cost)))
+        if !resource.rates.isEmpty && !isCost { owned.append(rates(resource)) }
+        if !resource.availability.isEmpty && !isCost {
+            owned.append(XMLItem("AvailabilityPeriods", children: resource.availability.map { period in
+                XMLItem("AvailabilityPeriod", children: [
+                    XMLItem.leaf("AvailableFrom", period.from.map(\.iso8601) ?? "1984-01-01T00:00:00"),
+                    XMLItem.leaf("AvailableTo", period.to.map(\.iso8601) ?? "2049-12-31T23:59:00"),
+                    XMLItem.leaf("AvailableUnits", period.units),
+                ])
+            }))
+        }
         owned += earnedValue(resource.earnedValue, variances: [.sv, .cv])
         return XMLItem("Resource", children: SchemaOrder.merge(owned, resource.passThrough, order: MSPDISchema.resourceOrder))
+    }
+
+    /// Cost rate tables A to E (SPEC 5.10); table A from the resource's own rates
+    /// when it has one rate, so an edited rate is saved.
+    static func rates(_ resource: Resource) -> XMLItem {
+        var items: [XMLItem] = []
+        for table in 0...4 {
+            let entries = table == 0 ? resource.rateEntries(table: 0) : resource.rates.filter { $0.table == table }
+            for entry in entries {
+                items.append(XMLItem("Rate", children: [
+                    XMLItem.leaf("RatesFrom", entry.from.map(\.iso8601) ?? "1984-01-01T00:00:00"),
+                    XMLItem.leaf("RatesTo", entry.to.map(\.iso8601) ?? "2049-12-31T23:59:00"),
+                    XMLItem.leaf("RateTable", table),
+                    XMLItem.leaf("StandardRate", entry.standardRate),
+                    XMLItem.leaf("StandardRateFormat", entry.standardRateFormat),
+                    XMLItem.leaf("OvertimeRate", entry.overtimeRate),
+                    XMLItem.leaf("OvertimeRateFormat", entry.overtimeRateFormat),
+                    XMLItem.leaf("CostPerUse", money(entry.costPerUse)),
+                ]))
+            }
+        }
+        return XMLItem("Rates", children: items)
     }
 
     static func assignment(_ assignment: Assignment, project: Project) -> XMLItem {
@@ -363,7 +402,12 @@ public enum MSPDIWriter {
                 XMLItem.leaf("Units", assignment.units),
                 XMLItem.leaf("Work", XSDDuration.text(minutes: assignment.work)),
             ]
+            if assignment.overtimeWork > 0 {
+                owned.append(XMLItem.leaf("OvertimeWork", XSDDuration.text(minutes: assignment.overtimeWork)))
+            }
+            if assignment.contour != .flat { owned.append(XMLItem.leaf("WorkContour", assignment.contour.rawValue)) }
         }
+        if assignment.costRateTable != 0 { owned.append(XMLItem.leaf("CostRateTable", assignment.costRateTable)) }
         owned += [
             XMLItem.leaf("Cost", money(assignment.cost)),
             XMLItem.leaf("ActualCost", money(assignment.actualCost)),

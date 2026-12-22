@@ -2,12 +2,9 @@ name: Conformance
 
 # The release gate in docs/CONFORMANCE.md, section 5: PlanEngine must match every
 # result Microsoft Project saved, apart from the differences listed in
-# Conformance/known-differences.txt. Runs when Project's results change, and
-# on request. Linux only.
+# Conformance/known-differences.txt. Run on request before a release. On every
+# pull request the Engine workflow checks that no case got worse. Linux only.
 on:
-  pull_request:
-    paths:
-      - "Conformance/project/**"
   workflow_dispatch:
 
 permissions:

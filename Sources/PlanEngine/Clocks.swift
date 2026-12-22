@@ -28,6 +28,13 @@ struct TaskClock {
         return parts.map { $0.addWorking(f, -duration) }.min() ?? f
     }
 
+    /// The latest moment at or before `t` the task can be finishing: the end of the
+    /// last working time before it on any of its assignments' calendars (R-004: a
+    /// Monday-to-Wednesday person's task finishes late on Wednesday, not Friday).
+    func previousWorkingEnd(_ t: WallTime) -> WallTime {
+        parts.map { $0.previousWorkingEnd(t) }.max() ?? base.previousWorkingEnd(t)
+    }
+
     var fellBack: Bool { base.anyFellBack || parts.contains { $0.anyFellBack } }
 }
 
@@ -91,6 +98,9 @@ final class ClockFactory {
     func taskClock(_ task: PlanTask, assignments: [Assignment]) -> TaskClock {
         let base = self.base(task)
         if task.duration.isElapsed { return TaskClock(parts: [elapsed], base: base) }
+        // A fixed-duration task's dates are on its own calendar; its assignments fit
+        // inside them (R-004, R-011).
+        if task.type == .fixedDuration { return TaskClock(parts: [base], base: base) }
         let scheduled = assignments.filter { isScheduled($0, of: task) }
         if scheduled.isEmpty { return TaskClock(parts: [base], base: base) }
         return TaskClock(parts: scheduled.map { clock(for: $0, of: task) }, base: base)

@@ -1,0 +1,51 @@
+PlanEngine conformance run, 2026-12-20 16:37:37
+Microsoft Project version 16.0
+Macro version 2f
+Inputs: C:\PlanKit\Conformance\inputs\
+probe	cost resource: made as type 2, work , cost 500; opened again as type 2, work , cost 0, set to 600
+R-001	saved	put back after import: durations 1, cost assignments 1; Travel opened as resource type 2; Job Travel assignment added with work  min
+R-005	saved	put back after import: durations 1, cost assignments 1; Travel opened as resource type 2; Job Travel assignment added with work  min
+R-012	saved	put back after import: durations 1, cost assignments 1; Travel opened as resource type 2; Job Travel assignment added with work  min
+R-015	saved	put back after import: durations 1, cost assignments 1; Travel opened as resource type 2; Job Travel assignment added with work  min
+R-019	saved	put back after import: durations 1, cost assignments 1; Travel opened as resource type 2; Job Travel assignment added with work  min
+Done: 5 saved, 0 failed.
+PlanEngine conformance run, 2026-12-20 16:38:53
+Microsoft Project version 16.0
+Macro version 2f
+Inputs: C:\PlanKit\Conformance\inputs\
+probe	cost resource: made as type 2, work , cost 500; opened again as type 2, work , cost 0, set to 600
+E-001	saved	put back after import: durations 2
+E-002	saved	put back after import: durations 2; physical % complete entered again 1
+E-003	saved	put back after import: durations 1
+E-004	saved	put back after import: durations 1; physical % complete entered again 1
+E-005	saved	put back after import: durations 2; physical % complete entered again 1
+E-006	saved	put back after import: durations 2
+E-007	saved	put back after import: durations 2
+E-008	saved	put back after import: durations 2; physical % complete entered again 1
+E-009	saved	put back after import: durations 1; physical % complete entered again 1
+E-010	saved	put back after import: durations 1
+E-011	saved	put back after import: durations 2; physical % complete entered again 1
+E-012	saved	put back after import: durations 2
+E-013	saved	put back after import: durations 1; physical % complete entered again 1
+E-014	saved	put back after import: durations 2; physical % complete entered again 1
+E-015	saved	put back after import: durations 2; physical % complete entered again 1
+E-016	saved	put back after import: durations 2
+E-017	saved	put back after import: durations 2; physical % complete entered again 1
+E-018	saved	put back after import: durations 1
+E-019	saved	put back after import: durations 2
+E-020	saved	put back after import: durations 2
+E-021	saved	put back after import: durations 2
+E-022	saved	put back after import: durations 2; physical % complete entered again 1
+Done: 22 saved, 0 failed.
+PlanEngine conformance run, 2026-12-20 16:39:26
+Microsoft Project version 16.0
+Macro version 2f
+Inputs: C:\PlanKit\Conformance\inputs\
+probe	cost resource: made as type 2, work , cost 500; opened again as type 2, work , cost 0, set to 600
+Y-001	saved	put back after import: durations 1
+Y-002	saved	put back after import: durations 1
+Y-003	FAILED at recurring Friday report: An unexpected error occurred with the method.
+Y-004	FAILED at recurring Mid-month review: An unexpected error occurred with the method.
+Y-005	FAILED at recurring First Monday: An unexpected error occurred with the method.
+Y-006	FAILED at recurring Holiday clash: An unexpected error occurred with the method.
+Done: 2 saved, 4 failed.

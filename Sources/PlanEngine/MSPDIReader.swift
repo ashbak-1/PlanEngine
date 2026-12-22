@@ -42,7 +42,7 @@ public enum MSPDIReader {
         "ActualStart", "ActualFinish", "ActualDuration", "RemainingDuration", "ConstraintType", "CalendarUID",
         "ConstraintDate", "Deadline", "Notes", "PredecessorLink", "Baseline", "Manual", "Active", "IgnoreResourceCalendar",
         "LevelingDelay", "LevelingDelayFormat", "FixedCost", "FixedCostAccrual", "Cost", "ActualCost", "RemainingCost",
-        "PhysicalPercentComplete", "EarnedValueMethod", "ACWP", "BCWS", "BCWP", "CV",
+        "PhysicalPercentComplete", "EarnedValueMethod", "ACWP", "BCWS", "BCWP", "CV", "ExtendedAttribute", "Recurring",
     ]
     static let taskDropped: Set<String> = [
         "WBS", "WBSLevel", "Stop", "Resume", "ResumeValid", "OverAllocated", "StartVariance", "FinishVariance",
@@ -55,7 +55,7 @@ public enum MSPDIReader {
     static let resourceOwned: Set<String> = [
         "UID", "ID", "Name", "Type", "IsNull", "Initials", "MaterialLabel", "Group", "EmailAddress", "MaxUnits",
         "CalendarUID", "Notes", "IsCostResource", "StandardRate", "StandardRateFormat", "OvertimeRate", "CostPerUse",
-        "Cost", "Work", "SV", "CV", "ACWP", "BCWS", "BCWP",
+        "Cost", "Work", "SV", "CV", "ACWP", "BCWS", "BCWP", "Rates", "AvailabilityPeriods",
     ]
     static let resourceDropped: Set<String> = [
         "RegularWork", "ActualWork", "RemainingWork", "ActualCost", "RemainingCost", "PeakUnits",
@@ -64,7 +64,7 @@ public enum MSPDIReader {
     static let assignmentOwned: Set<String> = [
         "UID", "TaskUID", "ResourceUID", "Units", "Work", "Start", "Finish", "ActualStart", "ActualFinish",
         "PercentWorkComplete", "ActualWork", "RemainingWork", "Cost", "ActualCost", "RemainingCost",
-        "SV", "CV", "VAC", "ACWP", "BCWS", "BCWP", "Baseline",
+        "SV", "CV", "VAC", "ACWP", "BCWS", "BCWP", "Baseline", "OvertimeWork", "CostRateTable", "WorkContour",
     ]
     static let assignmentDropped: Set<String> = [
         "CostVariance", "WorkVariance", "StartVariance", "FinishVariance",
@@ -141,6 +141,14 @@ private struct Reading {
         project.multipleCriticalPaths = root.bool("MultipleCriticalPaths") ?? false
         project.currencySymbol = root.string("CurrencySymbol") ?? "$"
         project.passThrough = SchemaOrder.keep(root, order: MSPDISchema.projectOrder, owned: MSPDIReader.projectOwned)
+        // Custom field definitions stay in the file as they were; PlanEngine reads
+        // them for their formulas (SPEC 5.12).
+        for node in root.child("ExtendedAttributes")?.children(named: "ExtendedAttribute") ?? [] {
+            guard let fieldID = node.int("FieldID") else { continue }
+            let formula = node.string("Formula").flatMap { $0.isEmpty ? nil : $0 }
+            project.customFields.append(CustomField(fieldID: fieldID, name: node.string("FieldName") ?? "",
+                                                    alias: node.string("Alias") ?? "", formula: formula))
+        }
 
         var calendars: [ProjectCalendar] = []
         for node in root.child("Calendars")?.children(named: "Calendar") ?? [] {
@@ -401,6 +409,11 @@ private struct Reading {
             }
             task.baselines[number] = baseline(baselineNode)
         }
+        for attribute in node.children(named: "ExtendedAttribute") {
+            guard let fieldID = attribute.int("FieldID") else { continue }
+            task.customValues[fieldID] = CustomValue(attribute.string("Value") ?? "", durationFormat: attribute.int("DurationFormat"))
+        }
+        task.isRecurring = node.bool("Recurring") ?? false
         task.passThrough = kept
         return task
     }
@@ -475,6 +488,19 @@ private struct Reading {
         resource.overtimeRate = node.double("OvertimeRate") ?? 0
         resource.costPerUse = node.money("CostPerUse") ?? 0
         resource.standardRateFormat = node.int("StandardRateFormat") ?? (type == .material ? 8 : 2)
+        for rate in node.child("Rates")?.children(named: "Rate") ?? [] {
+            guard let table = rate.int("RateTable"), (0...4).contains(table) else { continue }
+            resource.rates.append(RateEntry(
+                table: table, from: MSPDIReader.openStart(rate.date("RatesFrom")), to: MSPDIReader.openEnd(rate.date("RatesTo")),
+                standardRate: rate.double("StandardRate") ?? 0, standardRateFormat: rate.int("StandardRateFormat") ?? 2,
+                overtimeRate: rate.double("OvertimeRate") ?? 0, overtimeRateFormat: rate.int("OvertimeRateFormat") ?? 2,
+                costPerUse: rate.money("CostPerUse") ?? 0))
+        }
+        for period in node.child("AvailabilityPeriods")?.children(named: "AvailabilityPeriod") ?? [] {
+            resource.availability.append(AvailabilityPeriod(
+                from: MSPDIReader.openStart(period.date("AvailableFrom")), to: MSPDIReader.openEnd(period.date("AvailableTo")),
+                units: period.double("AvailableUnits") ?? resource.maxUnits))
+        }
         resource.passThrough = SchemaOrder.keep(node, order: MSPDISchema.resourceOrder, owned: MSPDIReader.resourceOwned,
                                                 dropped: MSPDIReader.resourceDropped)
         return resource
@@ -498,6 +524,10 @@ private struct Reading {
         var assignment = Assignment(uid: uid, taskUID: taskUID, resourceUID: resourceUID,
                                     units: isCost ? 1 : node.double("Units") ?? 1,
                                     work: isCost ? 0 : node.string("Work").flatMap(XSDDuration.minutes) ?? 0)
+        assignment.overtimeWork = isCost ? 0 : node.string("OvertimeWork").flatMap(XSDDuration.minutes) ?? 0
+        assignment.costRateTable = min(4, max(0, node.int("CostRateTable") ?? 0))
+        // 8 is "Contoured" (edited by hand): its shape is in the timephased data, read as flat.
+        assignment.contour = WorkContour(rawValue: node.int("WorkContour") ?? 0) ?? .flat
         if isCost {
             assignment.costAmount = node.money("Cost") ?? 0
         }
@@ -510,5 +540,19 @@ private struct Reading {
         assignment.passThrough = SchemaOrder.keep(node, order: MSPDISchema.assignmentOrder, owned: MSPDIReader.assignmentOwned,
                                                   dropped: MSPDIReader.assignmentDropped)
         return assignment
+    }
+}
+
+extension MSPDIReader {
+    /// Project writes "from the start of time" as 1984-01-01 and "on and on" as
+    /// 2049-12-31 23:59 in rate tables and availability.
+    static func openStart(_ t: WallTime?) -> WallTime? {
+        guard let t, t > WallTime(year: 1984, month: 1, day: 2) else { return nil }
+        return t
+    }
+
+    static func openEnd(_ t: WallTime?) -> WallTime? {
+        guard let t, t < WallTime(year: 2049, month: 12, day: 31) else { return nil }
+        return t
     }
 }

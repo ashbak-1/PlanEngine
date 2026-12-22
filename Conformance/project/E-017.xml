@@ -3,10 +3,10 @@
 	<SaveVersion>14</SaveVersion>
 	<BuildNumber>16.0.20625.20254</BuildNumber>
 	<Name>E-017.xml</Name>
-	<GUID>EDCD3962-FDFB-F111-895A-000C297E4F8E</GUID>
+	<GUID>42638FA3-37FC-F111-895B-000C297E4F8E</GUID>
 	<Title>E-017</Title>
 	<CreationDate>2026-12-20T08:00:00</CreationDate>
-	<LastSaved>2026-12-20T09:42:00</LastSaved>
+	<LastSaved>2026-12-20T16:39:00</LastSaved>
 	<ScheduleFromStart>1</ScheduleFromStart>
 	<StartDate>2026-03-02T08:00:00</StartDate>
 	<FinishDate>2026-03-09T17:00:00</FinishDate>
@@ -108,7 +108,7 @@
 	<Calendars>
 		<Calendar>
 			<UID>1</UID>
-			<GUID>FACD3962-FDFB-F111-895A-000C297E4F8E</GUID>
+			<GUID>4F638FA3-37FC-F111-895B-000C297E4F8E</GUID>
 			<Name>Standard</Name>
 			<IsBaseCalendar>1</IsBaseCalendar>
 			<IsBaselineCalendar>0</IsBaselineCalendar>
@@ -196,7 +196,7 @@
 		</Calendar>
 		<Calendar>
 			<UID>2</UID>
-			<GUID>FBCD3962-FDFB-F111-895A-000C297E4F8E</GUID>
+			<GUID>50638FA3-37FC-F111-895B-000C297E4F8E</GUID>
 			<Name>Pat</Name>
 			<IsBaseCalendar>0</IsBaseCalendar>
 			<IsBaselineCalendar>0</IsBaselineCalendar>
@@ -204,7 +204,7 @@
 		</Calendar>
 		<Calendar>
 			<UID>4</UID>
-			<GUID>F9CD3962-FDFB-F111-895A-000C297E4F8E</GUID>
+			<GUID>4E638FA3-37FC-F111-895B-000C297E4F8E</GUID>
 			<Name>Boxes</Name>
 			<IsBaseCalendar>0</IsBaseCalendar>
 			<IsBaselineCalendar>0</IsBaselineCalendar>
@@ -212,7 +212,7 @@
 		</Calendar>
 		<Calendar>
 			<UID>5</UID>
-			<GUID>10CE3962-FDFB-F111-895A-000C297E4F8E</GUID>
+			<GUID>65638FA3-37FC-F111-895B-000C297E4F8E</GUID>
 			<Name>Used for Microsoft Project 98 Baseline Calendar</Name>
 			<IsBaseCalendar>1</IsBaseCalendar>
 			<IsBaselineCalendar>1</IsBaselineCalendar>
@@ -302,14 +302,14 @@
 	<Tasks>
 		<Task>
 			<UID>0</UID>
-			<GUID>EFCD3962-FDFB-F111-895A-000C297E4F8E</GUID>
+			<GUID>44638FA3-37FC-F111-895B-000C297E4F8E</GUID>
 			<ID>0</ID>
 			<Name>E-017</Name>
 			<Active>1</Active>
 			<Manual>0</Manual>
 			<Type>1</Type>
 			<IsNull>0</IsNull>
-			<CreateDate>2026-12-20T09:41:00</CreateDate>
+			<CreateDate>2026-12-20T16:39:00</CreateDate>
 			<WBS>0</WBS>
 			<OutlineNumber>0</OutlineNumber>
 			<OutlineLevel>0</OutlineLevel>
@@ -365,7 +365,7 @@
 			<RemainingOvertimeCost>0</RemainingOvertimeCost>
 			<RemainingOvertimeWork>PT0H0M0S</RemainingOvertimeWork>
 			<ACWP>0.00</ACWP>
-			<CV>0.00</CV>
+			<CV>12000.00</CV>
 			<ConstraintType>0</ConstraintType>
 			<CalendarUID>-1</CalendarUID>
 			<LevelAssignments>1</LevelAssignments>
@@ -376,8 +376,8 @@
 			<HideBar>0</HideBar>
 			<Rollup>0</Rollup>
 			<BCWS>310000.00</BCWS>
-			<BCWP>0.00</BCWP>
-			<PhysicalPercentComplete>0</PhysicalPercentComplete>
+			<BCWP>12000.00</BCWP>
+			<PhysicalPercentComplete>4</PhysicalPercentComplete>
 			<EarnedValueMethod>0</EarnedValueMethod>
 			<IsPublished>0</IsPublished>
 			<CommitmentType>0</CommitmentType>
@@ -446,7 +446,7 @@
 		</Task>
 		<Task>
 			<UID>1</UID>
-			<GUID>F5CD3962-FDFB-F111-895A-000C297E4F8E</GUID>
+			<GUID>4A638FA3-37FC-F111-895B-000C297E4F8E</GUID>
 			<ID>1</ID>
 			<Name>A</Name>
 			<Active>1</Active>
@@ -509,7 +509,7 @@
 			<RemainingOvertimeCost>0</RemainingOvertimeCost>
 			<RemainingOvertimeWork>PT0H0M0S</RemainingOvertimeWork>
 			<ACWP>0.00</ACWP>
-			<CV>0.00</CV>
+			<CV>12000.00</CV>
 			<ConstraintType>0</ConstraintType>
 			<CalendarUID>-1</CalendarUID>
 			<LevelAssignments>1</LevelAssignments>
@@ -520,7 +520,7 @@
 			<HideBar>0</HideBar>
 			<Rollup>0</Rollup>
 			<BCWS>20000.00</BCWS>
-			<BCWP>0.00</BCWP>
+			<BCWP>12000.00</BCWP>
 			<PhysicalPercentComplete>60</PhysicalPercentComplete>
 			<EarnedValueMethod>1</EarnedValueMethod>
 			<IsPublished>1</IsPublished>
@@ -538,6 +538,246 @@
 				<Duration>PT40H0M0S</Duration>
 				<Cost>20000</Cost>
 			</Baseline>
+			<TimephasedData>
+				<Type>76</Type>
+				<UID>1</UID>
+				<Start>2026-03-02T08:00:00</Start>
+				<Finish>2026-03-03T08:00:00</Finish>
+				<Unit>2</Unit>
+				<Value>2.73</Value>
+			</TimephasedData>
+			<TimephasedData>
+				<Type>76</Type>
+				<UID>1</UID>
+				<Start>2026-03-03T08:00:00</Start>
+				<Finish>2026-03-04T08:00:00</Finish>
+				<Unit>2</Unit>
+				<Value>2.73</Value>
+			</TimephasedData>
+			<TimephasedData>
+				<Type>76</Type>
+				<UID>1</UID>
+				<Start>2026-03-04T08:00:00</Start>
+				<Finish>2026-03-05T08:00:00</Finish>
+				<Unit>2</Unit>
+				<Value>2.73</Value>
+			</TimephasedData>
+			<TimephasedData>
+				<Type>76</Type>
+				<UID>1</UID>
+				<Start>2026-03-05T08:00:00</Start>
+				<Finish>2026-03-06T08:00:00</Finish>
+				<Unit>2</Unit>
+				<Value>2.73</Value>
+			</TimephasedData>
+			<TimephasedData>
+				<Type>76</Type>
+				<UID>1</UID>
+				<Start>2026-03-06T08:00:00</Start>
+				<Finish>2026-03-07T08:00:00</Finish>
+				<Unit>2</Unit>
+				<Value>2.73</Value>
+			</TimephasedData>
+			<TimephasedData>
+				<Type>76</Type>
+				<UID>1</UID>
+				<Start>2026-03-07T08:00:00</Start>
+				<Finish>2026-03-08T08:00:00</Finish>
+				<Unit>2</Unit>
+				<Value></Value>
+			</TimephasedData>
+			<TimephasedData>
+				<Type>76</Type>
+				<UID>1</UID>
+				<Start>2026-03-08T08:00:00</Start>
+				<Finish>2026-03-09T08:00:00</Finish>
+				<Unit>2</Unit>
+				<Value></Value>
+			</TimephasedData>
+			<TimephasedData>
+				<Type>76</Type>
+				<UID>1</UID>
+				<Start>2026-03-09T08:00:00</Start>
+				<Finish>2026-03-10T08:00:00</Finish>
+				<Unit>2</Unit>
+				<Value>2.73</Value>
+			</TimephasedData>
+			<TimephasedData>
+				<Type>76</Type>
+				<UID>1</UID>
+				<Start>2026-03-10T08:00:00</Start>
+				<Finish>2026-03-11T08:00:00</Finish>
+				<Unit>2</Unit>
+				<Value>2.73</Value>
+			</TimephasedData>
+			<TimephasedData>
+				<Type>76</Type>
+				<UID>1</UID>
+				<Start>2026-03-11T08:00:00</Start>
+				<Finish>2026-03-12T08:00:00</Finish>
+				<Unit>2</Unit>
+				<Value>2.73</Value>
+			</TimephasedData>
+			<TimephasedData>
+				<Type>76</Type>
+				<UID>1</UID>
+				<Start>2026-03-12T08:00:00</Start>
+				<Finish>2026-03-13T08:00:00</Finish>
+				<Unit>2</Unit>
+				<Value>2.73</Value>
+			</TimephasedData>
+			<TimephasedData>
+				<Type>76</Type>
+				<UID>1</UID>
+				<Start>2026-03-13T08:00:00</Start>
+				<Finish>2026-03-14T08:00:00</Finish>
+				<Unit>2</Unit>
+				<Value>2.73</Value>
+			</TimephasedData>
+			<TimephasedData>
+				<Type>76</Type>
+				<UID>1</UID>
+				<Start>2026-03-14T08:00:00</Start>
+				<Finish>2026-03-15T08:00:00</Finish>
+				<Unit>2</Unit>
+				<Value></Value>
+			</TimephasedData>
+			<TimephasedData>
+				<Type>76</Type>
+				<UID>1</UID>
+				<Start>2026-03-15T08:00:00</Start>
+				<Finish>2026-03-16T08:00:00</Finish>
+				<Unit>2</Unit>
+				<Value></Value>
+			</TimephasedData>
+			<TimephasedData>
+				<Type>76</Type>
+				<UID>1</UID>
+				<Start>2026-03-16T08:00:00</Start>
+				<Finish>2026-03-17T08:00:00</Finish>
+				<Unit>2</Unit>
+				<Value>2.73</Value>
+			</TimephasedData>
+			<TimephasedData>
+				<Type>76</Type>
+				<UID>1</UID>
+				<Start>2026-03-17T08:00:00</Start>
+				<Finish>2026-03-18T08:00:00</Finish>
+				<Unit>2</Unit>
+				<Value>2.73</Value>
+			</TimephasedData>
+			<TimephasedData>
+				<Type>76</Type>
+				<UID>1</UID>
+				<Start>2026-03-18T08:00:00</Start>
+				<Finish>2026-03-19T08:00:00</Finish>
+				<Unit>2</Unit>
+				<Value>2.73</Value>
+			</TimephasedData>
+			<TimephasedData>
+				<Type>76</Type>
+				<UID>1</UID>
+				<Start>2026-03-19T08:00:00</Start>
+				<Finish>2026-03-20T08:00:00</Finish>
+				<Unit>2</Unit>
+				<Value>2.73</Value>
+			</TimephasedData>
+			<TimephasedData>
+				<Type>76</Type>
+				<UID>1</UID>
+				<Start>2026-03-20T08:00:00</Start>
+				<Finish>2026-03-21T08:00:00</Finish>
+				<Unit>2</Unit>
+				<Value>2.73</Value>
+			</TimephasedData>
+			<TimephasedData>
+				<Type>76</Type>
+				<UID>1</UID>
+				<Start>2026-03-21T08:00:00</Start>
+				<Finish>2026-03-22T08:00:00</Finish>
+				<Unit>2</Unit>
+				<Value></Value>
+			</TimephasedData>
+			<TimephasedData>
+				<Type>76</Type>
+				<UID>1</UID>
+				<Start>2026-03-22T08:00:00</Start>
+				<Finish>2026-03-23T08:00:00</Finish>
+				<Unit>2</Unit>
+				<Value></Value>
+			</TimephasedData>
+			<TimephasedData>
+				<Type>76</Type>
+				<UID>1</UID>
+				<Start>2026-03-23T08:00:00</Start>
+				<Finish>2026-03-24T08:00:00</Finish>
+				<Unit>2</Unit>
+				<Value>2.73</Value>
+			</TimephasedData>
+			<TimephasedData>
+				<Type>76</Type>
+				<UID>1</UID>
+				<Start>2026-03-24T08:00:00</Start>
+				<Finish>2026-03-25T08:00:00</Finish>
+				<Unit>2</Unit>
+				<Value>2.73</Value>
+			</TimephasedData>
+			<TimephasedData>
+				<Type>76</Type>
+				<UID>1</UID>
+				<Start>2026-03-25T08:00:00</Start>
+				<Finish>2026-03-26T08:00:00</Finish>
+				<Unit>2</Unit>
+				<Value>2.73</Value>
+			</TimephasedData>
+			<TimephasedData>
+				<Type>76</Type>
+				<UID>1</UID>
+				<Start>2026-03-26T08:00:00</Start>
+				<Finish>2026-03-27T08:00:00</Finish>
+				<Unit>2</Unit>
+				<Value>2.73</Value>
+			</TimephasedData>
+			<TimephasedData>
+				<Type>76</Type>
+				<UID>1</UID>
+				<Start>2026-03-27T08:00:00</Start>
+				<Finish>2026-03-28T08:00:00</Finish>
+				<Unit>2</Unit>
+				<Value>2.73</Value>
+			</TimephasedData>
+			<TimephasedData>
+				<Type>76</Type>
+				<UID>1</UID>
+				<Start>2026-03-28T08:00:00</Start>
+				<Finish>2026-03-29T08:00:00</Finish>
+				<Unit>2</Unit>
+				<Value></Value>
+			</TimephasedData>
+			<TimephasedData>
+				<Type>76</Type>
+				<UID>1</UID>
+				<Start>2026-03-29T08:00:00</Start>
+				<Finish>2026-03-30T08:00:00</Finish>
+				<Unit>2</Unit>
+				<Value></Value>
+			</TimephasedData>
+			<TimephasedData>
+				<Type>76</Type>
+				<UID>1</UID>
+				<Start>2026-03-30T08:00:00</Start>
+				<Finish>2026-03-31T08:00:00</Finish>
+				<Unit>2</Unit>
+				<Value>2.73</Value>
+			</TimephasedData>
+			<TimephasedData>
+				<Type>76</Type>
+				<UID>1</UID>
+				<Start>2026-03-31T08:00:00</Start>
+				<Finish>2026-03-31T17:00:00</Finish>
+				<Unit>2</Unit>
+				<Value>2.73</Value>
+			</TimephasedData>
 			<TimephasedData>
 				<Type>10</Type>
 				<UID>1</UID>
@@ -557,7 +797,7 @@
 		</Task>
 		<Task>
 			<UID>2</UID>
-			<GUID>F6CD3962-FDFB-F111-895A-000C297E4F8E</GUID>
+			<GUID>4B638FA3-37FC-F111-895B-000C297E4F8E</GUID>
 			<ID>2</ID>
 			<Name>B</Name>
 			<Active>1</Active>
@@ -676,7 +916,7 @@
 		</Task>
 		<Task>
 			<UID>3</UID>
-			<GUID>F7CD3962-FDFB-F111-895A-000C297E4F8E</GUID>
+			<GUID>4C638FA3-37FC-F111-895B-000C297E4F8E</GUID>
 			<ID>3</ID>
 			<Name>C</Name>
 			<Active>1</Active>
@@ -821,13 +1061,13 @@
 			<IsInactive>0</IsInactive>
 			<IsEnterprise>0</IsEnterprise>
 			<BookingType>0</BookingType>
-			<CreationDate>2026-12-20T09:41:00</CreationDate>
+			<CreationDate>2026-12-20T16:39:00</CreationDate>
 			<IsCostResource>0</IsCostResource>
 			<IsBudget>0</IsBudget>
 		</Resource>
 		<Resource>
 			<UID>1</UID>
-			<GUID>FBCD3962-FDFB-F111-895A-000C297E4F8E</GUID>
+			<GUID>50638FA3-37FC-F111-895B-000C297E4F8E</GUID>
 			<ID>1</ID>
 			<Name>Pat</Name>
 			<Type>1</Type>
@@ -868,7 +1108,7 @@
 			<IsInactive>0</IsInactive>
 			<IsEnterprise>0</IsEnterprise>
 			<BookingType>0</BookingType>
-			<CreationDate>2026-12-20T09:41:00</CreationDate>
+			<CreationDate>2026-12-20T16:39:00</CreationDate>
 			<IsCostResource>0</IsCostResource>
 			<IsBudget>0</IsBudget>
 			<Baseline>
@@ -895,7 +1135,7 @@
 		</Resource>
 		<Resource>
 			<UID>2</UID>
-			<GUID>F9CD3962-FDFB-F111-895A-000C297E4F8E</GUID>
+			<GUID>4E638FA3-37FC-F111-895B-000C297E4F8E</GUID>
 			<ID>2</ID>
 			<Name>Boxes</Name>
 			<Type>0</Type>
@@ -922,17 +1162,17 @@
 			<RemainingCost>20000</RemainingCost>
 			<WorkVariance>0.00</WorkVariance>
 			<CostVariance>0</CostVariance>
-			<SV>-20000.00</SV>
-			<CV>0.00</CV>
+			<SV>-8000.00</SV>
+			<CV>12000.00</CV>
 			<ACWP>0.00</ACWP>
 			<CalendarUID>4</CalendarUID>
 			<BCWS>20000.00</BCWS>
-			<BCWP>0.00</BCWP>
+			<BCWP>12000.00</BCWP>
 			<IsGeneric>0</IsGeneric>
 			<IsInactive>0</IsInactive>
 			<IsEnterprise>0</IsEnterprise>
 			<BookingType>0</BookingType>
-			<CreationDate>2026-12-20T09:41:00</CreationDate>
+			<CreationDate>2026-12-20T16:39:00</CreationDate>
 			<IsCostResource>0</IsCostResource>
 			<IsBudget>0</IsBudget>
 			<Baseline>
@@ -961,7 +1201,7 @@
 	<Assignments>
 		<Assignment>
 			<UID>1</UID>
-			<GUID>FCCD3962-FDFB-F111-895A-000C297E4F8E</GUID>
+			<GUID>51638FA3-37FC-F111-895B-000C297E4F8E</GUID>
 			<TaskUID>1</TaskUID>
 			<ResourceUID>2</ResourceUID>
 			<PercentWorkComplete>0</PercentWorkComplete>
@@ -974,7 +1214,7 @@
 			<CostRateTable>0</CostRateTable>
 			<RateScale>0</RateScale>
 			<CostVariance>0</CostVariance>
-			<CV>0.00</CV>
+			<CV>12000.00</CV>
 			<Delay>0</Delay>
 			<Finish>2026-03-04T17:00:00</Finish>
 			<FinishVariance>-9600</FinishVariance>
@@ -1000,9 +1240,9 @@
 			<Work>PT50H0M0S</Work>
 			<WorkContour>0</WorkContour>
 			<BCWS>20000.00</BCWS>
-			<BCWP>0.00</BCWP>
+			<BCWP>12000.00</BCWP>
 			<BookingType>0</BookingType>
-			<CreationDate>2026-12-20T09:41:00</CreationDate>
+			<CreationDate>2026-12-20T16:39:00</CreationDate>
 			<BudgetCost>0</BudgetCost>
 			<BudgetWork>PT0H0M0S</BudgetWork>
 			<Baseline>
@@ -1055,7 +1295,7 @@
 		</Assignment>
 		<Assignment>
 			<UID>2</UID>
-			<GUID>FDCD3962-FDFB-F111-895A-000C297E4F8E</GUID>
+			<GUID>52638FA3-37FC-F111-895B-000C297E4F8E</GUID>
 			<TaskUID>2</TaskUID>
 			<ResourceUID>1</ResourceUID>
 			<PercentWorkComplete>0</PercentWorkComplete>
@@ -1099,7 +1339,7 @@
 			<BCWS>240000.00</BCWS>
 			<BCWP>0.00</BCWP>
 			<BookingType>0</BookingType>
-			<CreationDate>2026-12-20T09:41:00</CreationDate>
+			<CreationDate>2026-12-20T16:39:00</CreationDate>
 			<BudgetCost>0</BudgetCost>
 			<BudgetWork>PT0H0M0S</BudgetWork>
 			<Baseline>
@@ -1160,7 +1400,7 @@
 		</Assignment>
 		<Assignment>
 			<UID>3</UID>
-			<GUID>07CE3962-FDFB-F111-895A-000C297E4F8E</GUID>
+			<GUID>5C638FA3-37FC-F111-895B-000C297E4F8E</GUID>
 			<TaskUID>3</TaskUID>
 			<ResourceUID>-65535</ResourceUID>
 			<PercentWorkComplete>0</PercentWorkComplete>
@@ -1204,7 +1444,7 @@
 			<BCWS>0.00</BCWS>
 			<BCWP>0.00</BCWP>
 			<BookingType>0</BookingType>
-			<CreationDate>2026-12-20T09:41:00</CreationDate>
+			<CreationDate>2026-12-20T16:39:00</CreationDate>
 			<BudgetCost>0</BudgetCost>
 			<BudgetWork>PT0H0M0S</BudgetWork>
 			<Baseline>
@@ -1233,25 +1473,25 @@
 	<BoardColumns>
 		<BoardColumn>
 			<UID>1</UID>
-			<GUID>00CE3962-FDFB-F111-895A-000C297E4F8E</GUID>
+			<GUID>55638FA3-37FC-F111-895B-000C297E4F8E</GUID>
 			<ID>0</ID>
 			<Name>Not Started</Name>
 		</BoardColumn>
 		<BoardColumn>
 			<UID>2</UID>
-			<GUID>01CE3962-FDFB-F111-895A-000C297E4F8E</GUID>
+			<GUID>56638FA3-37FC-F111-895B-000C297E4F8E</GUID>
 			<ID>1</ID>
 			<Name>Next up</Name>
 		</BoardColumn>
 		<BoardColumn>
 			<UID>3</UID>
-			<GUID>02CE3962-FDFB-F111-895A-000C297E4F8E</GUID>
+			<GUID>57638FA3-37FC-F111-895B-000C297E4F8E</GUID>
 			<ID>2</ID>
 			<Name>In progress</Name>
 		</BoardColumn>
 		<BoardColumn>
 			<UID>4</UID>
-			<GUID>03CE3962-FDFB-F111-895A-000C297E4F8E</GUID>
+			<GUID>58638FA3-37FC-F111-895B-000C297E4F8E</GUID>
 			<ID>3</ID>
 			<Name>Done</Name>
 		</BoardColumn>
@@ -1259,7 +1499,7 @@
 	<Sprints>
 		<Sprint>
 			<UID>1</UID>
-			<GUID>04CE3962-FDFB-F111-895A-000C297E4F8E</GUID>
+			<GUID>59638FA3-37FC-F111-895B-000C297E4F8E</GUID>
 			<ID>0</ID>
 			<Name>No Sprint</Name>
 			<DurationUnits>39</DurationUnits>
@@ -1267,7 +1507,7 @@
 		</Sprint>
 		<Sprint>
 			<UID>2</UID>
-			<GUID>05CE3962-FDFB-F111-895A-000C297E4F8E</GUID>
+			<GUID>5A638FA3-37FC-F111-895B-000C297E4F8E</GUID>
 			<ID>1</ID>
 			<Name>Sprint 1</Name>
 			<Start>2026-03-02T08:00:00</Start>

@@ -418,6 +418,43 @@ its assignments), and the reader ignores a cost assignment's `Work`. Run 2f runs
 the 5 R cases with those inputs; macro 2f leaves a resource that opened as cost
 alone and logs when a type change does not take.
 
+### 3.14 Run 2f: cost resources settled, physical % complete, recurring tasks
+
+Run 2f ran macro 2f (`Conformance/project/run-log-2f.txt`): R 5 saved, E 22
+saved, Y 2 saved and 4 failed.
+
+- **R:** *Travel* opened as a cost resource (VBA type 2) in all 5, and every
+  amount was put back. The 5 results are in the answer key. Two findings:
+  - The internal `Work` of a cost assignment is 0.6 minutes per $100 of the
+    amount first entered (R-001 $100: `PT0H0M36S`), and it stays at that value
+    after the amount changes.
+  - A **duration edit scales a cost resource's amount by old duration / new
+    duration**: R-005 (fixed units) went from $1,200 at 1 day to $400 at 3 days,
+    R-019 (fixed duration) from $400 at 10 days to $333.33 at 12 days.
+    PlanEngine's `setDuration` does the same (SPEC 5.6); `check_results.py`
+    accepts both.
+  - A cost resource peaks at 1.00 (like a material resource), and its actual
+    cost is not in ACWP (SPEC 5.7, 5.9). The internal `Work` is not compared:
+    `known-differences.txt` lists it for approval.
+- **E:** macro 2f entered physical % complete again after the import. E-004,
+  E-009, E-014 and E-017 changed (their earlier results had BCWP 0 because the
+  import dropped the value) and replace the old files; the other 18 match the
+  earlier results exactly. They show BCWP with physical % complete is that
+  share of BAC, flat, even before the start or on a task not started (SPEC 5.9).
+- **Y:** none went into the answer key. Y-001 and Y-002 made one 8-hour
+  occurrence with other names ("PlanEngineTaskTest"), not 5 and 6 one-hour
+  occurrences; Y-003 to Y-006 stopped with "An unexpected error occurred with the
+  method", which is what Project raises when the dialog, or its question about
+  occurrences on nonworking time, is cancelled. Macro 2g lists every dialog field,
+  says to press **Yes** when Project offers to move occurrences off nonworking
+  time, and refuses to save a result whose name, duration or number of
+  occurrences differs from the case.
+- **P (inserted projects), from run 1's results:** Project saved 0h as the
+  `Work` of every resource Insert Project brought in (P-001 Pat; P-002 Pat A and
+  Pat B) while their cost and peak units were right; P-003, which had an edit
+  after the insert, saved Pat's 40h. PlanEngine gives the real total, and the
+  three values are listed in `known-differences.txt` for approval.
+
 ## 4. Fields compared and tolerances
 
 | Item | Fields | Tolerance |

@@ -400,7 +400,10 @@ as that share of the predecessor's duration: in K-001 an FF+100% link from a
   and R-018).
 - Material resource assignment: units × standard rate (per unit) + cost per use,
   charged once.
-- Cost resource assignment: the amount entered on the assignment.
+- Cost resource assignment: the amount entered on the assignment. A duration
+  edit scales it by old duration / new duration, whatever the task type
+  (Project run 2f: R-005 $1,200 at 1 day became $400 at 3 days; R-019 $400 at
+  10 days became $333.33 at 12 days).
 - Task cost = its assignments' costs + its fixed cost. A summary adds its
   subtasks' costs to its own fixed cost. The project's cost is the sum of the
   top-level tasks.
@@ -411,7 +414,7 @@ as that share of the predecessor's duration: in K-001 an FF+100% link from a
   of it once it finishes (end), or in proportion to % complete (prorated).
   Remaining cost = cost − actual cost.
 - A resource's cost and work are the sums over its assignments.
-- Overtime and cost rate tables other than A are not calculated.
+- Overtime and cost rate tables: 5.10.
 - Setting a baseline copies each task's cost too, and each assignment's dates,
   work and cost (assignment `Baseline` elements).
 - A task's work is the work of its work-resource assignments; a material
@@ -426,7 +429,18 @@ R-004).
 Its peak is the highest daily load, and it is over-allocated when the peak is
 above its maximum units. A material resource's peak is always 1: Project
 saved 1.00 for all 45 material resources in the answer key, with or without
-assignments.
+assignments. So is a cost resource's (run 2f: all 5, on finished, started and
+unstarted tasks; one with no assignment **[verify]**).
+
+Phase 5 refinements:
+
+- A finished task books no units: all 5 resources in the answer key whose
+  tasks were all complete peaked at 0 (R-002, R-004, R-016).
+- A contoured assignment books its units times the highest share of its
+  contour that day, and nothing on a day its task is split (6.14, 6.15;
+  C-002 peaks at 1.15, C-009 at 1.2).
+- With availability periods (5.11) a resource is over-allocated when a day's
+  load is above the units available that day; its peak is unchanged.
 
 ### 5.8 (reserved)
 
@@ -445,20 +459,27 @@ Project XML elements `BaselineForEarnedValue`, `DefaultTaskEVMethod`,
   date: per-use costs and start-accrued fixed cost at the baseline start; the
   rest spread evenly over the baseline's working time on the task calendar;
   end-accrued fixed cost at the baseline finish.
-- BCWP (earned value) = the baseline cost accrued at the earned share of the
-  way through the baseline: per-use costs and start-accrued fixed cost once
-  anything is earned (E-002: all of a start-accrued fixed cost at 30%), the
-  spread part in proportion, end-accrued fixed cost at 100%. The earned share
-  counts only progress made by the measuring date: nothing before the actual
-  start (E-005, E-009, E-017); with % complete, the working time done by then
-  over the task's span, up to its % complete (E-011: 100% of a 7-day task
-  measured after 3 days earns 3/7); with physical % complete, all of it once
-  the task has started **[verify]**: run 2 saved BCWP 0 for every task measured
-  by physical % complete (E-004, E-014), which run 2e checks by typing the
-  value again in Project.
+- BCWP (earned value) with % complete = the baseline cost accrued at the
+  earned share of the way through the baseline: per-use costs and
+  start-accrued fixed cost once anything is earned (E-002: all of a
+  start-accrued fixed cost at 30%), the spread part in proportion, end-accrued
+  fixed cost at 100%. The earned share counts only progress made by the
+  measuring date: nothing before the actual start (E-005); then the working
+  time done by then over the task's span, up to its % complete (E-011: 100% of
+  a 7-day task measured after 3 days earns 3/7).
+- BCWP with physical % complete = physical % complete × BAC, flat: whatever
+  the measuring date, whether or not the task has started, and with no
+  per-use cost up front (Project run 2f: E-004 and E-014 during the task, E-009
+  measured before its start with a per-use cost, 60% × $4,020 = $2,412; E-017
+  not started). Run 2's results had BCWP 0 because Project's import dropped
+  the value; macro 2f types it again.
 - ACWP = the actual cost that had accrued by the measuring date, spread the
   same way from the actual start to where progress has reached (the actual
-  finish, or the actual start plus % complete of the task's working span).
+  finish, or the actual start plus % complete of the task's working span). A
+  cost resource's actual cost is not in it: Project saved ACWP 0 for the
+  assignment, and only the fixed cost in the task's, in run 2f's R-001, R-012
+  and R-015. Its BCWS and BCWP are taken like any assignment's **[verify]**: no
+  R case has a baseline.
 - SV = BCWP − BCWS; CV = BCWP − ACWP; SPI = BCWP ÷ BCWS; CPI = BCWP ÷ ACWP
   (0 when the divisor is 0); SV% and CV% likewise; EAC = ACWP + (BAC − BCWP)
   ÷ CPI, with CPI taken as 1 while it is 0; VAC = BAC − EAC; TCPI = (BAC −
@@ -665,6 +686,59 @@ Scheduling, implemented in phase 2 from run 2's K results:
   totals (Microsoft documents that an inactive task does not affect resource
   availability; run 3 checks the figures).
 
+### 5.10 Cost rate tables, dated rates and overtime (phase 4)
+
+A work or material resource has five cost rate tables, A to E (Project XML
+`Rates`, `RateTable` 0 to 4), each a list of rates with the dates they apply
+from (`RatesFrom`, `RatesTo`; Project writes 1984-01-01 and 2049-12-31 23:59
+for open ends). An assignment is charged at its `CostRateTable`; a plan without
+the table falls back to A, and table A with one rate is the resource's own
+`StandardRate`, `OvertimeRate` and `CostPerUse`.
+
+Overtime work (`OvertimeWork`) is part of the assignment's work, done outside
+the calendar: a task that is not fixed-duration lasts as long as its longest
+assignment's regular work takes (work − overtime) / units (O-002: 40 hours with
+4 of overtime took 36).
+
+Cost: regular and overtime work are spread over the assignment's working time
+alike (6.14), and each dated rate is charged on the share of the work inside its
+dates: regular hours at its standard rate, overtime hours at its overtime rate,
+a material quantity at its standard rate. The per-use cost is the one in force at
+the assignment's start (times units for a work resource). Actual cost is the
+per-use cost once started plus the share of the work done by the % complete
+point. O-002 (table E: $120/$190 until Wednesday 08:00, then $170/$240; $25 per
+use): $6,216.11, actual $2,676.11 at 50%. With one rate, a flat contour and no
+split this is the rate times the work, and the % complete share of it (5.6).
+
+### 5.11 Availability (phase 5)
+
+`AvailabilityPeriods` give a resource's units by date (`AvailableFrom`,
+`AvailableTo`, `AvailableUnits`). They do not move work: in the C family Project
+scheduled work on a day with none available. They decide over-allocation (5.7).
+
+### 5.12 Custom fields and formulas (phase 7)
+
+Custom field definitions (`ExtendedAttributes` under the project: `FieldID`,
+`FieldName`, `Alias`, `Formula`) are kept as they were in the file. A task's
+values (`ExtendedAttribute`: `FieldID`, `Value`, `DurationFormat`) are read and
+written by field number. After every reschedule each field with a formula is
+recalculated for every task that is not a summary (Project leaves summary rows
+out unless told otherwise). Formulas are VBA-style expressions: numbers, "text",
+`[Field]` or `[MSPJnnnnnnnnn]` (saved formulas name fields by number), `+ - * /
+\ ^ Mod & = <> < > <= >= And Or Not`, and the functions IIf, Switch, Choose,
+ProjDateAdd, ProjDateSub, ProjDateDiff (on the project calendar), DateDiff,
+DateAdd, Year, Month, Day, Weekday, Format, UCase, LCase, Trim, Len, Left,
+Right, Mid, InStr, CStr, CDbl, Val, Abs, Int, Fix, Sgn, Sqr, Round. Durations,
+slack and work are minutes; money is currency units; `,` or `;` separates
+arguments.
+
+Values are saved the way Project saved them in the F family: numbers without
+trailing zeros (330, 2.5), costs in cents, flags as 1, durations as XML durations
+with format 21, dates as dates; a zero, empty or false value is left out. A
+formula PlanEngine can't calculate leaves its values as they were and gives a
+warning. Definitions made in PlanEngine are not saved yet (there is no editor
+for them).
+
 ### 6.13 Fixed-duration work on people's calendars (phase 5)
 
 Run 2b, R-004: a fixed-duration task of 2 weeks with two people at 50% saved
@@ -672,8 +746,44 @@ Run 2b, R-004: a fixed-duration task of 2 weeks with two people at 50% saved
 works every weekday. Project keeps the duration and units and gives each
 assignment units × that person's working time within the task, finishing on
 their last working day (11 March for the part-time person). The file said 40
-hours each; Project's figure wins. PlanEngine today gives both people the task's
-dates and units × duration; phase 5 changes that.
+hours each; Project's figure wins. PlanEngine does the same: a fixed-duration
+task's dates are on its own calendar; each assignment it schedules on a
+resource calendar starts at that resource's first working time in them, ends at
+its last, and has units × its working time in them as work (flat assignments
+without overtime). R-011: 3 days at 200% with a day of leave is 32 hours.
+
+### 6.14 Work contours (phase 5)
+
+An assignment's `WorkContour` shapes its work over its time in ten equal parts,
+as shares of its units. Project 16's shares (run 2, the C family's timephased
+work):
+
+| Contour | Shares by tenth (%) | Average |
+|---|---|---|
+| 0 Flat | 100 throughout | 100 |
+| 1 Back loaded | 10 15 25 50 50 75 75 100 100 100 | 60 |
+| 2 Front loaded | 100 100 100 75 75 50 50 25 15 10 | 60 |
+| 3 Double peak | 25 50 100 50 25 25 50 100 50 25 | 50 |
+| 4 Early peak | 25 50 100 100 75 50 50 25 15 10 | 50 |
+| 5 Late peak | 10 15 25 50 50 75 100 100 50 25 | 50 |
+| 6 Bell | 10 20 40 80 100 100 80 40 20 10 | 50 |
+| 7 Turtle | 25 50 75 100 100 100 100 75 50 25 | 70 |
+
+The peak is the assignment's units, so the assignment takes work / (units ×
+average) and a task that is not fixed-duration lasts as long as its longest
+assignment: Project recalculated every C case on opening (C-003: 80 hours early
+peak at 100%, 10 days became 20). 8 (contoured by hand) is read as flat: its
+shape is in timephased data, which PlanEngine does not read yet.
+
+### 6.15 Splits (phase 5)
+
+A split stops a task's work for a while: Project's Split Task from `from` to `to`
+(the macro's `split` action). PlanEngine keeps it as working minutes of work
+done before the stop and the stop's length, so it moves with the task. The task
+keeps its duration; its finish (and each assignment's) moves by the stop
+(C-001: 5 days split for 2 finished on the 10th, not the 6th). Work and cost
+are spread over the working time outside the stop. Splits are not saved in
+Project XML yet: Project keeps them in assignment timephased data.
 
 ## 7. Editing operations
 
@@ -684,6 +794,13 @@ milestone, set constraint, set deadline, set % complete, set actual start and
 finish, add and remove links, set task calendar, add, rename and remove
 resources, assign and unassign with units, set baseline n, clear baseline n,
 edit project settings, edit calendars (work week, exceptions).
+
+A link is refused between a task and itself, between a summary and one of its
+own subtasks, when it is already there, or when it would be circular: when the
+predecessor's dates already depend on the successor's. A task's dates drive
+its link successors and, by roll-up, its summaries; a summary reached through
+a link drives its subtasks, but one reached only by roll-up does not drive its
+other subtasks (Project links Build to Test under one summary in P-002).
 
 New UIDs are one more than the largest in use. A new task gets the default
 duration of 1 day (estimated), no links, and As Soon As Possible, or As Late
@@ -718,6 +835,36 @@ units on any day. It is an explicit command, not part of every reschedule.
 
 Clearing levelling sets every delay back to 0.
 
+### 7.6 Recurring tasks (phase 6)
+
+`insertRecurringTask` adds, at the end of the plan, a summary row marked
+`Recurring` with one subtask per occurrence named "Name 1", "Name 2" and so on,
+each Start No Earlier Than its date at the default start time, with the given
+duration. Rules, as in Project's dialog: every n days; every n weeks on chosen
+days; day d of every n months (the last day in a shorter month); the first to
+fourth or last weekday of every n months; ending after n occurrences or on a
+date. An occurrence on a non-working day moves to the next working day
+**[verify]** (Y-006, run 2f: the Y family has no Project results yet).
+
+### 7.7 Inserted projects (phase 8)
+
+`insertProject` adds another plan as a summary row named after it, at the end of
+the plan or under a given summary: its tasks (new UIDs, links kept between
+them), assignments, resources and calendars. A resource or calendar whose name is
+already in the plan is the same one, so a person in both plans is booked by both
+(P-001: one Pat, peak 2.0, over-allocated); others are added. Links across the
+plans are added afterwards (P-002), also when one plan sits under the other's
+summary: a link is refused as circular only when the predecessor's dates depend
+on the successor's through links, a summary's links to its subtasks, or roll-up
+to a summary; roll-up does not reach a summary's other subtasks (7). The
+result is one plan, as Project saves a consolidated plan to XML (the P family's
+results hold no subproject links).
+
+Project saves 0h as the work of a resource Insert Project brought in until a
+later edit recalculates it (P-001, P-002; P-003 had an edit and saved 40h).
+PlanEngine always gives the real total; the difference is listed in
+`known-differences.txt` (CONFORMANCE 3.14).
+
 ## 8. CSV export
 
 UTF-8 with a byte-order mark (so Excel picks the encoding), comma separated,
@@ -734,64 +881,33 @@ Resources, Cost, Baseline Start, Baseline Finish, Total Slack (days), Critical`
   by `;`.
 - Cost as a plain number with two decimals and no currency symbol.
 
-## 9. Chart geometry (engine, no UI framework)
+## 9. Speed
 
-The engine computes what the Gantt chart shows; the app only draws it.
+Plan View recalculates on every edit, so a full reschedule has to feel
+immediate. Release build, a plan of chained tasks with an assignment each:
+5,000 tasks within 20 ms and 20,000 within 100 ms on an M-series Mac
+(`Tools/bench`). Time must grow in proportion to the plan: `ScaleTests` fails
+if a plan four times the size takes much more than four times as long.
 
-- Horizontal axis: **days (a Double) since the chart origin**, the Monday on
-  or before 7 days before the project start. The app multiplies by points per
-  day (zoom).
-- Vertical axis: row index of the visible rows; collapsed summaries hide their
-  subtree.
-- For each visible row: kind (task, summary, milestone), start and end x,
-  progress end x, baseline start and end x (for the chosen baseline),
-  deadline x, critical flag, manual flag, outline level.
-- Links: predecessor row, successor row, x where the line leaves (start or
-  finish of the predecessor, by type) and x where it arrives.
-- Non-working day bands of the project calendar across the chart range, where
-  a whole day has no working time.
-- Hit test: row = floor(y ÷ row height); a bar is hit when x is within it
-  (milestones get half a day either side).
+- Working minutes between two dates come from a running total per calendar, not
+  from walking the days between them.
 
-## 10. App (SwiftUI)
+## 10. (Removed)
 
-- Document app: opens and saves `.xml` (Project XML). New documents start from
-  an empty plan with the Standard calendar and the start date set to the next
-  Monday 08:00.
-- Regular width (Mac, iPad): task table on the left (ID, name, duration,
-  start, finish, % complete, predecessors), Gantt chart on the right sharing
-  the vertical scroll, an inspector panel for the selected task.
-- Compact width (iPhone): a task list; tapping a task opens its details; the
-  Gantt chart is a separate read-only screen.
-- Toolbar: add task, delete, indent, outdent, link selected tasks (FS), zoom
-  (day, week, month), set baseline, project settings, calendar, resources,
-  export CSV.
-- Every edit is undoable through the document's undo manager.
-- Import warnings are shown once after opening.
-- Dates are formatted and picked in UTC (2.1).
-- v1.1 adds: manual scheduling, ignore resource calendars, fixed cost and
-  cost figures in the inspector; rates, cost per use, days off, cost, work,
-  peak units and over-allocation for each resource; schedule from start or
-  finish in project settings; Level Resources and Clear Levelling commands
-  with a summary of what moved; a Cost column in the CSV.
-- A screenshot harness (a second app target that opens a built-in sample plan
-  on a chosen screen) lets CI launch the app in the iPhone and iPad simulators
-  and capture each main screen. A Mac build of the harness saves a picture of
-  its own window, needing no screen-recording permission, and can write the
-  sample plan as XML. CI then opens that XML file in the real Mac app to check
-  the document path.
+PlanEngine is an engine only. Its first months included a small SwiftUI app and
+chart geometry; they were removed in December 2026 (tag `plans-app-archive`).
+Plan View is the app.
 
 ## 11. Testing
 
 - Unit tests for date arithmetic, duration parsing and formatting, calendar
   resolution, working-time arithmetic, each link type with positive and
   negative lag, each constraint, progress, summaries, slack and the critical
-  path, cycles, baselines, assignments, CSV export, chart geometry.
+  path, cycles, baselines, assignments, CSV export.
 - Round trip: write → read gives the same model, and pass-through elements
   survive unchanged.
 - Hand-written XML fixtures only, written from the schema. No test file is
   taken from another project.
-- Screens are checked from simulator and Mac screenshots taken in CI (10).
 - Items marked **[verify]** are checked by saving plans from Microsoft Project
   as XML, opening them in PlanEngine and comparing dates; differences are
   recorded in `docs/VERIFICATION.md`.

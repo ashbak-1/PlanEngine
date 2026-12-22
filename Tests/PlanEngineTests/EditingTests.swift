@@ -69,6 +69,22 @@ final class EditingTests: XCTestCase {
         XCTAssertEqual(p.t(b).start, at(3, 8))
     }
 
+    /// P-002: Build and Test are both under the outer plan's summary, Test one level
+    /// deeper; Project links them, and the inner summary moves with Test.
+    func testLinkBetweenTasksUnderOneSummary() {
+        var build = 0, inner = 0, test = 0
+        var p = plan { p in
+            _ = p.add("Outer", 1)
+            build = p.add("Build", 2, level: 2)
+            inner = p.add("Inner", 1, level: 2)
+            test = p.add("Test", 1, level: 3)
+        }
+        XCTAssertTrue(p.addLink(from: build, to: test))
+        XCTAssertEqual(p.t(test).start, at(4, 8))
+        XCTAssertEqual(p.t(inner).start, at(4, 8))
+        XCTAssertFalse(p.addLink(from: test, to: build), "loop")
+    }
+
     func testLinkInSequence() {
         var a = 0, b = 0, c = 0
         var p = plan { p in
