@@ -1197,8 +1197,9 @@ struct SchedulingRun: ~Copyable {
             let own = facts[task].isManual && project.scheduleFromStart ? facts[task] : nil
             let ownStart = own?.manualStart ?? earlyStart[task]
             let ownFinish = own?.manualFinish ?? earlyFinish[task]
-            let ownLateStart = own?.manualStart.map { max(lateStart[task], $0) } ?? lateStart[task]
-            let ownLateFinish = own?.manualFinish.map { max(lateFinish[task], $0) } ?? lateFinish[task]
+            var ownLateStart = lateStart[task], ownLateFinish = lateFinish[task]
+            if let given = own?.manualStart { ownLateStart = max(ownLateStart, given) }
+            if let given = own?.manualFinish { ownLateFinish = max(ownLateFinish, given) }
             if own != nil {
                 project.tasks[task].lateStart = ownLateStart
                 project.tasks[task].lateFinish = ownLateFinish
