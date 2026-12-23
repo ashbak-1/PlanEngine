@@ -465,3 +465,70 @@ final class InactivePassThroughTests: XCTestCase {
         XCTAssertTrue(plan.tasks[0].isCritical)
     }
 }
+
+/// Costs worked out by hand, from the rules in SPEC 5.6.
+final class CostRuleTests: XCTestCase {
+    /// Two days at 50%, with a summary above it.
+    private func plan() -> Project {
+        var project = Project(startDate: WallTime(year: 2026, month: 3, day: 2, hour: 8))
+        project.tasks = [PlanTask(uid: 1, name: "Phase"), PlanTask(uid: 2, name: "Work", outlineLevel: 2, duration: PlanDuration(minutes: 960)),
+                         PlanTask(uid: 3, name: "More", outlineLevel: 2, duration: PlanDuration(minutes: 480))]
+        project.tasks[1].percentComplete = 50
+        var ann = Resource(uid: 1, name: "Ann")
+        ann.standardRate = 100
+        ann.costPerUse = 20
+        project.resources = [ann]
+        project.assignments = [Assignment(uid: 1, taskUID: 2, resourceUID: 1, work: 960)]
+        return project
+    }
+
+    func testAccrualDecidesWhenACostIsSpent() {
+        for (accrual, half, done) in [(CostAccrual.start, 1620.0, 1620.0), (.end, 0, 1620), (.prorated, 820, 1620)] {
+            var project = plan()
+            project.resources[0].accrual = accrual
+            Scheduler.schedule(&project)
+            XCTAssertEqual(project.tasks[1].cost, 1620)
+            XCTAssertEqual(project.tasks[1].actualCost, half, "\(accrual) at 50%")
+            project.tasks[1].percentComplete = 100
+            Scheduler.schedule(&project)
+            XCTAssertEqual(project.tasks[1].actualCost, done, "\(accrual) at 100%")
+        }
+    }
+
+    func testAccrualIsKeptInXML() throws {
+        var project = plan()
+        project.resources[0].accrual = .end
+        Scheduler.schedule(&project)
+        XCTAssertEqual(try MSPDIReader.read(MSPDIWriter.data(project)).project.resources[0].accrual, .end)
+    }
+
+    func testAResourceOnASummaryAddsItsWorkAndCost() throws {
+        var project = plan()
+        project.assignments.append(Assignment(uid: 2, taskUID: 1, resourceUID: 1, work: 120))
+        Scheduler.schedule(&project)
+        XCTAssertEqual(project.assignments[1].start, project.tasks[0].start)
+        XCTAssertEqual(project.assignments[1].finish, project.tasks[0].finish)
+        XCTAssertEqual(project.assignments[1].cost, 220)
+        XCTAssertEqual(project.tasks[0].cost, 1840)
+        XCTAssertEqual(project.tasks[0].work, 1080)
+        let read = try MSPDIReader.read(MSPDIWriter.data(project)).project
+        XCTAssertEqual(read.assignments.count, 2)
+    }
+
+    /// Recalculating costs alone gives what scheduling gives.
+    func testCostsAloneMatchTheSchedule() throws {
+        var project = plan()
+        project.assignments.append(Assignment(uid: 2, taskUID: 1, resourceUID: 1, work: 120))
+        project.tasks[1].fixedCost = 75
+        project.tasks[0].fixedCost = 10
+        project.tasks[2].isActive = false
+        project.tasks[2].fixedCost = 500
+        Scheduler.schedule(&project)
+        var again = project
+        for row in again.tasks.indices { again.tasks[row].cost = 0; again.tasks[row].actualCost = 0 }
+        for row in again.assignments.indices { again.assignments[row].cost = 0; again.assignments[row].actualCost = 0 }
+        again.resources[0].cost = 0
+        again.recalculateCosts()
+        XCTAssertEqual(again, project)
+    }
+}

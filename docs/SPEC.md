@@ -413,6 +413,13 @@ as that share of the predecessor's duration: in K-001 an FF+100% link from a
   accrues by `fixedCostAccrual`: all of it once the task starts (start), all
   of it once it finishes (end), or in proportion to % complete (prorated).
   Remaining cost = cost − actual cost.
+- A resource's `AccrueAt` says when its assignments' cost becomes actual cost, by the
+  same values as a fixed cost's: all of it once the task starts, all of it once it
+  finishes, or as above (prorated, Project's default). Microsoft's *Accrue At* field
+  page. **[verify]** (T-009)
+- A resource assigned to a summary works for as long as the summary lasts; its work and
+  cost are added to the subtasks'. **[verify]** (T-009)
+- `Project.recalculateCosts()` does all of this from the dates a plan already has.
 - A resource's cost and work are the sums over its assignments.
 - Overtime and cost rate tables: 5.10.
 - Setting a baseline copies each task's cost too, and each assignment's dates,

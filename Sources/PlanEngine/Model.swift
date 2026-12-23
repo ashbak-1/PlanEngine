@@ -107,7 +107,8 @@ public struct Constraint: Hashable, Sendable {
     public static let asSoonAsPossible = Constraint(.asSoonAsPossible)
 }
 
-/// How a task's fixed cost is charged (Project XML `FixedCostAccrual`). Project 16
+/// When a task's fixed cost, or a resource's cost, counts as spent (Project XML
+/// `FixedCostAccrual` and `AccrueAt`). Project 16
 /// reads and writes 1 start, 2 end, 3 prorated, as its `PjAccrueAt` values, not the
 /// order Microsoft's element page gives (Project run 2, family E; SPEC 4.4).
 public enum CostAccrual: Int, CaseIterable, Sendable, Hashable {
@@ -320,6 +321,8 @@ public struct Resource: Identifiable, Hashable, Sendable {
     public var costPerUse: Double
     /// How Project shows the rate (Project XML `StandardRateFormat`); 2 is per hour.
     public var standardRateFormat: Int
+    /// When its cost becomes actual cost (SPEC 5.6).
+    public var accrual: CostAccrual
     /// Cost rate tables A to E (0 to 4) with their dated rates (SPEC 5.10). Empty
     /// when the plan has none: table A is then the rates above.
     public var rates: [RateEntry]
@@ -354,6 +357,7 @@ public struct Resource: Identifiable, Hashable, Sendable {
         self.overtimeRate = 0
         self.costPerUse = 0
         self.standardRateFormat = type == .material ? 8 : 2
+        self.accrual = .prorated
         self.rates = []
         self.availability = []
         self.passThrough = []

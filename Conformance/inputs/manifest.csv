@@ -406,6 +406,10 @@ T-007,percent,Build,25,,progress ahead of its predecessors: a person on both
 T-007,duration,Survey,3840,,
 T-008,percent,Build,50,,progress ahead of its predecessors: the link is on the summary above
 T-008,duration,Survey,3840,,
+T-009,percent,Build,50,,progress ahead of its predecessors: when costs count as spent; a person on a summary
+T-009,percent,Paid Start,50,,
+T-009,percent,Paid End,50,,
+T-009,percent,Paid Prorated,50,,
 H-001,baseline,0,,,"hold-out random plan, seed 1, 46 tasks"
 H-001,percent,Task 26,25,,
 H-001,duration,Task 29,2880,,

@@ -60,7 +60,26 @@ struct WorkProfile {
 /// Assignment costs from cost rate tables, overtime and the work's spread over
 /// time (SPEC 5.6, 5.10).
 enum Costing {
+    /// What a scheduled assignment costs and has cost, by its own and its task's dates.
+    /// `clock` is the working time it is scheduled on, `base` its task's.
     static func costs(of assignment: Assignment, resource: Resource?, task: PlanTask,
+                      from start: WallTime, to finish: WallTime,
+                      clock: WorkingTime, base: WorkingTime) -> (cost: Double, actual: Double) {
+        let costs = prorated(assignment, resource: resource, task: task, taskStart: start, taskFinish: finish) {
+            WorkProfile(clock: clock, start: assignment.start, finish: assignment.finish,
+                        shape: assignment.shape, splits: task.splits)
+        } stopTime: {
+            // Where % complete has got to, on the task's own time (R-006).
+            base.addWorking(start, Int((Double(task.percentComplete) / 100 * Double(SchedulingRun.span(task))).rounded()))
+        }
+        switch resource?.accrual ?? .prorated {
+        case .prorated: return costs
+        case .start: return (costs.cost, task.actualStart != nil || task.percentComplete > 0 ? costs.cost : 0)
+        case .end: return (costs.cost, task.isFinished ? costs.cost : 0)
+        }
+    }
+
+    private static func prorated(_ assignment: Assignment, resource: Resource?, task: PlanTask,
                       taskStart: WallTime, taskFinish: WallTime,
                       profile: () -> WorkProfile?, stopTime: () -> WallTime) -> (cost: Double, actual: Double) {
         let percent = Double(task.percentComplete) / 100
@@ -107,5 +126,46 @@ enum Costing {
             if doneHigh > low { actual += (shape.done(doneHigh) - shape.done(low)) * amount(entry) }
         }
         return (cost, actual)
+    }
+}
+
+extension Project {
+    /// Works out what every assignment, task, summary and resource costs, and has cost, from
+    /// the dates and work the plan has now. Nothing moves; `Scheduler.schedule` does this too.
+    public mutating func recalculateCosts() {
+        let clocks = ClockFactory(project: self)
+        let rows = Dictionary(tasks.enumerated().map { ($1.uid, $0) }, uniquingKeysWith: { first, _ in first })
+        let parents = parentIndices()
+        // Inactive tasks, and those under them, count for nothing above them unless nothing
+        // else is there (SPEC 6.12).
+        var inactive = [Bool](repeating: false, count: tasks.count)
+        var hasActive = [Bool](repeating: false, count: tasks.count)
+        for row in tasks.indices {
+            inactive[row] = !tasks[row].isActive || parents[row].map { inactive[$0] } == true
+            tasks[row].cost = tasks[row].fixedCost
+            tasks[row].actualCost = SchedulingRun.actualFixedCost(tasks[row])
+            if let parent = parents[row], !inactive[row] { hasActive[parent] = true }
+        }
+        var byResource: [Int: Double] = [:]
+        for index in assignments.indices {
+            guard let row = rows[assignments[index].taskUID] else { continue }
+            let task = tasks[row], assignment = assignments[index]
+            let base = clocks.base(task)
+            let own = !task.isSummary && task.duration.minutes > 0 && clocks.isScheduled(assignment, of: task)
+            let costs = Costing.costs(of: assignment, resource: clocks.resource(assignment.resourceUID), task: task,
+                                      from: task.start, to: task.finish,
+                                      clock: own ? clocks.clock(for: assignment, of: task) : base, base: base)
+            assignments[index].cost = costs.cost
+            assignments[index].actualCost = costs.actual
+            tasks[row].cost += costs.cost
+            tasks[row].actualCost += costs.actual
+            if !inactive[row] { byResource[assignment.resourceUID, default: 0] += costs.cost }
+        }
+        for row in tasks.indices.reversed() {
+            guard let parent = parents[row], !inactive[row] || !hasActive[parent] else { continue }
+            tasks[parent].cost += tasks[row].cost
+            tasks[parent].actualCost += tasks[row].actualCost
+        }
+        for row in resources.indices { resources[row].cost = byResource[resources[row].uid] ?? 0 }
     }
 }
