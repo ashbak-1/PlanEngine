@@ -469,6 +469,13 @@ struct SchedulingRun: ~Copyable {
         taskClock[task].start(from: t, duration: span(task))
     }
 
+    /// A task's late finish as Project shows it: once it has started, no earlier than its actual
+    /// start plus its duration (K-010: −6 hours of slack, late finish shown at the early finish).
+    func shownLateFinish(_ task: Int) -> WallTime {
+        guard !isSummary[task], facts[task].actualStart != nil, facts[task].actualFinish == nil else { return lateFinish[task] }
+        return max(lateFinish[task], finish(of: task, from: lateStart[task]))
+    }
+
     /// Whether `placed` ends where a finish floor put it.
     func finishDrivenBy(_ placed: (WallTime, WallTime), floor: WallTime?) -> Bool { floor == placed.1 }
 
@@ -747,10 +754,10 @@ struct SchedulingRun: ~Copyable {
                 // A manually scheduled subtask counts by its own dates, not by its late ones.
                 func stays(_ kid: Int) -> Bool { project.scheduleFromStart && facts[kid].isManual && !isSummary[kid] }
                 var spanStart = stays(first) ? earlyStart[first] : lateStart[first]
-                var spanFinish = stays(first) ? earlyFinish[first] : lateFinish[first]
+                var spanFinish = stays(first) ? earlyFinish[first] : shownLateFinish(first)
                 for kid in kids.dropFirst() {
                     spanStart = min(spanStart, stays(kid) ? earlyStart[kid] : lateStart[kid])
-                    spanFinish = max(spanFinish, stays(kid) ? earlyFinish[kid] : lateFinish[kid])
+                    spanFinish = max(spanFinish, stays(kid) ? earlyFinish[kid] : shownLateFinish(kid))
                 }
                 lateStart[node] = spanStart
                 lateFinish[node] = spanFinish
@@ -1091,9 +1098,7 @@ struct SchedulingRun: ~Copyable {
             let atFinish = started || item.isManual && project.scheduleFromStart
             var total = atFinish ? finishSlack : linkedStart[task] != nil ? startSlack : min(startSlack, finishSlack)
             if started {
-                // Shown no earlier than the actual start plus the duration (K-010: −6 hours of
-                // slack, late finish shown at the early finish).
-                project.tasks[task].lateFinish = max(lateFinish[task], finish(of: task, from: lateStart[task]))
+                project.tasks[task].lateFinish = shownLateFinish(task)
             } else if item.actualFinish == nil && linkedStart[task] == nil && slackStart == earlyStart[task] && lateFinish[task] <= earlyFinish[task] {
                 // Late by no working time is not late: the late dates are shown as the
                 // scheduled ones (S-011 Task A, X-004 Tasks 3 and 8).

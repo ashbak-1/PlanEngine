@@ -647,7 +647,9 @@ LF = project finish. In reverse topological order:
   K-020), so every chain's last task is critical. Plans scheduled from their
   finish ignore the setting.
 - A summary gate's late dates are its children's earliest LS and latest LF,
-  used for links into the summary. A manual subtask counts by its own dates (real plans; G-004).
+  used for links into the summary. A started child counts with the late finish it is
+  shown with, no earlier than its actual start plus its duration (H-011 Task 10, H-014 Task 6,
+  H-004 Task 30: slack 0 above a subtask 1,176 hours late). A manual subtask counts by its own dates (real plans; G-004).
 - Constraints and deadlines (6.4).
 - LS = the earlier of (LF − d) and the start ceiling, with
   LF recomputed as LS + d.
