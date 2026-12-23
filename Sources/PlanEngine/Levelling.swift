@@ -82,7 +82,7 @@ extension Project {
 /// 3. the earlier start before levelling (L-002, L-007, V-006, V-010);
 /// 4. less total slack before levelling (L-004, L-006, L-010);
 /// 5. higher priority; 6. the higher row.
-struct LevellingRun {
+struct LevellingRun: ~Copyable {
     var schedule: SchedulingRun
     let options: LevelingOptions
     var report = LevelingReport(delayedTasks: [], unresolved: [])

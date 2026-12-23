@@ -3,11 +3,10 @@
 A Swift engine that opens, edits, schedules and saves Microsoft Project plans.
 It is the calculation engine for Plan View on Mac and iPad.
 
-PlanEngine works with **Microsoft Project XML** (in Project: *File > Save As >
-XML Format*). It does not read or write `.mpp` files.
+PlanEngine reads and writes **Microsoft Project XML** (in Project: *File > Save
+As > XML Format*) and Microsoft Project's own **`.mpp`** files (Project 2010 and
+later; see [docs/MPP.md](docs/MPP.md)).
 
-> PlanEngine was called PlanKit until December 2026.
->
 > Status: early development. The specification is in
 > [docs/SPEC.md](docs/SPEC.md); how the code was written is recorded in
 > [CLEANROOM.md](CLEANROOM.md).
@@ -16,9 +15,10 @@ XML Format*). It does not read or write `.mpp` files.
 
 | Folder | What it is |
 |---|---|
-| `docs/` | The specification the code is built from, and the checklist of rules still to confirm against Microsoft Project |
+| `docs/` | The specification the code is built from, what is known of `.mpp` files, and the checklist of rules still to confirm against Microsoft Project |
+| `Sources/PlanEngineMPP` | The reader and writer for `.mpp` files, on top of the engine |
 | `Sources/PlanEngine` | The engine: model, Project XML reader and writer, calendars, scheduler, CSV export. Plain Swift and Foundation, builds on macOS, iOS and Linux |
-| `Tests/PlanEngineTests` | Engine tests |
+| `Tests/` | Tests of both |
 | `Conformance/`, `Tools/conformance` | Test plans, Microsoft Project's results for them, and the tools that make and check both |
 | `Tools/bench` | Speed measurement |
 
@@ -46,4 +46,5 @@ It needs Swift 5.9 or later and builds on macOS, iOS and Linux.
 
 ## Licence
 
-MIT. See [LICENSE](LICENSE).
+MIT. See [LICENSE](LICENSE), and [NOTICE.md](NOTICE.md) for work by others that
+PlanEngine builds on.

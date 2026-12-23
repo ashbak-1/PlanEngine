@@ -39,12 +39,8 @@ Private Const ResourceTypeWork As Long = 0
 Private Const ResourceTypeCost As Long = 2
 
 Public Sub RunPlanEngineCases()
-    ' The folder was C:\PlanKit\Conformance before the rename; offer whichever exists.
     Dim suggested As String
     suggested = "C:\PlanEngine\Conformance\inputs"
-    If Len(Dir$(suggested & "\manifest.csv")) = 0 Then
-        If Len(Dir$("C:\PlanKit\Conformance\inputs\manifest.csv")) > 0 Then suggested = "C:\PlanKit\Conformance\inputs"
-    End If
     Dim folder As String
     folder = InputBox("Folder that holds manifest.csv and the case files (the Conformance\inputs folder):", _
                       "PlanEngine conformance, macro " & MacroVersion, suggested)

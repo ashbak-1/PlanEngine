@@ -70,7 +70,7 @@ enum Costing {
                         shape: assignment.shape, splits: task.splits)
         } stopTime: {
             // Where % complete has got to, on the task's own time (R-006).
-            base.addWorking(start, Int((Double(task.percentComplete) / 100 * Double(SchedulingRun.span(task))).rounded()))
+            base.addWorking(start, Int(rounding: Double(task.percentComplete) / 100 * Double(SchedulingRun.span(task))))
         }
         switch resource?.accrual ?? .prorated {
         case .prorated: return costs

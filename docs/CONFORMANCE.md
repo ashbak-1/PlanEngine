@@ -476,6 +476,32 @@ Two more checks, on files Project wrote rather than on the generated inputs:
 Rules fitted to an answer key can fit it too well. The **hold-out batch** (family H,
 `docs/PROJECT-BATCH.md`) is the check on that: plans made only to test the finished engine.
 
+### 3.16 Real plans (23 December 2026)
+
+PlanEngine was compared with 25 plans people had saved with Project between 2016 and 2026
+(14,637 tasks, the largest plan 2,506), on the owner's own computer. The plans are private: none of
+them, nor any name or value from them, is in this repository. Each was opened from its `.mpp`,
+scheduled again, and set beside the dates Project had saved.
+
+| Saved by Project | Tasks that differ |
+|---|---|
+| Start and finish | 2, by no working time (17:00 against 08:00 the next day) |
+| Late finish | 43 |
+| Critical | 10, none in the 7 largest plans |
+| Total slack | 51, of which 13 in the 7 largest plans |
+
+Not counted: 8 files Project had not scheduled itself (written by other programs), and for late
+dates and slack the 7 plans saved before December 2016, when Project changed how a manually
+scheduled summary limits its subtasks (SPEC 6.7).
+
+What is left has three causes: minutes, where Project works from an actual duration and
+PlanEngine from a whole % complete; two plans whose saved late dates don't follow from their
+links at all (saved without a recalculation, as far as can be told); and a day here and
+there in plans with manual summaries.
+
+This comparison found the rules marked *real plans* in SPEC 6.3 to 6.9. Family **G** (10
+small made-up plans) asks Project the same questions in run 3.
+
 ## 4. Fields compared and tolerances
 
 | Item | Fields | Tolerance |

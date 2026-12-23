@@ -36,7 +36,7 @@ minutes the first time, then a few minutes per run.
 ## Run 2 and later: what changed
 
 - **Re-import the macro** (step 5 above): in the Visual Basic editor, right-click
-  *PlanEngineConformance* (or *PlanKitConformance*, its earlier name) > Remove (don't export), then File > Import File… again.
+  *PlanEngineConformance* > Remove (don't export), then File > Import File… again.
   The new macro puts back task durations that Project's XML import loses, and
   knows the new actions.
 - **Delete the old `project` folder** before running, so no run 1 file is left.
@@ -57,7 +57,8 @@ rules were never tuned on: 12 to 50 tasks each, with every constraint type,
 several links on one task, plans scheduled from their finish or starting in the
 middle of a day, manual tasks, deadlines, baselines, progress, duration edits
 and levelling. Family **T** is 9 small plans for rules Project hasn't confirmed yet
-(SPEC 6.5). The first comparison is reported as it comes out, before any
+(SPEC 6.5), and family **G** is 10 more for rules seen in real plans (CONFORMANCE 3.16).
+The first comparison is reported as it comes out, before any
 rule is changed, because after that the plans are no longer unseen.
 
 It takes about 15 minutes, 5 of them at the keyboard. The macro is still **2g**,
@@ -69,7 +70,7 @@ so if that version is imported there is nothing to import again.
    Second box: type `H-001`. Check that the log says it was saved.
 3. Run it again. Second box: type `H*`. Leave Project alone until it finishes.
 4. Run it again. Second box: type `T*` (9 plans, under a minute): tasks under way whose
-   predecessor then moves.
+   predecessor then moves. Then once more with `G*` (10 plans).
 5. Run it again. Second box: type `Y*`, and follow "Run 2g" below (6 cases).
 6. Zip the `project` folder and send it. A case the log says failed is fine:
    send the log and the other cases.
@@ -104,8 +105,7 @@ Run 2e showed Project opens *Travel* as a work resource when the input says
 `Type` 1 (CONFORMANCE 3.13). Run 2f's inputs use Project's own encoding. The
 steps are those of run 2e below, with the 5 new R files and macro **2f**: the
 first box's title must say "macro 2f" and the log `Macro version 2f`. The
-macro suggests `C:\PlanEngine\Conformance\inputs`, or `C:\PlanKit\Conformance\inputs`
-when only that folder exists. On the R cases the log should now say *Travel*
+macro suggests `C:\PlanEngine\Conformance\inputs`. On the R cases the log should now say *Travel*
 opened as resource type 2 and have no `not put back` line for its cost.
 
 ## Run 2e: the 5 cost-resource cases, E and Y (December 2026)
@@ -119,8 +119,7 @@ its version on its first box and in `run-log.txt`.
 2. **Remove every old copy of the macro.** Developer > Visual Basic. In the
    Project pane on the left, open every project listed (*ProjectGlobal* and any
    open plan) and its *Modules* folder. Right-click each module whose name
-   starts with *PlanEngineConformance* or *PlanKitConformance* (its name before
-   December 2026; also *...Conformance1* and so on) >
+   starts with *PlanEngineConformance* (including numbered copies) >
    Remove > No (don't export). Then click *ProjectGlobal*, File > Import
    File…, and pick the new `PlanEngineConformance.bas`. There should now be one
    *PlanEngineConformance* under *ProjectGlobal > Modules*. Close the editor.

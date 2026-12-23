@@ -11,8 +11,10 @@ that still has to be checked against Microsoft Project, it is marked
 
 PlanEngine opens, edits, schedules and saves project plans in **Microsoft Project
 XML** (also called MSPDI), the published interchange format that Microsoft
-Project reads and writes through *File > Save As > XML Format*. It does **not**
-read or write `.mpp` files.
+Project reads and writes through *File > Save As > XML Format*. The second
+module, `PlanEngineMPP`, reads and writes Project's own `.mpp` files (Project
+2010 and later); they are described in [MPP.md](MPP.md), and their values mean
+what the same values mean here.
 
 | Supported | Not supported |
 |---|---|
@@ -20,6 +22,7 @@ read or write `.mpp` files.
 | FS, SS, FF, SF links with working, elapsed or percentage lag (5.4) | Entered actual work and cost per assignment |
 | All eight constraint types, with or without honouring dates (6.4); deadlines | Outline codes and custom field editing (kept on save) |
 | Project, task and resource calendars: work week, exceptions (single and recurring), alternate work weeks (6.6) | Links to other projects (kept on save) |
+| Microsoft Project files, 2010 and later (MPP.md) | |
 | Critical path, multiple critical paths, total and free slack (6.7, 6.8) | |
 | % complete, actual start and finish; baselines 0 to 10; earned value (5.9) | |
 | Work, material and cost resources, rates by table and date, overtime, availability (5.6, 5.10, 5.11) | |
@@ -152,7 +155,10 @@ All scheduling arithmetic goes through four operations on one calendar:
   b < a.
 
 If no working time is found within 10 years of t, the calendar is treated as
-24 × 7 for that calculation and a warning is recorded.
+24 × 7 for that calculation and a warning is recorded. Calendars are looked up
+from 1900 to 2299, more than the 1984 to 2149 Project allows; outside those years
+time runs 24 × 7. An absurd duration in a damaged file so can't take the memory of
+millions of years of days.
 
 ## 4. Project XML mapping
 
@@ -187,7 +193,7 @@ If no working time is found within 10 years of t, the calendar is treated as
 | `SplitsInProgressTasks` | `splitsInProgressTasks` (6.5); missing is true |
 | `HonorConstraints` | the opposite of `honorConstraints`: 1 is false (6.4); missing is true |
 | `CriticalSlackLimit` | `criticalSlackLimit` in days (default 0) |
-| `CurrencySymbol` | `currencySymbol` |
+| `CurrencySymbol` | `currencySymbol`, spaces and all (`kr ` is not `kr`); empty when missing |
 | `SaveVersion` | written as 14. Microsoft documents 12 for Project 2007 and says later versions add values **[verify 14]** |
 
 ### 4.3 Calendars
@@ -229,9 +235,9 @@ dropped.
 | `Estimated` | part of `duration` |
 | `Milestone` | `isMilestone` |
 | `Summary` | written, calculated |
-| `Critical` | written, calculated |
+| `Critical` | read as the initial value; written, calculated |
 | `EarlyStart`, `EarlyFinish`, `LateStart`, `LateFinish` | written, calculated |
-| `FreeSlack`, `TotalSlack` | written, calculated, in tenths of a minute (Microsoft's TotalSlack page: 9600 = 2 days of 8 hours) |
+| `FreeSlack`, `TotalSlack` | read as the initial values; written, calculated, in tenths of a minute (Microsoft's TotalSlack page: 9600 = 2 days of 8 hours) |
 | `PercentComplete` | `percentComplete` |
 | `ActualStart`, `ActualFinish` | `actualStart`, `actualFinish` |
 | `ActualDuration`, `RemainingDuration` | written, calculated |
@@ -241,7 +247,7 @@ dropped.
 | `Notes` | `notes` (plain text) |
 | `Work` | written as the sum of the assignments' work |
 | `Active` | `isActive` (missing = active). Not on Microsoft's published schema pages; Project 16 writes `Name`, `Active`, `Manual` in that order (runs 1 and 2). PlanEngine writes `Active` only for an inactive task, as `0` |
-| `Manual` | `isManual`; for a manual task the reader keeps `Start` as `manualStart`. Written right after `Active`'s place, and only for manual tasks |
+| `Manual` | `isManual`; for a manual task the reader keeps `ManualStart`, `ManualFinish` and `ManualDuration`, or `Start` and `Finish` without them, as what was entered. Written right after `Active`'s place, and only for manual tasks |
 | `IgnoreResourceCalendar` | `ignoresResourceCalendars` (6.6) |
 | `LevelingDelay`, `LevelingDelayFormat` | `levelingDelay`. In tenths of a minute whatever the format, as Project 16 writes it (Project run 1: 3 elapsed days is `43200` with format 8), not in the format's unit as Microsoft's example page shows |
 | `FixedCost`, `FixedCostAccrual` | `fixedCost`, `fixedCostAccrual` (1 start, 2 end, 3 prorated: Project 16's `PjAccrueAt` values, not the order on Microsoft's element page; Project run 2, family E) |
@@ -302,7 +308,7 @@ are dropped with a warning; assignments to resource UID −65535 (Project's
 
 Dropped on save (calculated by Project, stale after an edit):
 
-- Task: `WBS`, `WBSLevel`, `Stop`, `Resume`, `ResumeValid`, `OverAllocated`,
+- Task: `WBS` when it is the outline number, `WBSLevel`, `Stop`, `Resume`, `ResumeValid`, `OverAllocated`,
   `StartVariance`, `FinishVariance`, `WorkVariance`, `OvertimeCost`,
   `ActualOvertimeCost`, `RemainingOvertimeCost`, `ActualWork`,
   `RemainingWork`, `RegularWork`, `PercentWorkComplete`, `ACWP`, `BCWS`,
@@ -314,6 +320,9 @@ Dropped on save (calculated by Project, stale after an edit):
 - Assignment: `CostVariance`, `WorkVariance`, `StartVariance`,
   `FinishVariance`, `RegularWork`, `PeakUnits`, `Overallocated`, `SV`, `CV`,
   `VAC`, `ACWP`, `BCWS`, `BCWP`, `Stop`, `Resume`, `TimephasedData`.
+
+Numbers no plan can hold (over a million million, or a `MinutesPerDay` over 1440,
+`MinutesPerWeek` over 10080 or `DaysPerMonth` over 31) are read as missing.
 
 ### 4.8 Import warnings
 
@@ -522,7 +531,8 @@ For a leaf task with duration d on its calendar:
 2. The parent's gate passes its floors down.
 3. The project start holds only a task without links, its own or its summaries', and one
    an FF link would start before it. Other links may start a task before the project
-   does (X-010 Task 19 and S-021 Task C against X-012 Task 17).
+   does (X-010 Task 19 and S-021 Task C against X-012 Task 17), and so may its own SNET or
+   FNET date when it has no links (real plans; G-005).
 4. Constraint (6.4).
 5. ES = the later of the start floor, moved to working time, and the latest start that
    reaches the finish floor. When the finish floor decides, EF is exactly that floor,
@@ -531,7 +541,8 @@ For a leaf task with duration d on its calendar:
 
 A summary gate takes the same link rules and SNET, MSO, FNET and MFO dates, applied as
 floors that pass down to every child. A roll-up's dates are its children's earliest ES
-and latest EF.
+and latest EF; a manually scheduled summary among them counts with its own dates as well
+(real plans; G-004).
 
 ### 6.4 Constraints
 
@@ -572,9 +583,12 @@ A deadline limits the late finish: LF ≤ deadline. It never moves the task.
 - **Split in-progress tasks** (`splitsInProgressTasks`, on by default): once some of a started
   task is done (more than 0%), what is left of it waits for its own finish-to-start and
   start-to-start links. When they let it go on later than its progress has reached, the task gets
-  a split there, as long as the wait; the split follows the predecessor when that moves again. A
-  finish-driven link, a link on a summary above (X-023 Task 13) and an actual start with 0% done
-  don't split it. A predecessor's late finish is then where what is left starts. Microsoft
+  a split there, as long as the wait; the split follows the predecessor when that moves again.
+  What is left also waits until the task finishes no earlier than its own FF and SF links and its
+  FNET date ask (real plans; G-006, G-008). When no working time lies between its finish and that
+  time, it finishes at exactly that time. A link on a summary above (X-023 Task 13) and an actual
+  start with 0% done don't split it, and progress never splits a fixed-duration task (real plans;
+  G-007, G-009). A predecessor's late finish is then where what is left starts. Microsoft
   describes the option as rescheduling "remaining duration and work when a task slips, or when
   it reports progress ahead of schedule"; the T cases ask Project for the details [verify].
 - Setting % complete above 0 in the app sets actual start to the current
@@ -594,6 +608,9 @@ A deadline limits the late finish: LF ≤ deadline. It never moves the task.
   when its first assignment starts and finishes when its last assignment
   finishes; every assignment runs for the task's duration on its own calendar.
   So a resource on leave pushes the task's finish out.
+- Assignments whose work would take other lengths (6.16) still all run for the task's
+  duration when each was saved at work for all of it: the duration was set by hand and the
+  work spread over it (real plans).
 - For a finish limit (FF, SF links, FNET, MFO, the backward pass) the latest
   start that lets every assignment finish by the limit is used.
 - Elapsed durations ignore all calendars.
@@ -610,22 +627,27 @@ LF = project finish. In reverse topological order:
   forwards and the limit is the next working start (S-011).
 - After an SS or SF link with a lead, only the successor's late finish limits the late
   finish (X-009 Task 5, X-012 Task 24, X-007 Task 18). A started task is not limited by SS
-  or SF links, and a summary does not pass such a limit to its subtasks (X-021 Task 4,
-  X-026 Task 7).
+  or SF links, nor is one with a Finish No Earlier Than date (real plans; G-010), and a
+  summary does not pass such a limit to its subtasks (X-021 Task 4, X-026 Task 7).
 - A finished successor limits nothing (X-005 Task 9, X-021 Task 17). A started one limits an
   FS link by the point its progress has reached (X-006 Task 3, X-028 Task 17), a started
-  milestone by its late finish (run 1: X-002, X-014).
+  milestone by its late finish (run 1: X-002, X-014). One of fixed duration, which was not
+  split, never makes its predecessor late (real plans; G-009).
 - A successor's levelling delay comes off its late start (L-002, V-010).
 - A parent roll-up passes its late ceilings down to every child. A summary's
   Finish No Later Than or Must Finish On date *replaces* the project finish for
   its subtasks where links win, even when it is later (K-012, K-014: a subtask without
   successors finishes late on the summary's date, after the plan's finish).
+- A manually scheduled summary's own finish replaces the project finish for its subtasks that
+  nothing follows and that have no deadline: the automatic ones without a constraint, and the
+  manual ones, down to their own finish (real plans saved since December 2016; ones saved up to
+  November 2016 show no such limit, so Project changed; G-001 to G-004).
 - **Multiple critical paths** (`MultipleCriticalPaths` 1): a task that ends a
   chain (no successors, nor any on a summary above it) has LF = its EF (K-004,
   K-020), so every chain's last task is critical. Plans scheduled from their
   finish ignore the setting.
 - A summary gate's late dates are its children's earliest LS and latest LF,
-  used for links into the summary.
+  used for links into the summary. A manual subtask counts by its own dates (real plans; G-004).
 - Constraints and deadlines (6.4).
 - LS = the earlier of (LF − d) and the start ceiling, with
   LF recomputed as LS + d.
@@ -665,11 +687,19 @@ LF = project finish. In reverse topological order:
 
 ### 6.9 Manually scheduled tasks
 
+In a plan scheduled from its start, a manual task is never late: its late dates are no
+earlier than its own (real plans), and its slack is the slack at its finish, since its start
+need not be in working time.
+
+A manually scheduled **summary** shows its subtasks' span as its dates, and the dates it was
+given beside them. Its late start is no earlier than the start it was given, its late finish no
+earlier than the finish it was given, and its slack is counted from those given dates. It is
+never critical when its subtasks go beyond them (real plans; G-001 to G-004).
+
 A manual task keeps the start it was given (`manualStart`) whatever its links
-and constraints say; its finish is the one it was given with it (`manualFinish`,
-from the file's `Finish`), or that start plus its duration on its calendars (6.6)
+and constraints say; its finish is the one it was given with it (`manualFinish`), or that start plus its duration on its calendars (6.6)
 when it was given none or its duration has been edited since. Its successors are scheduled from it as usual, and its late
-dates and slack are calculated as for any task, so slack can be negative.
+dates and slack are otherwise calculated as for any task.
 Actual dates override as in 6.5. A task switched to manual keeps its current
 start; switched back to automatic it is scheduled normally again.
 
@@ -950,7 +980,7 @@ Resources, Cost, Baseline Start, Baseline Finish, Total Slack (days), Critical`
 Plan View recalculates on every edit, so a full reschedule has to feel
 immediate. Release build, a plan of chained tasks with an assignment each:
 5,000 tasks within 12 ms and 20,000 within 50 ms on an M-series Mac
-(`Tools/bench`; 8.6 and 40 ms on 23 December 2026), levelling 5,000 within 50 ms (36), and
+(`Tools/bench`; 8.4 and 38 ms on 23 December 2026), levelling 5,000 within 50 ms (36), and
 reading and writing 5,000 tasks as XML within 100 and 60 ms (70 and 40). Time must grow in proportion to the plan: `ScaleTests` fails
 if a plan four times the size takes much more than four times as long.
 

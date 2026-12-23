@@ -131,7 +131,7 @@ extension Project {
                     assignments[row].units = Double(assignments[row].work) / Double(length.minutes)
                 }
             } else {
-                assignments[row].work = Int((assignments[row].units * Double(length.minutes)).rounded())
+                assignments[row].work = Int(rounding: assignments[row].units * Double(length.minutes))
             }
         }
         reschedule()
@@ -323,7 +323,7 @@ extension Project {
         guard let index = taskIndex(uid: successor),
               let row = tasks[index].predecessors.firstIndex(where: { $0.predecessorUID == predecessor }) else { return }
         // Project writes the percentage itself: 50% is LinkLag 50, format 19 (run 2).
-        tasks[index].predecessors[row].percentLag = PercentLag(linkLag: Int(percent.rounded()), format: 19)
+        tasks[index].predecessors[row].percentLag = PercentLag(linkLag: Int(rounding: percent), format: 19)
         tasks[index].predecessors[row].lag = .zero
         reschedule()
     }
@@ -364,7 +364,7 @@ extension Project {
               !assignments.contains(where: { $0.taskUID == taskUID && $0.resourceUID == resourceUID })
         else { return nil }
         let uid = nextAssignmentUID
-        let work = resource.type == .work ? Int((units * Double(task.duration.minutes)).rounded()) : 0
+        let work = resource.type == .work ? Int(rounding: units * Double(task.duration.minutes)) : 0
         let shared = resource.type == .work && sharesWork(task) && workAssignments(of: taskUID).contains { assignments[$0].work > 0 }
         assignments.append(Assignment(uid: uid, taskUID: taskUID, resourceUID: resourceUID, units: units, work: work))
         if shared {
@@ -401,7 +401,7 @@ extension Project {
         for (n, row) in rows.enumerated() {
             // The last one takes what rounding leaves, so the total stays exact.
             let share = n == rows.count - 1 ? total - given
-                : Int((Double(total) * assignments[row].units / units).rounded())
+                : Int(rounding: Double(total) * assignments[row].units / units)
             assignments[row].work = share
             given += share
         }
@@ -410,7 +410,7 @@ extension Project {
             guard length > 0 else { return }
             for row in rows { assignments[row].units = Double(assignments[row].work) / Double(length) }
         } else {
-            tasks[index].duration.minutes = Int((Double(total) / units).rounded())
+            tasks[index].duration.minutes = Int(rounding: Double(total) / units)
             tasks[index].isMilestone = false
         }
     }
@@ -528,7 +528,7 @@ extension Project {
         assignments[index].units = value
         if let task = self.task(uid: assignments[index].taskUID),
            resource(uid: assignments[index].resourceUID)?.type == .work {
-            assignments[index].work = Int((value * Double(task.duration.minutes)).rounded())
+            assignments[index].work = Int(rounding: value * Double(task.duration.minutes))
         }
         reschedule()
     }

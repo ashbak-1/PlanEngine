@@ -155,7 +155,7 @@ struct EarnedValueCalculator {
         if let done = task.actualFinish { return done }
         let clock = task.duration.isElapsed ? clocks.elapsed : clock
         let span = clock.workingMinutes(from: started, to: max(started, task.finish))
-        return clock.addWorking(started, Int((Double(span) * Double(task.percentComplete) / 100).rounded()))
+        return clock.addWorking(started, Int(rounding: Double(span) * Double(task.percentComplete) / 100))
     }
 
     /// The share of the task earned by `date` with % complete (SPEC 5.9): the part

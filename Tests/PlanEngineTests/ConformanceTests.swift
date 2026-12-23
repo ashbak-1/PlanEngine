@@ -104,14 +104,14 @@ final class ConformanceTests: XCTestCase {
             let result = try MSPDIReader.read(data)
             for warning in result.warnings {
                 differences.append(Conformance.Difference(caseName: name, item: "(reader)", field: "warning",
-                                                          project: "", plankit: warning.message))
+                                                          project: "", planengine: warning.message))
             }
             var project = result.project
             project.reschedule()
             differences += Conformance.compare(name, expected: try Conformance.Expected(xml: data), actual: project)
         }
         if let path = ProcessInfo.processInfo.environment["PROJECT_FILES_DIFFERENCES"] {
-            try differences.map { [$0.caseName, $0.item, $0.field, $0.project, $0.plankit].joined(separator: "\t") }
+            try differences.map { [$0.caseName, $0.item, $0.field, $0.project, $0.planengine].joined(separator: "\t") }
                 .joined(separator: "\n").write(toFile: path, atomically: true, encoding: .utf8)
         }
         let cases = Set(differences.map(\.caseName)).count
@@ -228,8 +228,8 @@ enum Conformance {
             // "reject": Microsoft Project refuses the edit (an inactive task), so PlanEngine must too.
             let refuse = action.args.count > 2 && action.args[2] == "reject"
             if accepted == refuse {
-                let projectDoes = refuse ? "refuses" : "accepts", planKitDid = accepted ? "accepted" : "refused"
-                throw Failure("\(name): Microsoft Project \(projectDoes) % complete on \(taskName); PlanEngine \(planKitDid) it")
+                let projectDoes = refuse ? "refuses" : "accepts", planEngineDid = accepted ? "accepted" : "refused"
+                throw Failure("\(name): Microsoft Project \(projectDoes) % complete on \(taskName); PlanEngine \(planEngineDid) it")
             }
         case "duration":
             let minutes = Double(try arg(1)) ?? 0
@@ -390,7 +390,7 @@ enum Conformance {
         var item: String
         var field: String
         var project: String
-        var plankit: String
+        var planengine: String
 
         var key: String { "\(caseName) | \(item) | \(field)" }
         var anyCaseKey: String { "* | \(item) | \(field)" }
@@ -492,8 +492,8 @@ enum Conformance {
             self.report = report
         }
 
-        func differ(_ field: String, _ project: String, _ plankit: String) {
-            report(Difference(caseName: caseName, item: item, field: field, project: project, plankit: plankit))
+        func differ(_ field: String, _ project: String, _ planengine: String) {
+            report(Difference(caseName: caseName, item: item, field: field, project: project, planengine: planengine))
         }
 
         /// An item only one engine has.
@@ -615,7 +615,7 @@ enum Conformance {
     static func table<S: Sequence>(_ differences: S) -> String where S.Element == Difference {
         var lines = ["| Case | Item | Field | Project | PlanEngine |", "|---|---|---|---|---|"]
         for d in differences {
-            lines.append("| \(d.caseName) | \(d.item) | \(d.field) | \(d.project) | \(d.plankit) |")
+            lines.append("| \(d.caseName) | \(d.item) | \(d.field) | \(d.project) | \(d.planengine) |")
         }
         return lines.joined(separator: "\n")
     }
@@ -655,7 +655,7 @@ enum Conformance {
         }
         var lines = ""
         for d in open {
-            lines += [source, d.caseName, d.item, d.field, d.project, d.plankit].map(clean).joined(separator: "\t") + "\n"
+            lines += [source, d.caseName, d.item, d.field, d.project, d.planengine].map(clean).joined(separator: "\t") + "\n"
         }
         let url = URL(fileURLWithPath: path)
         let previous = (try? String(contentsOf: url, encoding: .utf8)) ?? ""

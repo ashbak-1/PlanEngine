@@ -1,6 +1,8 @@
 # Clean-room record
 
-PlanEngine is written from scratch. It is not derived from, and contains no code,
+PlanEngine is written from scratch, with one exception: what a new `.mpp` file needs
+before Project opens it was learnt from pymppwriter, under its MIT licence
+([NOTICE.md](NOTICE.md)). Otherwise it is not derived from, and contains no code,
 tests, sample files or documentation from, any other project-file library. This
 file records how it was made, so the record can be reviewed.
 
@@ -9,8 +11,9 @@ file records how it was made, so the record can be reviewed.
 1. The specification ([docs/SPEC.md](docs/SPEC.md)) was written first and
    committed before any code.
 2. The code was written from the specification and the public sources below.
-3. Tests use only XML fixtures written by hand from Microsoft's published
-   schema. No test file or sample plan comes from another project.
+3. Tests use XML fixtures written by hand from Microsoft's published schema,
+   plans Microsoft Project saved for this project, and an `.mpp` container made
+   up in code. No test file or sample plan comes from another project.
 
 ## Sources used
 
@@ -23,6 +26,10 @@ file records how it was made, so the record can be reviewed.
 | Serial resource levelling (place tasks in priority order, delay each until its resources fit), as taught in standard project-scheduling texts | Levelling (SPEC 7.1) | General knowledge |
 | Howard Hinnant, *chrono-Compatible Low-Level Date Algorithms* ("days from civil", "civil from days") | Converting day numbers to and from calendar dates | Public domain |
 | RFC 4180 | CSV quoting | Public standard |
+| Microsoft, *[MS-CFB] Compound File Binary File Format*, *[MS-OLEPS] Object Linking and Embedding Property Set Data Structures* and the *Rich Text Format Specification* | The container, document properties and notes of `.mpp` files | Public documentation |
+| Microsoft Learn, *PjField enumeration* | The numbers of most fields in `.mpp` files | Public documentation |
+| Files saved by Microsoft Project, compared byte by byte: the same plan before and after one change, and the same plan as `.mpp` and as XML | How `.mpp` files are laid out (docs/MPP.md) | Observation of a program's output. The files are not in this repository |
+| pymppwriter by Kevin McAleer, commit `f1580e98` | Which counters, rows and view state Project checks when it opens a file | MIT; see NOTICE.md |
 
 Where no public source settles a detail (for example the XML element Project
 uses for a manually scheduled task), the specification says so and marks the
@@ -33,8 +40,9 @@ rule **[verify]**, rather than taking it from another tool.
 - **MPPKit** (Molch ApS / Henrik Petersen, AGPL-3.0) and **MPXJ** (LGPL): no
   code, tests, fixtures or sample files were used, copied, translated or
   consulted while writing PlanEngine's code. Neither is a dependency.
-- No `.mpp` reverse-engineering material of any kind. PlanEngine does not read or
-  write `.mpp`.
+- MPXJ's descriptions of the `.mpp` format, which are its source code. What
+  pymppwriter learnt from MPXJ about the layout was not relied on: every place and
+  meaning in docs/MPP.md was checked against files saved by Project.
 
 ## Disclosure
 
@@ -66,6 +74,9 @@ developer who has never seen MPPKit, and the code rewritten from it.
 | 2026-12-19 | MPPKit's public `README.md` again | To list the calculations MPPKit offers, so the owner could decide which PlanEngine must also provide and verify (docs/CONFORMANCE.md) | Feature scope only. No code, tests or fixtures. Rules still come from Microsoft's documentation and Project's own results. |
 | 2026-12-23 | MPPKit's public `README.md`, `Package.swift`, `THIRD_PARTY_NOTICES.md`, `CONTRIBUTING.md` and its list of file names and sizes, by a second AI assistant (Claude Code) | To assess replacing MPPKit in Plan View | None on the rules. The README describes in prose how MPPKit treats progress, float and constraints; no rule is taken from it, and each rule added since cites the Microsoft Project result it comes from. |
 | 2026-12-23 | The dates MPPKit calculated for the plans in `Conformance/project`, run privately through Plan View | To compare both engines' accuracy and speed | None. Output values only, not committed here. |
+| 2026-12-23 | The 88 `.mpp` plans in MPPKit's test folder, which its author saved with Microsoft Project | As evidence of how Project itself lays files out, next to plans of the owner's own | They are examples of Project's output, read only as such. None is in this repository, nor any value from one. No test, script or note next to them was read. |
+| 2026-12-23 | What MPPKit's reader makes of those files, of damaged copies of them, and of files PlanEngine wrote, run privately | A second opinion on which value a changed byte is, and on whether PlanEngine's files can be read | Used to find where to look. Each finding was then checked against files saved by Project. |
+| 2026-12-23 | One file written by MPPKit twice, with a task's *Scheduling ignores resource calendars* off and on | No plan at hand had it on | It showed the flag that changes; Microsoft's PjField list gives that field's number (399) that name. To be checked with a file saved by Project. |
 
 From 2026-12-19, MPPKit may also be **run** as a second opinion in the separate
 private `PlanEngine-oracle` repository, under the rules in CONFORMANCE.md section
@@ -74,4 +85,6 @@ fixed by reading how MPPKit works.
 
 ## Third-party code
 
-None. The engine depends only on the Swift standard library and Foundation.
+The engine depends only on the Swift standard library and Foundation. No third-party
+source file is in this repository; `MPPWriter.swift` follows findings of pymppwriter
+(MIT), credited in NOTICE.md.

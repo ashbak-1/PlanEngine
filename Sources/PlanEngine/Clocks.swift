@@ -24,7 +24,7 @@ struct TaskClock {
     func length(_ part: Int, _ duration: Int) -> Int {
         guard let lengths, nominal > 0 else { return duration }
         if duration == nominal + gaps { return lengths[part] + gaps }
-        return Int((Double(lengths[part]) * Double(duration) / Double(nominal)).rounded())
+        return Int(rounding: Double(lengths[part]) * Double(duration) / Double(nominal))
     }
 
     /// When the task starts if it may start at `t`: when its first assignment can.
@@ -158,6 +158,14 @@ final class ClockFactory {
             out.append(same ? task.duration.minutes : span)
             if !same { differs = true }
         }
-        return differs ? out : nil
+        guard differs else { return nil }
+        // A duration set by hand spreads the work over it: every assignment is saved at work
+        // for as long as the task, whatever its work comes to at its units (SPEC 6.6).
+        let span = SchedulingRun.span(task)
+        let lastAsLong = zip(assignments, clocks).allSatisfy { assignment, clock in
+            assignment.isFlat && assignment.overtimeWork == 0 && assignment.finish > assignment.start
+                && abs(clock.workingMinutes(from: assignment.start, to: assignment.finish) - span) <= 1
+        }
+        return lastAsLong ? nil : out
     }
 }
