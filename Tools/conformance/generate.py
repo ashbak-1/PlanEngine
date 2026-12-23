@@ -242,7 +242,7 @@ class Plan:
             leaf("LinkLag", int(round(minutes * 10))), leaf("LagFormat", fmt)]))
 
     def resource(self, name, kind="work", rate=0.0, rate_format=2, cost_per_use=0.0, calendar="base",
-                 label=None):
+                 label=None, accrue=None):
         uid = self.resource_uid
         self.resource_uid += 1
         # Project writes a cost resource as Type 0 with IsCostResource 1 and opens that
@@ -259,6 +259,8 @@ class Plan:
             r.add(leaf("IsCostResource", True))
         else:
             # Rates are written per hour whatever the format shows (SPEC 4.7) [verify].
+            if accrue is not None:  # 1 start, 2 end, 3 prorated
+                r.add(leaf("AccrueAt", accrue))
             r.add(leaf("StandardRate", rate), leaf("StandardRateFormat", rate_format),
                   leaf("CostPerUse", money(cost_per_use)))
         self.resources.append(r)
@@ -959,6 +961,7 @@ OUT_OF_SEQUENCE = [
     ("split in-progress tasks off", "FS", "0d", "50", ["8d"], "off"),
     ("a person on both", "FS", "0d", "25", ["8d"], "people"),
     ("the link is on the summary above", "FS", "0d", "50", ["8d"], "summary"),
+    ("when costs count as spent; a person on a summary", "FS", "0d", "50", ["8d"], "costs"),
 ]
 
 
@@ -985,6 +988,14 @@ def t_case(n, item):
         ann = plan.resource("Ann", rate=60.0)
         plan.assign(survey, ann, 1.0, 5 * MIN_PER_DAY)
         plan.assign(build, ann, 1.0, 4 * MIN_PER_DAY)
+    if option == "costs":
+        # The same work under each accrual, half done, and someone on the summary above.
+        stage = plan.task("Stage", "1d")
+        for name, accrue in [("Start", 1), ("End", 2), ("Prorated", 3)]:
+            task = plan.task(f"Paid {name}", "2d", level=2)
+            plan.assign(task, plan.resource(name, rate=100.0, cost_per_use=20.0, accrue=accrue), 1.0, 2 * MIN_PER_DAY)
+        plan.assign(stage, plan.resource("Manager", rate=90.0), 0.5, 1 * MIN_PER_DAY)
+        return plan, [("percent", "Build", percent)] + [("percent", f"Paid {name}", "50") for name in ["Start", "End", "Prorated"]]
     return plan, [("percent", "Build", percent)] + [("duration", "Survey", str(int(duration(d)[0]))) for d in durations]
 
 # ---------------------------------------------------------------- H: hold-out plans

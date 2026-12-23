@@ -351,6 +351,7 @@ public enum MSPDIWriter {
                 XMLItem.leaf("Work", XSDDuration.text(minutes: resource.work)),
             ]
         }
+        owned.append(XMLItem.leaf("AccrueAt", resource.accrual.rawValue))
         owned.append(XMLItem.leaf("Cost", money(resource.cost)))
         if !resource.rates.isEmpty && !isCost { owned.append(rates(resource)) }
         if !resource.availability.isEmpty && !isCost {

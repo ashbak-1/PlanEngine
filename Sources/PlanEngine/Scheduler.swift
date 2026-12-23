@@ -1105,17 +1105,11 @@ struct SchedulingRun {
                     project.assignments[index].start = earlyStart[task]
                     project.assignments[index].finish = earlyFinish[task]
                 }
+                if isSummary[task] { continue } // Costed once its own progress is known, below.
                 let placed = project.assignments[index]
                 let costs = Costing.costs(of: placed, resource: resource, task: item,
-                                          taskStart: earlyStart[task], taskFinish: earlyFinish[task]) {
-                    WorkProfile(clock: clock, start: placed.start, finish: placed.finish,
-                                shape: placed.shape, splits: item.splits)
-                } stopTime: {
-                    // Where % complete has got to, on the task's own time (R-006).
-                    let base = self.taskClock[task].base
-                    return base.addWorking(self.earlyStart[task],
-                                           Int((Double(item.percentComplete) / 100 * Double(SchedulingRun.span(item))).rounded()))
-                }
+                                          from: earlyStart[task], to: earlyFinish[task],
+                                          clock: clock, base: taskClock[task].base)
                 project.assignments[index].cost = costs.cost
                 project.assignments[index].actualCost = costs.actual
             }
@@ -1190,8 +1184,20 @@ struct SchedulingRun {
             project.tasks[task].actualStart = startedDates.isEmpty ? nil : project.tasks[task].start
             project.tasks[task].actualFinish = allFinished ? finishedDates.max() : nil
             project.tasks[task].isMilestone = false
-            project.tasks[task].work = childWork
             let summary = project.tasks[task]
+            // Its own assignments work for as long as it lasts, on top of its subtasks' work.
+            for index in assignmentsOf[task] {
+                let resource = resourceOf[index].map { project.resources[$0] }
+                let costs = Costing.costs(of: project.assignments[index], resource: resource, task: summary,
+                                          from: earlyStart[task], to: earlyFinish[task],
+                                          clock: summaryTime, base: summaryTime)
+                project.assignments[index].cost = costs.cost
+                project.assignments[index].actualCost = costs.actual
+                childCost += costs.cost
+                childActual += costs.actual
+                if resource?.type == .work { childWork += project.assignments[index].work }
+            }
+            project.tasks[task].work = childWork
             project.tasks[task].cost = childCost + summary.fixedCost
             project.tasks[task].actualCost = childActual + SchedulingRun.actualFixedCost(summary)
         }

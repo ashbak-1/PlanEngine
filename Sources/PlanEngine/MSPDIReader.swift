@@ -55,7 +55,7 @@ public enum MSPDIReader {
     static let resourceOwned: Set<String> = [
         "UID", "ID", "Name", "Type", "IsNull", "Initials", "MaterialLabel", "Group", "EmailAddress", "MaxUnits",
         "CalendarUID", "Notes", "IsCostResource", "StandardRate", "StandardRateFormat", "OvertimeRate", "CostPerUse",
-        "Cost", "Work", "SV", "CV", "ACWP", "BCWS", "BCWP", "Rates", "AvailabilityPeriods",
+        "AccrueAt", "Cost", "Work", "SV", "CV", "ACWP", "BCWS", "BCWP", "Rates", "AvailabilityPeriods",
     ]
     static let resourceDropped: Set<String> = [
         "RegularWork", "ActualWork", "RemainingWork", "ActualCost", "RemainingCost", "PeakUnits",
@@ -503,6 +503,7 @@ private struct Reading {
         resource.standardRate = node.double("StandardRate") ?? 0
         resource.overtimeRate = node.double("OvertimeRate") ?? 0
         resource.costPerUse = node.money("CostPerUse") ?? 0
+        resource.accrual = node.int("AccrueAt").flatMap(CostAccrual.init(rawValue:)) ?? .prorated
         resource.standardRateFormat = node.int("StandardRateFormat") ?? (type == .material ? 8 : 2)
         for rate in node.child("Rates")?.children(named: "Rate") ?? [] {
             guard let table = rate.int("RateTable"), (0...4).contains(table) else { continue }
@@ -528,10 +529,6 @@ private struct Reading {
         if resourceUID == -65535 || taskUID == 0 { return nil }
         guard let task = lookup.task(taskUID), let resource = lookup.resource(resourceUID) else {
             warnOnce("assignment", "Assignments to a missing task or resource were left out.")
-            return nil
-        }
-        if task.isSummary {
-            warnOnce("summary-assignment", "Resources assigned to summary tasks are not supported in this version and were left out.")
             return nil
         }
         // Project keeps an internal value in a cost assignment's Work (run 2e probe:
