@@ -389,3 +389,349 @@ P-002,link,Test,Build,,
 P-003,consolidate,P-003-a,P-003-b,,inserted projects; cross-project link; same person in both; progress
 P-003,link,Test,Build,,
 P-003,percent,Design,50,,
+H-001,baseline,0,,,"hold-out random plan, seed 1, 46 tasks"
+H-001,percent,Task 26,25,,
+H-001,duration,Task 29,2880,,
+H-002,percent,Task 21,10,,"hold-out random plan, seed 2, 47 tasks"
+H-002,percent,Task 32,100,,
+H-002,level,id,0,00,
+H-003,baseline,0,,,"hold-out random plan, seed 3, 44 tasks"
+H-003,percent,Task 16,25,,
+H-003,level,standard,1,00,
+H-004,percent,Task 8,100,,"hold-out random plan, seed 4, 36 tasks"
+H-004,percent,Task 27,10,,
+H-004,percent,Task 31,25,,
+H-004,level,standard,0,00,
+H-005,baseline,0,,,"hold-out random plan, seed 5, 37 tasks"
+H-006,percent,Task 18,100,,"hold-out random plan, seed 6, 42 tasks"
+H-006,percent,Task 26,100,,
+H-006,percent,Task 37,75,,
+H-006,percent,Task 41,100,,
+H-006,duration,Task 17,2400,,
+H-006,duration,Task 32,420,,
+H-006,level,standard,0,00,
+H-007,percent,Task 2,100,,"hold-out random plan, seed 7, 50 tasks"
+H-007,percent,Task 26,100,,
+H-007,percent,Task 38,100,,
+H-007,percent,Task 45,50,,
+H-007,duration,Task 1,1380,,
+H-007,level,standard,1,10,
+H-008,baseline,0,,,"hold-out random plan, seed 8, 46 tasks"
+H-008,percent,Task 2,50,,
+H-008,percent,Task 6,25,,
+H-008,percent,Task 13,25,,
+H-008,percent,Task 33,100,,
+H-008,percent,Task 46,10,,
+H-008,duration,Task 19,1380,,
+H-009,level,standard,0,10,"hold-out random plan, seed 9, 48 tasks"
+H-010,percent,Task 1,75,,"hold-out random plan, seed 10, 28 tasks"
+H-010,percent,Task 2,50,,
+H-010,percent,Task 4,100,,
+H-010,percent,Task 24,100,,
+H-010,percent,Task 27,75,,
+H-011,percent,Task 1,50,,"hold-out random plan, seed 11, 33 tasks"
+H-011,percent,Task 11,50,,
+H-011,percent,Task 15,10,,
+H-011,percent,Task 17,100,,
+H-011,percent,Task 25,25,,
+H-012,percent,Task 10,100,,"hold-out random plan, seed 12, 44 tasks"
+H-012,percent,Task 13,25,,
+H-012,percent,Task 34,50,,
+H-012,duration,Task 15,1860,,
+H-012,level,id,0,00,
+H-013,percent,Task 4,100,,"hold-out random plan, seed 13, 13 tasks"
+H-013,percent,Task 6,25,,
+H-013,percent,Task 10,100,,
+H-014,percent,Task 5,100,,"hold-out random plan, seed 14, 17 tasks"
+H-014,percent,Task 7,75,,
+H-014,duration,Task 8,3360,,
+H-015,percent,Task 5,50,,"hold-out random plan, seed 15, 44 tasks"
+H-015,percent,Task 24,10,,
+H-015,percent,Task 27,100,,
+H-015,duration,Task 1,5040,,
+H-015,level,id,0,00,
+H-016,duration,Task 6,2400,,"hold-out random plan, seed 16, 27 tasks"
+H-017,percent,Task 1,10,,"hold-out random plan, seed 17, 29 tasks"
+H-017,percent,Task 3,75,,
+H-017,percent,Task 12,100,,
+H-017,duration,Task 7,3360,,
+H-018,percent,Task 27,100,,"hold-out random plan, seed 18, 35 tasks"
+H-019,percent,Task 5,25,,"hold-out random plan, seed 19, 44 tasks"
+H-019,percent,Task 7,100,,
+H-019,percent,Task 8,100,,
+H-019,percent,Task 21,25,,
+H-019,percent,Task 29,25,,
+H-019,duration,Task 20,2640,,
+H-020,percent,Task 21,75,,"hold-out random plan, seed 20, 45 tasks"
+H-020,percent,Task 24,100,,
+H-020,percent,Task 33,100,,
+H-020,percent,Task 42,25,,
+H-020,duration,Task 10,2160,,
+H-020,duration,Task 45,1440,,
+H-021,baseline,0,,,"hold-out random plan, seed 21, 27 tasks"
+H-021,level,id,1,10,
+H-022,baseline,0,,,"hold-out random plan, seed 22, 26 tasks"
+H-022,percent,Task 5,100,,
+H-022,percent,Task 19,25,,
+H-022,percent,Task 23,10,,
+H-022,level,standard,0,00,
+H-023,baseline,0,,,"hold-out random plan, seed 23, 28 tasks"
+H-023,percent,Task 2,75,,
+H-023,percent,Task 7,100,,
+H-024,percent,Task 8,10,,"hold-out random plan, seed 24, 45 tasks"
+H-024,percent,Task 14,100,,
+H-024,percent,Task 19,75,,
+H-024,percent,Task 42,25,,
+H-025,duration,Task 21,840,,"hold-out random plan, seed 25, 30 tasks"
+H-026,baseline,0,,,"hold-out random plan, seed 26, 42 tasks"
+H-026,percent,Task 3,100,,
+H-026,percent,Task 14,25,,
+H-026,duration,Task 11,2640,,
+H-026,duration,Task 38,2640,,
+H-026,level,standard,0,00,
+H-027,percent,Task 10,50,,"hold-out random plan, seed 27, 26 tasks"
+H-027,percent,Task 13,100,,
+H-027,percent,Task 15,100,,
+H-027,percent,Task 20,25,,
+H-027,duration,Task 24,2160,,
+H-027,level,priority,0,00,
+H-028,percent,Task 7,50,,"hold-out random plan, seed 28, 16 tasks"
+H-029,percent,Task 11,10,,"hold-out random plan, seed 29, 45 tasks"
+H-029,percent,Task 21,75,,
+H-029,percent,Task 24,25,,
+H-029,percent,Task 28,10,,
+H-029,percent,Task 34,50,,
+H-030,percent,Task 6,100,,"hold-out random plan, seed 30, 37 tasks"
+H-030,percent,Task 22,75,,
+H-031,baseline,0,,,"hold-out random plan, seed 31, 47 tasks"
+H-032,percent,Task 37,50,,"hold-out random plan, seed 32, 43 tasks"
+H-032,duration,Task 8,600,,
+H-032,duration,Task 17,2160,,
+H-033,duration,Task 5,2640,,"hold-out random plan, seed 33, 37 tasks"
+H-033,duration,Task 9,1680,,
+H-034,percent,Task 22,10,,"hold-out random plan, seed 34, 49 tasks"
+H-034,percent,Task 34,100,,
+H-034,percent,Task 36,75,,
+H-034,percent,Task 37,10,,
+H-034,duration,Task 32,3360,,
+H-034,level,priority,1,00,
+H-035,percent,Task 7,25,,"hold-out random plan, seed 35, 22 tasks"
+H-035,percent,Task 9,10,,
+H-035,percent,Task 13,50,,
+H-035,percent,Task 17,75,,
+H-035,percent,Task 21,100,,
+H-036,baseline,0,,,"hold-out random plan, seed 36, 17 tasks"
+H-036,percent,Task 3,100,,
+H-036,percent,Task 5,100,,
+H-036,percent,Task 6,100,,
+H-036,percent,Task 12,10,,
+H-036,percent,Task 14,100,,
+H-036,level,standard,1,00,
+H-037,level,priority,0,00,"hold-out random plan, seed 37, 42 tasks"
+H-038,percent,Task 5,100,,"hold-out random plan, seed 38, 13 tasks"
+H-038,duration,Task 9,5760,,
+H-039,baseline,0,,,"hold-out random plan, seed 39, 25 tasks"
+H-039,duration,Task 10,1140,,
+H-039,duration,Task 16,1380,,
+H-039,level,id,0,00,
+H-040,percent,Task 16,50,,"hold-out random plan, seed 40, 48 tasks"
+H-041,baseline,0,,,"hold-out random plan, seed 41, 26 tasks"
+H-041,percent,Task 9,75,,
+H-041,percent,Task 16,100,,
+H-042,baseline,0,,,"hold-out random plan, seed 42, 32 tasks"
+H-043,percent,Task 16,100,,"hold-out random plan, seed 43, 37 tasks"
+H-043,percent,Task 18,100,,
+H-044,baseline,0,,,"hold-out random plan, seed 44, 39 tasks"
+H-044,percent,Task 6,10,,
+H-044,percent,Task 37,50,,
+H-045,percent,Task 15,75,,"hold-out random plan, seed 45, 47 tasks"
+H-045,duration,Task 24,120,,
+H-046,baseline,0,,,"hold-out random plan, seed 46, 32 tasks"
+H-046,percent,Task 18,100,,
+H-046,percent,Task 26,25,,
+H-046,level,priority,0,10,
+H-047,percent,Task 4,50,,"hold-out random plan, seed 47, 26 tasks"
+H-047,duration,Task 3,300,,
+H-047,duration,Task 5,4800,,
+H-048,baseline,0,,,"hold-out random plan, seed 48, 21 tasks"
+H-048,percent,Task 8,25,,
+H-049,percent,Task 3,50,,"hold-out random plan, seed 49, 28 tasks"
+H-049,percent,Task 8,75,,
+H-049,percent,Task 14,75,,
+H-049,percent,Task 16,100,,
+H-049,percent,Task 28,75,,
+H-049,duration,Task 11,1680,,
+H-050,baseline,0,,,"hold-out random plan, seed 50, 27 tasks"
+H-050,duration,Task 3,2880,,
+H-050,level,priority,1,00,
+H-051,percent,Task 4,75,,"hold-out random plan, seed 51, 43 tasks"
+H-051,percent,Task 5,50,,
+H-051,percent,Task 16,25,,
+H-051,percent,Task 39,100,,
+H-052,level,standard,1,00,"hold-out random plan, seed 52, 36 tasks"
+H-053,percent,Task 3,50,,"hold-out random plan, seed 53, 23 tasks"
+H-053,percent,Task 5,100,,
+H-053,percent,Task 11,100,,
+H-053,percent,Task 17,25,,
+H-054,percent,Task 6,10,,"hold-out random plan, seed 54, 32 tasks"
+H-054,percent,Task 24,50,,
+H-054,percent,Task 26,25,,
+H-054,level,standard,0,10,
+H-055,baseline,0,,,"hold-out random plan, seed 55, 42 tasks"
+H-055,percent,Task 2,100,,
+H-055,percent,Task 4,10,,
+H-055,percent,Task 7,50,,
+H-055,percent,Task 13,100,,
+H-056,baseline,0,,,"hold-out random plan, seed 56, 35 tasks"
+H-057,percent,Task 6,25,,"hold-out random plan, seed 57, 19 tasks"
+H-057,percent,Task 10,75,,
+H-057,level,id,1,10,
+H-058,percent,Task 14,100,,"hold-out random plan, seed 58, 27 tasks"
+H-058,duration,Task 27,1680,,
+H-059,percent,Task 10,100,,"hold-out random plan, seed 59, 50 tasks"
+H-059,percent,Task 19,50,,
+H-059,level,standard,1,00,
+H-060,baseline,0,,,"hold-out random plan, seed 60, 14 tasks"
+H-060,percent,Task 2,100,,
+H-060,duration,Task 9,960,,
+H-060,level,id,0,10,
+H-061,percent,Task 2,25,,"hold-out random plan, seed 61, 38 tasks"
+H-061,percent,Task 10,10,,
+H-061,percent,Task 13,50,,
+H-061,percent,Task 18,75,,
+H-061,percent,Task 26,100,,
+H-061,duration,Task 1,3360,,
+H-061,duration,Task 8,2160,,
+H-062,duration,Task 24,4740,,"hold-out random plan, seed 62, 32 tasks"
+H-062,level,id,1,00,
+H-063,percent,Task 10,75,,"hold-out random plan, seed 63, 37 tasks"
+H-063,percent,Task 28,10,,
+H-063,duration,Task 25,900,,
+H-064,duration,Task 4,2640,,"hold-out random plan, seed 64, 12 tasks"
+H-065,percent,Task 4,25,,"hold-out random plan, seed 65, 24 tasks"
+H-065,percent,Task 9,25,,
+H-065,percent,Task 14,50,,
+H-065,percent,Task 16,75,,
+H-065,percent,Task 21,100,,
+H-065,duration,Task 5,720,,
+H-066,percent,Task 2,50,,"hold-out random plan, seed 66, 13 tasks"
+H-066,percent,Task 6,50,,
+H-066,percent,Task 11,100,,
+H-067,baseline,0,,,"hold-out random plan, seed 67, 45 tasks"
+H-067,percent,Task 2,50,,
+H-067,percent,Task 6,25,,
+H-067,percent,Task 15,100,,
+H-067,percent,Task 27,75,,
+H-067,percent,Task 29,100,,
+H-067,duration,Task 9,1860,,
+H-068,percent,Task 7,75,,"hold-out random plan, seed 68, 12 tasks"
+H-068,percent,Task 12,100,,
+H-069,percent,Task 16,100,,"hold-out random plan, seed 69, 39 tasks"
+H-069,percent,Task 19,75,,
+H-069,percent,Task 30,10,,
+H-069,duration,Task 4,2880,,
+H-070,percent,Task 9,25,,"hold-out random plan, seed 70, 45 tasks"
+H-070,percent,Task 17,100,,
+H-070,percent,Task 21,25,,
+H-070,percent,Task 31,100,,
+H-070,duration,Task 7,2160,,
+H-070,duration,Task 11,720,,
+H-070,level,standard,1,10,
+H-071,percent,Task 31,75,,"hold-out random plan, seed 71, 31 tasks"
+H-071,duration,Task 3,1140,,
+H-072,baseline,0,,,"hold-out random plan, seed 72, 37 tasks"
+H-072,percent,Task 7,75,,
+H-072,percent,Task 16,50,,
+H-072,duration,Task 8,900,,
+H-073,baseline,0,,,"hold-out random plan, seed 73, 23 tasks"
+H-074,percent,Task 7,50,,"hold-out random plan, seed 74, 43 tasks"
+H-074,percent,Task 12,25,,
+H-074,percent,Task 23,100,,
+H-074,percent,Task 25,100,,
+H-074,percent,Task 39,75,,
+H-074,duration,Task 11,3780,,
+H-075,duration,Task 5,1140,,"hold-out random plan, seed 75, 16 tasks"
+H-076,baseline,0,,,"hold-out random plan, seed 76, 40 tasks"
+H-076,percent,Task 21,25,,
+H-076,percent,Task 22,100,,
+H-076,percent,Task 33,100,,
+H-077,percent,Task 20,100,,"hold-out random plan, seed 77, 30 tasks"
+H-077,duration,Task 23,1140,,
+H-077,duration,Task 24,4080,,
+H-078,baseline,0,,,"hold-out random plan, seed 78, 24 tasks"
+H-078,percent,Task 5,100,,
+H-078,percent,Task 7,10,,
+H-078,percent,Task 15,50,,
+H-078,duration,Task 21,4080,,
+H-078,duration,Task 23,1380,,
+H-079,baseline,0,,,"hold-out random plan, seed 79, 48 tasks"
+H-079,percent,Task 2,100,,
+H-080,percent,Task 4,100,,"hold-out random plan, seed 80, 30 tasks"
+H-081,duration,Task 6,2640,,"hold-out random plan, seed 81, 44 tasks"
+H-082,percent,Task 3,100,,"hold-out random plan, seed 82, 13 tasks"
+H-082,percent,Task 4,25,,
+H-082,percent,Task 13,50,,
+H-082,duration,Task 2,2400,,
+H-082,duration,Task 10,4320,,
+H-082,level,priority,0,00,
+H-083,percent,Task 8,100,,"hold-out random plan, seed 83, 26 tasks"
+H-083,percent,Task 20,100,,
+H-083,percent,Task 21,10,,
+H-083,percent,Task 25,100,,
+H-083,percent,Task 26,10,,
+H-084,open,,,,"hold-out random plan, seed 84, 27 tasks"
+H-085,percent,Task 16,50,,"hold-out random plan, seed 85, 45 tasks"
+H-085,percent,Task 17,100,,
+H-085,percent,Task 35,25,,
+H-085,percent,Task 36,25,,
+H-086,baseline,0,,,"hold-out random plan, seed 86, 46 tasks"
+H-086,percent,Task 21,25,,
+H-086,duration,Task 17,120,,
+H-086,level,priority,0,10,
+H-087,percent,Task 3,100,,"hold-out random plan, seed 87, 15 tasks"
+H-087,percent,Task 5,25,,
+H-087,percent,Task 11,100,,
+H-087,percent,Task 14,75,,
+H-087,duration,Task 7,2880,,
+H-087,duration,Task 9,300,,
+H-088,percent,Task 4,25,,"hold-out random plan, seed 88, 13 tasks"
+H-088,percent,Task 8,10,,
+H-088,percent,Task 10,50,,
+H-089,percent,Task 15,100,,"hold-out random plan, seed 89, 31 tasks"
+H-089,percent,Task 27,75,,
+H-089,duration,Task 29,2340,,
+H-090,baseline,0,,,"hold-out random plan, seed 90, 18 tasks"
+H-090,percent,Task 5,100,,
+H-091,percent,Task 8,100,,"hold-out random plan, seed 91, 19 tasks"
+H-091,percent,Task 14,25,,
+H-091,duration,Task 9,3360,,
+H-091,level,standard,1,00,
+H-092,percent,Task 9,100,,"hold-out random plan, seed 92, 33 tasks"
+H-092,level,priority,1,00,
+H-093,duration,Task 9,1320,,"hold-out random plan, seed 93, 21 tasks"
+H-093,duration,Task 14,2400,,
+H-094,baseline,0,,,"hold-out random plan, seed 94, 39 tasks"
+H-094,percent,Task 10,50,,
+H-094,percent,Task 18,25,,
+H-094,duration,Task 20,1680,,
+H-095,percent,Task 10,10,,"hold-out random plan, seed 95, 24 tasks"
+H-095,percent,Task 14,75,,
+H-095,percent,Task 16,100,,
+H-095,percent,Task 24,50,,
+H-096,percent,Task 3,10,,"hold-out random plan, seed 96, 25 tasks"
+H-096,percent,Task 7,100,,
+H-096,percent,Task 9,100,,
+H-097,percent,Task 2,25,,"hold-out random plan, seed 97, 31 tasks"
+H-097,percent,Task 29,10,,
+H-097,duration,Task 1,2880,,
+H-097,duration,Task 31,2400,,
+H-097,level,id,1,10,
+H-098,baseline,0,,,"hold-out random plan, seed 98, 31 tasks"
+H-099,percent,Task 11,100,,"hold-out random plan, seed 99, 20 tasks"
+H-099,percent,Task 12,100,,
+H-099,percent,Task 14,10,,
+H-099,percent,Task 20,25,,
+H-099,duration,Task 13,3360,,
+H-100,percent,Task 17,25,,"hold-out random plan, seed 100, 37 tasks"
+H-100,duration,Task 7,660,,
+H-100,duration,Task 13,4740,,

@@ -947,6 +947,116 @@ def p_case(n):
         actions.append(("percent", "Design", "50"))
     return master, subs, actions
 
+# ---------------------------------------------------------------- H: hold-out plans
+
+H_COUNT = 100
+
+
+def h_case(seed):
+    """A random plan with a wider mix than family X. These are the hold-out: PlanEngine's
+    rules must never be tuned on them before their first comparison (CONFORMANCE 3.15)."""
+    rng = random.Random(9000 + seed)
+    from_finish = rng.random() < 0.15
+    finish = iso(26, 17, month=6) if from_finish else None
+    # Some plans start in the middle of the day.
+    start = iso(2) if from_finish or rng.random() < 0.85 else iso(2, rng.choice([10, 13, 15]))
+    plan = Plan(f"H-{seed:03d}", start=start, finish=finish, honor=rng.random() < 0.6, holiday=rng.random() < 0.5)
+    cals = [None] * 5 + [plan.calendar(four_day_week), plan.calendar(twenty_four_hours)]
+    plan.critical_slack = rng.choice([0, 0, 0, 1, 2])
+    if rng.random() < 0.2:
+        plan.project_extra.append(leaf("MultipleCriticalPaths", True))
+    people = [plan.resource(n, rate=float(rng.choice([0, 55, 85, 120])), cost_per_use=rng.choice([0, 0, 25.0]),
+                            calendar=rng.choice(["base", "base", "leave", "part-time"]))
+              for n in ["Ann", "Ben", "Cai", "Dee", "Eve"][:rng.randint(2, 5)]]
+    tiles = plan.resource("Tiles", kind="material", rate=4.0, label="m2")
+    count = rng.randint(12, 50)
+
+    levels, level = [], 1
+    for i in range(count):
+        if i and rng.random() < 0.18 and level < 4:
+            level += 1
+        elif level > 1 and rng.random() < 0.25:
+            level -= rng.randint(1, level - 1)
+        levels.append(level)
+    summaries = {i for i in range(count - 1) if levels[i + 1] > levels[i]}
+    leaves = [i for i in range(count) if i not in summaries]
+
+    def ancestors(i):
+        out, want = set(), levels[i]
+        for j in range(i - 1, -1, -1):
+            if levels[j] < want:
+                out.add(j)
+                want = levels[j]
+        return out
+
+    names = [f"Task {i + 1}" for i in range(count)]
+    uids, durations = [], []
+    for i in range(count):
+        if i in summaries:
+            constraint = rng.choice(["ASAP"] * 9 + ["SNET"])
+            uids.append(plan.task(names[i], "1d", level=levels[i], constraint=constraint,
+                                  cdate=iso(rng.randint(3, 20), 8)))
+            durations.append("1d")
+            continue
+        dur = rng.choice(["0d", "1d", "2d", "3d", "4d", "5d", "8d", "2.5d", "1w", "2w", "6h", "3h", "2ed", "36eh"])
+        constraint = rng.choice(["ASAP"] * 9 + ["ALAP", "SNET", "SNET", "SNLT", "FNET", "FNLT", "MSO", "MFO"])
+        at_start = constraint in ("SNET", "SNLT", "MSO")
+        if from_finish:
+            month, day = rng.choice([(5, rng.randint(4, 28)), (6, rng.randint(1, 24))])
+        else:
+            month, day = rng.choice([(3, rng.randint(2, 31)), (4, rng.randint(1, 17))])
+        manual = None
+        if constraint == "ASAP" and not from_finish and rng.random() < 0.05:
+            manual, constraint = iso(rng.randint(3, 26), 8), "ASAP"
+        uids.append(plan.task(names[i], dur, level=levels[i], constraint=constraint,
+                              cdate=iso(day, 8 if at_start else 17, month=month), calendar=rng.choice(cals),
+                              deadline=iso(rng.randint(6, 28), 17, month=6 if from_finish else 3)
+                              if rng.random() < 0.08 else None,
+                              type_=rng.choice([0, 0, 0, 1, 2]), effort=rng.random() < 0.2,
+                              ignore_res_cal=rng.random() < 0.05,
+                              fixed_cost=rng.choice([0, 0, 0, 250, 1000]), accrual=rng.choice([1, 2, 3]),
+                              priority=rng.choice([500, 500, 500, 300, 700, 1000]), manual_start=manual))
+        durations.append(dur)
+
+    for i in range(1, count):
+        before = [j for j in range(i) if j not in ancestors(i)]
+        wanted = rng.choice([0, 1, 1, 1, 2, 2, 3])
+        for j in rng.sample(before, k=min(wanted, len(before))):
+            # Project gives a summary only finish-to-start and start-to-start links.
+            kinds = ["FS"] * 4 + ["SS"] if i in summaries else ["FS"] * 5 + ["SS", "SS", "FF", "FF", "SF"]
+            plan.link(uids[i], uids[j], rng.choice(kinds),
+                      rng.choice(["0d"] * 5 + ["1d", "3d", "-1d", "-4h", "4h", "2ed", "1w"]))
+
+    crewed = []
+    for i in leaves:
+        minutes, fmt = duration(durations[i])
+        if minutes == 0 or fmt in (FMT["ed"], FMT["eh"]):
+            continue
+        chosen = rng.sample(people, k=min(len(people), rng.choice([0, 0, 1, 1, 2])))
+        for person in chosen:
+            units = rng.choice([0.5, 1.0, 1.0, 1.0])
+            plan.assign(uids[i], person, units, minutes * units)
+        if chosen:
+            crewed.append(i)
+        if rng.random() < 0.08:
+            quantity = rng.choice([5, 20, 50])
+            plan.assign(uids[i], tiles, quantity, quantity * 60)
+
+    actions = []
+    if rng.random() < 0.35:
+        actions.append(("baseline", "0"))
+    for i in sorted(rng.sample(leaves, k=min(rng.randint(0, 5), len(leaves)))):
+        actions.append(("percent", names[i], str(rng.choice([10, 25, 50, 75, 100, 100]))))
+    touched = {a[1] for a in actions}
+    for i in sorted(rng.sample(leaves, k=min(rng.randint(0, 2), len(leaves)))):
+        minutes, fmt = duration(durations[i])
+        if minutes and fmt not in (FMT["ed"], FMT["eh"]) and names[i] not in touched:
+            actions.append(("duration", names[i], str(int(minutes + rng.choice([-60, 240, 480, 960])))))
+    if rng.random() < 0.35 and crewed:
+        actions.append(("level", rng.choice(["id", "standard", "priority"]), rng.choice(["0", "0", "1"]),
+                        rng.choice(["0", "0", "1"]) + "0"))
+    return plan, actions
+
 # ---------------------------------------------------------------- main
 
 
@@ -1015,6 +1125,10 @@ def build():
         add(master, actions, "inserted projects" + ("; cross-project link" if n >= 2 else "")
             + ("; separate people" if n == 2 else "; same person in both") + ("; progress" if n == 3 else ""))
     summary.append(("P", 3, 0))
+    for seed in range(1, H_COUNT + 1):
+        plan, actions = h_case(seed)
+        add(plan, actions, f"hold-out random plan, seed {seed}, {len(plan.tasks)} tasks")
+    summary.append(("H", H_COUNT, 0))
 
     out = io.StringIO()
     writer = csv.writer(out, lineterminator="\n")
@@ -1025,7 +1139,7 @@ def build():
     lines = ["# Conformance cases", "", "Written by `Tools/conformance/generate.py`; do not edit.", "",
              "| Area | Cases | Value pairs covered |", "|---|---|---|"]
     kinds = {"X": "random plans", "F": "one formula each", "Y": "interactive (recurring task dialog)",
-             "P": "two inserted plans each"}
+             "P": "two inserted plans each", "H": "hold-out random plans"}
     for name, cases, pairs in summary:
         lines.append(f"| {name} | {cases} | {'all ' + str(pairs) if pairs else kinds[name]} |")
     lines += ["", f"Total: {sum(s[1] for s in summary)} cases.", ""]
