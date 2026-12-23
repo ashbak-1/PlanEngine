@@ -6,8 +6,6 @@ It is the calculation engine for Plan View on Mac and iPad.
 PlanEngine works with **Microsoft Project XML** (in Project: *File > Save As >
 XML Format*). It does not read or write `.mpp` files.
 
-> PlanEngine was called PlanKit until December 2026.
->
 > Status: early development. The specification is in
 > [docs/SPEC.md](docs/SPEC.md); how the code was written is recorded in
 > [CLEANROOM.md](CLEANROOM.md).

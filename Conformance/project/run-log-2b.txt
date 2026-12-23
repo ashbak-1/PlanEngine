@@ -1,6 +1,6 @@
-PlanKit conformance run, 2026-12-20 09:40:21
+PlanEngine conformance run, 2026-12-20 09:40:21
 Microsoft Project version 16.0
-Inputs: C:\PlanKit\Conformance\inputs\
+Inputs: C:\PlanEngine\Conformance\inputs\
 S-001	saved	put back after import: durations 3
 S-002	saved	put back after import: durations 3
 S-003	saved	put back after import: durations 2
