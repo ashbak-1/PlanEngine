@@ -26,8 +26,8 @@ extension Scheduler {
         let regular = Double(max(0, assignment.work - assignment.overtimeWork))
         let span = regular / (assignment.units * assignment.shape.average)
         // Read from daily work in whole minutes, a shape is only that exact; its own length is (C-015).
-        if let shape = assignment.customShape, abs(span - shape.length) < 0.005 * shape.length { return Int(shape.length.rounded()) }
-        return Int(span.rounded())
+        if let shape = assignment.customShape, abs(span - shape.length) < 0.005 * shape.length { return Int(rounding: shape.length) }
+        return Int(rounding: span)
     }
 
     /// A task whose work assignments have overtime or a contour lasts as long as the
@@ -374,7 +374,7 @@ struct SchedulingRun {
         guard let percent = link.percentLag else { return link.lag.minutes }
         // The inactive task's own late dates keep the lag (K-002, K-005, K-013).
         if seenBySuccessor && isInactive[predecessor] { return 0 }
-        return Int((Double(percent.linkLag) * Double(minutes(predecessor)) / 100).rounded())
+        return Int(rounding: Double(percent.linkLag) * Double(minutes(predecessor)) / 100)
     }
 
     /// The children that roll up into a summary: its active ones, or all if none is (SPEC 6.12).
@@ -404,7 +404,7 @@ struct SchedulingRun {
     func span(_ task: Int) -> Int { facts[task].span + stretched[task] }
 
     /// The minutes of a started task its % complete says are done.
-    func done(_ task: Int) -> Int { Int((Double(minutes(task)) * Double(facts[task].percentComplete) / 100).rounded()) }
+    func done(_ task: Int) -> Int { Int(rounding: Double(minutes(task)) * Double(facts[task].percentComplete) / 100) }
 
     /// Working minutes from a started task's start to where what is left of it starts, stops counted.
     /// `own` leaves out the stop at that very point.
@@ -1086,7 +1086,7 @@ struct SchedulingRun {
                     project.assignments[index].finish = max(start, end)
                     if assignment.isFlat && assignment.overtimeWork == 0 && !item.isManual {
                         let available = clock.workingMinutes(from: earlyStart[task], to: earlyFinish[task])
-                        project.assignments[index].work = Int((assignment.units * Double(available)).rounded())
+                        project.assignments[index].work = Int(rounding: assignment.units * Double(available))
                     }
                 } else if scheduled {
                     part += 1
@@ -1176,7 +1176,7 @@ struct SchedulingRun {
             }
             // Without any duration under it, it is complete or it is not (run 1: X-008 Task 20);
             // and short of 100% until all of it is done (run 1: X-026 Task 15).
-            let percent = allFinished && !leaves.isEmpty ? 100 : total > 0 ? min(99, Int((weighted / total).rounded())) : 0
+            let percent = allFinished && !leaves.isEmpty ? 100 : total > 0 ? min(99, Int(rounding: weighted / total)) : 0
             project.tasks[task].percentComplete = percent
             project.tasks[task].isCritical = percent < 100 && summarySlack <= limit
             // A started summary's actual start is its start, not its first subtask's

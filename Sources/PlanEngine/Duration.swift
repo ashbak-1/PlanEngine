@@ -58,7 +58,7 @@ public struct PlanDuration: Hashable, Sendable {
 
     /// A whole number of working days.
     public static func days(_ count: Double, sizes: UnitSizes = UnitSizes()) -> PlanDuration {
-        PlanDuration(minutes: Int((count * Double(sizes.minutesPerDay)).rounded()), unit: .days)
+        PlanDuration(minutes: Int(rounding: count * Double(sizes.minutesPerDay)), unit: .days)
     }
 
     /// The value in its own unit, for example 2.5 for two and a half days.
@@ -96,7 +96,7 @@ public struct PlanDuration: Hashable, Sendable {
 
     /// A number with up to two decimals and no trailing zeros.
     static func numberText(_ value: Double) -> String {
-        let hundredths = Int((abs(value) * 100).rounded())
+        let hundredths = Int(rounding: abs(value) * 100)
         let whole = hundredths / 100
         let fraction = hundredths % 100
         let sign = value < 0 && hundredths != 0 ? "-" : ""
@@ -138,7 +138,7 @@ public struct PlanDuration: Hashable, Sendable {
         case "mo", "mon", "mons", "month", "months": unit = .months
         default: return nil
         }
-        let minutes = Int((value * Double(sizes.minutes(per: unit, elapsed: elapsed))).rounded())
+        let minutes = Int(rounding: value * Double(sizes.minutes(per: unit, elapsed: elapsed)))
         return PlanDuration(minutes: minutes, unit: unit, isElapsed: elapsed, isEstimated: estimated)
     }
 }
@@ -206,7 +206,7 @@ public enum XSDDuration {
     /// Reads `PT40H0M0S`, `P1DT2H`, `-PT8H` and similar, to whole minutes.
     /// Days count as 24 hours; years and months as 365 and 30 days.
     public static func minutes(_ text: String) -> Int? {
-        exactMinutes(text).map { Int($0.rounded()) }
+        exactMinutes(text).map { Int(rounding: $0) }
     }
 
     /// The same with the seconds kept, as a share of a minute.

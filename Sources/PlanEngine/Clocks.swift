@@ -24,7 +24,7 @@ struct TaskClock {
     func length(_ part: Int, _ duration: Int) -> Int {
         guard let lengths, nominal > 0 else { return duration }
         if duration == nominal + gaps { return lengths[part] + gaps }
-        return Int((Double(lengths[part]) * Double(duration) / Double(nominal)).rounded())
+        return Int(rounding: Double(lengths[part]) * Double(duration) / Double(nominal))
     }
 
     /// When the task starts if it may start at `t`: when its first assignment can.

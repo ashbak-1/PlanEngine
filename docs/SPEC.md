@@ -11,8 +11,10 @@ that still has to be checked against Microsoft Project, it is marked
 
 PlanEngine opens, edits, schedules and saves project plans in **Microsoft Project
 XML** (also called MSPDI), the published interchange format that Microsoft
-Project reads and writes through *File > Save As > XML Format*. It does **not**
-read or write `.mpp` files.
+Project reads and writes through *File > Save As > XML Format*. The second
+module, `PlanEngineMPP`, reads and writes Project's own `.mpp` files (Project
+2010 and later); they are described in [MPP.md](MPP.md), and their values mean
+what the same values mean here.
 
 | Supported | Not supported |
 |---|---|
@@ -20,6 +22,7 @@ read or write `.mpp` files.
 | FS, SS, FF, SF links with working, elapsed or percentage lag (5.4) | Entered actual work and cost per assignment |
 | All eight constraint types, with or without honouring dates (6.4); deadlines | Outline codes and custom field editing (kept on save) |
 | Project, task and resource calendars: work week, exceptions (single and recurring), alternate work weeks (6.6) | Links to other projects (kept on save) |
+| Microsoft Project files, 2010 and later (MPP.md) | |
 | Critical path, multiple critical paths, total and free slack (6.7, 6.8) | |
 | % complete, actual start and finish; baselines 0 to 10; earned value (5.9) | |
 | Work, material and cost resources, rates by table and date, overtime, availability (5.6, 5.10, 5.11) | |
@@ -152,7 +155,10 @@ All scheduling arithmetic goes through four operations on one calendar:
   b < a.
 
 If no working time is found within 10 years of t, the calendar is treated as
-24 × 7 for that calculation and a warning is recorded.
+24 × 7 for that calculation and a warning is recorded. Calendars are looked up
+from 1900 to 2299, more than the 1984 to 2149 Project allows; outside those years
+time runs 24 × 7. An absurd duration in a damaged file so can't take the memory of
+millions of years of days.
 
 ## 4. Project XML mapping
 
@@ -187,7 +193,7 @@ If no working time is found within 10 years of t, the calendar is treated as
 | `SplitsInProgressTasks` | `splitsInProgressTasks` (6.5); missing is true |
 | `HonorConstraints` | the opposite of `honorConstraints`: 1 is false (6.4); missing is true |
 | `CriticalSlackLimit` | `criticalSlackLimit` in days (default 0) |
-| `CurrencySymbol` | `currencySymbol` |
+| `CurrencySymbol` | `currencySymbol`, spaces and all (`kr ` is not `kr`); empty when missing |
 | `SaveVersion` | written as 14. Microsoft documents 12 for Project 2007 and says later versions add values **[verify 14]** |
 
 ### 4.3 Calendars
@@ -229,9 +235,9 @@ dropped.
 | `Estimated` | part of `duration` |
 | `Milestone` | `isMilestone` |
 | `Summary` | written, calculated |
-| `Critical` | written, calculated |
+| `Critical` | read as the initial value; written, calculated |
 | `EarlyStart`, `EarlyFinish`, `LateStart`, `LateFinish` | written, calculated |
-| `FreeSlack`, `TotalSlack` | written, calculated, in tenths of a minute (Microsoft's TotalSlack page: 9600 = 2 days of 8 hours) |
+| `FreeSlack`, `TotalSlack` | read as the initial values; written, calculated, in tenths of a minute (Microsoft's TotalSlack page: 9600 = 2 days of 8 hours) |
 | `PercentComplete` | `percentComplete` |
 | `ActualStart`, `ActualFinish` | `actualStart`, `actualFinish` |
 | `ActualDuration`, `RemainingDuration` | written, calculated |
@@ -241,7 +247,7 @@ dropped.
 | `Notes` | `notes` (plain text) |
 | `Work` | written as the sum of the assignments' work |
 | `Active` | `isActive` (missing = active). Not on Microsoft's published schema pages; Project 16 writes `Name`, `Active`, `Manual` in that order (runs 1 and 2). PlanEngine writes `Active` only for an inactive task, as `0` |
-| `Manual` | `isManual`; for a manual task the reader keeps `Start` as `manualStart`. Written right after `Active`'s place, and only for manual tasks |
+| `Manual` | `isManual`; for a manual task the reader keeps `ManualStart`, `ManualFinish` and `ManualDuration`, or `Start` and `Finish` without them, as what was entered. Written right after `Active`'s place, and only for manual tasks |
 | `IgnoreResourceCalendar` | `ignoresResourceCalendars` (6.6) |
 | `LevelingDelay`, `LevelingDelayFormat` | `levelingDelay`. In tenths of a minute whatever the format, as Project 16 writes it (Project run 1: 3 elapsed days is `43200` with format 8), not in the format's unit as Microsoft's example page shows |
 | `FixedCost`, `FixedCostAccrual` | `fixedCost`, `fixedCostAccrual` (1 start, 2 end, 3 prorated: Project 16's `PjAccrueAt` values, not the order on Microsoft's element page; Project run 2, family E) |
@@ -302,7 +308,7 @@ are dropped with a warning; assignments to resource UID −65535 (Project's
 
 Dropped on save (calculated by Project, stale after an edit):
 
-- Task: `WBS`, `WBSLevel`, `Stop`, `Resume`, `ResumeValid`, `OverAllocated`,
+- Task: `WBS` when it is the outline number, `WBSLevel`, `Stop`, `Resume`, `ResumeValid`, `OverAllocated`,
   `StartVariance`, `FinishVariance`, `WorkVariance`, `OvertimeCost`,
   `ActualOvertimeCost`, `RemainingOvertimeCost`, `ActualWork`,
   `RemainingWork`, `RegularWork`, `PercentWorkComplete`, `ACWP`, `BCWS`,
@@ -314,6 +320,9 @@ Dropped on save (calculated by Project, stale after an edit):
 - Assignment: `CostVariance`, `WorkVariance`, `StartVariance`,
   `FinishVariance`, `RegularWork`, `PeakUnits`, `Overallocated`, `SV`, `CV`,
   `VAC`, `ACWP`, `BCWS`, `BCWP`, `Stop`, `Resume`, `TimephasedData`.
+
+Numbers no plan can hold (over a million million, or a `MinutesPerDay` over 1440,
+`MinutesPerWeek` over 10080 or `DaysPerMonth` over 31) are read as missing.
 
 ### 4.8 Import warnings
 
@@ -666,8 +675,7 @@ LF = project finish. In reverse topological order:
 ### 6.9 Manually scheduled tasks
 
 A manual task keeps the start it was given (`manualStart`) whatever its links
-and constraints say; its finish is the one it was given with it (`manualFinish`,
-from the file's `Finish`), or that start plus its duration on its calendars (6.6)
+and constraints say; its finish is the one it was given with it (`manualFinish`), or that start plus its duration on its calendars (6.6)
 when it was given none or its duration has been edited since. Its successors are scheduled from it as usual, and its late
 dates and slack are calculated as for any task, so slack can be negative.
 Actual dates override as in 6.5. A task switched to manual keeps its current

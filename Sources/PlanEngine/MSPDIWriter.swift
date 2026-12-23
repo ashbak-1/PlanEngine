@@ -16,7 +16,7 @@ public enum MSPDIWriter {
         element(project).document()
     }
 
-    static func element(_ project: Project) -> XMLItem {
+    public static func element(_ project: Project) -> XMLItem {
         var owned: [XMLItem] = [
             XMLItem.leaf("SaveVersion", 14),
             XMLItem.leaf("Name", project.name),
@@ -52,9 +52,36 @@ public enum MSPDIWriter {
             if let item = TimephasedWork.unassigned(task, uid: project.nextAssignmentUID + assignments.count, clocks: clocks) { assignments.append(item) }
         }
         owned.append(XMLItem("Assignments", children: assignments))
-        var root = XMLItem("Project", children: SchemaOrder.merge(owned, project.passThrough, order: MSPDISchema.projectOrder))
+        var kept = project.passThrough
+        customFields(project.customFields, into: &kept)
+        var root = XMLItem("Project", children: SchemaOrder.merge(owned, kept, order: MSPDISchema.projectOrder))
         root.attributes = [XMLItemAttribute(name: "xmlns", value: namespace)]
         return root
+    }
+
+    /// Puts the custom fields' names into their definitions, which otherwise stay as they were
+    /// read, and adds a definition for a field that has none.
+    static func customFields(_ fields: [CustomField], into kept: inout [PassThrough]) {
+        guard !fields.isEmpty else { return }
+        var definitions = kept.elements("ExtendedAttributes").first ?? XMLItem("ExtendedAttributes")
+        for field in fields {
+            if let index = definitions.children.firstIndex(where: { $0.int("FieldID") == field.fieldID }) {
+                guard definitions.children[index].string("Alias") ?? "" != field.alias else { continue }
+                var node = definitions.children[index]
+                node.children.removeAll { $0.name == "Alias" }
+                if !field.alias.isEmpty {
+                    let after = node.children.lastIndex { ["FieldID", "FieldName", "CFType", "Guid", "ElemType", "MaxMultiValues", "UserDef"].contains($0.name) }
+                    node.children.insert(.leaf("Alias", field.alias), at: (after ?? -1) + 1)
+                }
+                definitions.children[index] = node
+            } else {
+                var children: [XMLItem] = [.leaf("FieldID", field.fieldID), .leaf("FieldName", CustomFieldID.name(field.fieldID) ?? field.name)]
+                if !field.alias.isEmpty { children.append(.leaf("Alias", field.alias)) }
+                if let formula = field.formula { children.append(.leaf("Formula", formula)) }
+                definitions.children.append(XMLItem("ExtendedAttribute", children: children))
+            }
+        }
+        kept.set("ExtendedAttributes", [definitions], in: .project)
     }
 
     // MARK: Calendars (SPEC 4.3)
@@ -182,12 +209,12 @@ public enum MSPDIWriter {
             weighted += weight * Double(task.percentComplete)
             total += weight
         }
-        return total > 0 ? Int((weighted / total).rounded()) : 0
+        return total > 0 ? Int(rounding: weighted / total) : 0
     }
 
     static func task(_ task: PlanTask, id: Int, outlineNumber: String, sizes: UnitSizes) -> XMLItem {
         let duration = task.duration
-        let actual = Int((Double(duration.minutes) * Double(task.percentComplete) / 100).rounded())
+        let actual = Int(rounding: Double(duration.minutes) * Double(task.percentComplete) / 100)
         var owned: [XMLItem] = [
             XMLItem.leaf("UID", task.uid),
             XMLItem.leaf("ID", id),
@@ -259,6 +286,12 @@ public enum MSPDIWriter {
         }
         if task.isManual {
             kept.append(PassThrough(node: XMLItem.leaf("Manual", true), order: nameOrder + 0.002))
+            // A manually scheduled task may have no dates yet.
+            if !task.isSummary, task.manualStart == nil { owned.removeAll { $0.name == "Start" } }
+            if !task.isSummary, task.manualStart == nil, task.manualFinish == nil { owned.removeAll { $0.name == "Finish" } }
+            if let start = task.manualStart { kept.set("ManualStart", start.iso8601, in: .task) }
+            if let finish = task.manualFinish { kept.set("ManualFinish", finish.iso8601, in: .task) }
+            if task.manualStart != nil { kept.set("ManualDuration", XSDDuration.text(minutes: duration.minutes), in: .task) }
         }
         return XMLItem("Task", children: SchemaOrder.merge(owned, kept, order: MSPDISchema.taskOrder))
     }
@@ -392,7 +425,7 @@ public enum MSPDIWriter {
     static func assignment(_ assignment: Assignment, lookup: Lookup, clocks: ClockFactory) -> XMLItem {
         let task = lookup.task(assignment.taskUID)
         let percent = task?.percentComplete ?? 0
-        let actualWork = Int((Double(assignment.work) * Double(percent) / 100).rounded())
+        let actualWork = Int(rounding: Double(assignment.work) * Double(percent) / 100)
         var owned: [XMLItem] = [
             XMLItem.leaf("UID", assignment.uid),
             XMLItem.leaf("TaskUID", assignment.taskUID),

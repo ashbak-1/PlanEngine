@@ -43,9 +43,10 @@ public enum MSPDIReader {
         "ConstraintDate", "Deadline", "Notes", "PredecessorLink", "Baseline", "Manual", "Active", "IgnoreResourceCalendar",
         "LevelingDelay", "LevelingDelayFormat", "FixedCost", "FixedCostAccrual", "Cost", "ActualCost", "RemainingCost",
         "PhysicalPercentComplete", "EarnedValueMethod", "ACWP", "BCWS", "BCWP", "CV", "ExtendedAttribute", "Recurring",
+        "ManualStart", "ManualFinish", "ManualDuration",
     ]
     static let taskDropped: Set<String> = [
-        "WBS", "WBSLevel", "Stop", "Resume", "ResumeValid", "OverAllocated", "StartVariance", "FinishVariance",
+        "WBSLevel", "Stop", "Resume", "ResumeValid", "OverAllocated", "StartVariance", "FinishVariance",
         "WorkVariance", "OvertimeCost", "ActualOvertimeCost", "RemainingOvertimeCost", "ActualWork",
         "RemainingWork", "RegularWork", "PercentWorkComplete", "TimephasedData",
         "PreLeveledStart", "PreLeveledFinish",
@@ -81,6 +82,11 @@ public enum MSPDIReader {
             throw MSPDIError.notWellFormed(error.description)
         }
         guard root.name == "Project" else { throw MSPDIError.notAProjectFile }
+        return read(root)
+    }
+
+    /// Reads a `Project` element that is already in memory.
+    public static func read(_ root: XMLItem) -> Result {
         var reader = Reading()
         let project = reader.project(root)
         return Result(project: project, warnings: reader.warnings)
@@ -118,12 +124,11 @@ private struct Reading {
         var project = Project(name: root.string("Name") ?? "Untitled", startDate: start!)
         project.title = root.string("Title") ?? ""
         project.scheduleFromStart = root.bool("ScheduleFromStart") ?? true
+        // The fixed date the plan is scheduled back from (SPEC 6.11), or what it came to.
+        let finish = root.date("FinishDate")
+        if let finish { project.finishDate = finish }
         if !project.scheduleFromStart {
-            // The fixed date the plan is scheduled back from (SPEC 6.11). A plan scheduled
-            // from its start calculates its finish, so the stored one is not read.
-            if let finish = root.date("FinishDate") {
-                project.finishDate = finish
-            } else {
+            if finish == nil {
                 warn("The plan is scheduled from its finish date but has none; its start date was used.")
             }
         }
@@ -134,16 +139,16 @@ private struct Reading {
             ?? .percentComplete
         project.defaultStartTime = root.string("DefaultStartTime").flatMap(WallTime.minutesOfDay) ?? 480
         project.defaultFinishTime = root.string("DefaultFinishTime").flatMap(WallTime.minutesOfDay) ?? 1020
-        project.minutesPerDay = positive(root.int("MinutesPerDay")) ?? 480
-        project.minutesPerWeek = positive(root.int("MinutesPerWeek")) ?? project.minutesPerDay * 5
-        project.daysPerMonth = positive(root.int("DaysPerMonth")) ?? 20
+        project.minutesPerDay = positive(root.int("MinutesPerDay"), upTo: 1440) ?? 480
+        project.minutesPerWeek = positive(root.int("MinutesPerWeek"), upTo: 10_080) ?? project.minutesPerDay * 5
+        project.daysPerMonth = positive(root.int("DaysPerMonth"), upTo: 31) ?? 20
         // Project's XML holds the opposite of the setting: with 1 in the file links win over
         // constraint dates, with 0 the dates win (answer key: S-008, S-014, X-002 Task 30).
         project.honorConstraints = !(root.bool("HonorConstraints") ?? false)
         project.splitsInProgressTasks = root.bool("SplitsInProgressTasks") ?? true
         project.criticalSlackLimit = root.int("CriticalSlackLimit") ?? 0
         project.multipleCriticalPaths = root.bool("MultipleCriticalPaths") ?? false
-        project.currencySymbol = root.string("CurrencySymbol") ?? "$"
+        project.currencySymbol = root.text("CurrencySymbol") ?? ""
         project.passThrough = SchemaOrder.keep(root, order: MSPDISchema.projectOrder, owned: MSPDIReader.projectOwned)
         // Custom field definitions stay in the file as they were; PlanEngine reads
         // them for their formulas (SPEC 5.12).
@@ -240,8 +245,8 @@ private struct Reading {
         return project
     }
 
-    func positive(_ value: Int?) -> Int? {
-        guard let value, value > 0 else { return nil }
+    func positive(_ value: Int?, upTo limit: Int) -> Int? {
+        guard let value, value > 0, value <= limit else { return nil }
         return value
     }
 
@@ -254,7 +259,7 @@ private struct Reading {
         }
         let baseUID = node.int("BaseCalendarUID")
         let isBase = node.bool("IsBaseCalendar") ?? (baseUID == nil || baseUID == -1)
-        var calendar = ProjectCalendar(uid: uid, name: node.string("Name") ?? "Calendar \(uid)",
+        var calendar = ProjectCalendar(uid: uid, name: node.text("Name") ?? "Calendar \(uid)",
                                        baseCalendarUID: isBase ? nil : (baseUID == -1 ? nil : baseUID))
         var legacyExceptions: [CalendarException] = []
         for weekDay in node.child("WeekDays")?.children(named: "WeekDay") ?? [] {
@@ -288,7 +293,7 @@ private struct Reading {
                     days[day] = daySchedule(weekDay)
                 }
             }
-            calendar.workWeeks.append(WorkWeek(name: workWeek.string("Name") ?? "", firstDay: from.dayIndex,
+            calendar.workWeeks.append(WorkWeek(name: workWeek.text("Name") ?? "", firstDay: from.dayIndex,
                                                lastDay: to.dayIndex, days: days))
         }
         calendar.passThrough = SchemaOrder.keep(node, order: MSPDISchema.calendarOrder, owned: MSPDIReader.calendarOwned)
@@ -339,7 +344,7 @@ private struct Reading {
         default:
             recurrence = .everyDay
         }
-        return CalendarException(name: node.string("Name") ?? "", firstDay: from.dayIndex, lastDay: to.dayIndex,
+        return CalendarException(name: node.text("Name") ?? "", firstDay: from.dayIndex, lastDay: to.dayIndex,
                                  recurrence: recurrence, schedule: daySchedule(node))
     }
 
@@ -356,13 +361,16 @@ private struct Reading {
         let duration = PlanDuration(minutes: max(0, minutes), unit: format.unit, isElapsed: format.isElapsed,
                                     isEstimated: format.isEstimated || node.bool("Estimated") == true)
         let start = node.date("Start") ?? project.startDate
-        var task = PlanTask(uid: uid, name: node.string("Name") ?? "", outlineLevel: node.int("OutlineLevel") ?? 1,
+        var task = PlanTask(uid: uid, name: node.text("Name") ?? "", outlineLevel: node.int("OutlineLevel") ?? 1,
                             duration: duration, start: start)
         task.finish = node.date("Finish") ?? start
         task.earlyStart = node.date("EarlyStart") ?? task.start
         task.earlyFinish = node.date("EarlyFinish") ?? task.finish
         task.lateStart = node.date("LateStart") ?? task.start
         task.lateFinish = node.date("LateFinish") ?? task.finish
+        task.freeSlack = (node.int("FreeSlack") ?? 0) / 10
+        task.totalSlack = (node.int("TotalSlack") ?? 0) / 10
+        task.isCritical = node.bool("Critical") ?? false
         task.type = node.int("Type").flatMap(TaskType.init(rawValue:)) ?? .fixedUnits
         task.isEffortDriven = node.bool("EffortDriven") ?? false
         task.isMilestone = node.bool("Milestone") ?? (minutes == 0)
@@ -389,8 +397,15 @@ private struct Reading {
         }
         if node.bool("Manual") == true {
             task.isManual = true
-            task.manualStart = node.date("Start")
-            task.manualFinish = node.date("Finish")
+            // The dates and duration given to it, where the file tells them from those it was scheduled on.
+            task.manualStart = node.date("ManualStart") ?? node.date("Start")
+            let isSummary = node.bool("Summary") == true
+            if !isSummary, let minutes = node.string("ManualDuration").flatMap(XSDDuration.minutes) { task.duration.minutes = max(0, minutes) }
+            task.manualFinish = node.date("ManualFinish") ?? node.date("Finish")
+            if !isSummary {
+                task.start = task.manualStart ?? task.start
+                task.finish = task.manualFinish ?? task.finish
+            }
         }
         task.isActive = node.bool("Active") ?? true
         task.ignoresResourceCalendars = node.bool("IgnoreResourceCalendar") ?? false
@@ -427,10 +442,16 @@ private struct Reading {
         }
         for attribute in node.children(named: "ExtendedAttribute") {
             guard let fieldID = attribute.int("FieldID") else { continue }
-            task.customValues[fieldID] = CustomValue(attribute.string("Value") ?? "", durationFormat: attribute.int("DurationFormat"))
+            task.customValues[fieldID] = CustomValue(attribute.text("Value") ?? "", durationFormat: attribute.int("DurationFormat"))
         }
         task.isRecurring = node.bool("Recurring") ?? false
+        // Project writes every task's WBS code; it only says something when it isn't the outline number.
+        if let code = node.string("WBS"), code.isEmpty || code == node.string("OutlineNumber") { kept.removeAll { $0.node.name == "WBS" } }
         task.passThrough = kept
+        task.work = node.string("Work").flatMap(XSDDuration.minutes) ?? 0
+        task.cost = node.money("Cost") ?? 0
+        task.actualCost = node.money("ActualCost") ?? 0
+        task.isSummary = node.bool("Summary") ?? false
         return task
     }
 
@@ -484,7 +505,7 @@ private struct Reading {
 
     mutating func resource(_ node: XMLItem) -> Resource? {
         guard let uid = node.int("UID") else { return nil }
-        let name = node.string("Name") ?? ""
+        let name = node.text("Name") ?? ""
         if node.bool("IsNull") == true || (uid == 0 && name.isEmpty) { return nil }
         let type: ResourceType
         if node.bool("IsCostResource") == true || node.int("Type") == 2 {
@@ -518,6 +539,8 @@ private struct Reading {
                 from: MSPDIReader.openStart(period.date("AvailableFrom")), to: MSPDIReader.openEnd(period.date("AvailableTo")),
                 units: period.double("AvailableUnits") ?? resource.maxUnits))
         }
+        resource.cost = node.money("Cost") ?? 0
+        resource.work = node.string("Work").flatMap(XSDDuration.minutes) ?? 0
         resource.passThrough = SchemaOrder.keep(node, order: MSPDISchema.resourceOrder, owned: MSPDIReader.resourceOwned,
                                                 dropped: MSPDIReader.resourceDropped)
         return resource
@@ -552,6 +575,8 @@ private struct Reading {
         }
         assignment.start = node.date("Start") ?? task.start
         assignment.finish = node.date("Finish") ?? task.finish
+        assignment.cost = node.money("Cost") ?? 0
+        assignment.actualCost = node.money("ActualCost") ?? 0
         assignment.passThrough = SchemaOrder.keep(node, order: MSPDISchema.assignmentOrder, owned: MSPDIReader.assignmentOwned,
                                                   dropped: MSPDIReader.assignmentDropped)
         return assignment

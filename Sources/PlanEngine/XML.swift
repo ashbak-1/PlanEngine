@@ -45,10 +45,14 @@ public struct XMLItem: Hashable, Sendable {
         return node.text.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
+    /// The text of a child exactly as it is, spaces and all; nil without the child.
+    public func text(_ name: String) -> String? { child(name)?.text }
+
     public func int(_ name: String) -> Int? {
         guard let text = string(name), !text.isEmpty else { return nil }
-        if let value = Int(text) { return value }
-        if let value = Double(text), value.isFinite, abs(value) < 9.0e15 { return Int(value.rounded()) }
+        // Nothing in a plan is a million million; a damaged file's number is as good as missing.
+        if let value = Int(text) { return value.magnitude <= 1_000_000_000_000 ? value : nil }
+        if let value = Double(text), value.magnitude <= 1e12 { return Int(value.rounded()) }
         return nil
     }
 
@@ -80,27 +84,27 @@ public struct XMLItem: Hashable, Sendable {
 
     // MARK: Building
 
-    static func leaf(_ name: String, _ text: String) -> XMLItem {
+    public static func leaf(_ name: String, _ text: String) -> XMLItem {
         XMLItem(name, text: text)
     }
 
-    static func leaf(_ name: String, _ value: Int) -> XMLItem {
+    public static func leaf(_ name: String, _ value: Int) -> XMLItem {
         XMLItem(name, text: String(value))
     }
 
-    static func leaf(_ name: String, _ value: Bool) -> XMLItem {
+    public static func leaf(_ name: String, _ value: Bool) -> XMLItem {
         XMLItem(name, text: value ? "1" : "0")
     }
 
-    static func leaf(_ name: String, _ value: Double) -> XMLItem {
+    public static func leaf(_ name: String, _ value: Double) -> XMLItem {
         XMLItem(name, text: XMLItem.numberText(value))
     }
 
-    static func leaf(_ name: String, _ value: WallTime) -> XMLItem {
+    public static func leaf(_ name: String, _ value: WallTime) -> XMLItem {
         XMLItem(name, text: value.iso8601)
     }
 
-    static func numberText(_ value: Double) -> String {
+    public static func numberText(_ value: Double) -> String {
         if value == value.rounded(), abs(value) < 1.0e15 { return String(Int(value)) }
         return String(value)
     }
@@ -277,6 +281,60 @@ public struct PassThrough: Hashable, Sendable {
     }
 }
 
+extension Array where Element == PassThrough {
+    /// The text of a kept element, by its name in Project XML.
+    public func value(_ name: String) -> String? {
+        guard let item = first(where: { $0.node.name == name }) else { return nil }
+        return item.node.text.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    public func elements(_ name: String) -> [XMLItem] { filter { $0.node.name == name }.map(\.node) }
+
+    /// Changes, adds or (with nil) removes a kept element of a task, resource, assignment,
+    /// calendar or project. A new one goes where Project's schema puts it.
+    public mutating func set(_ name: String, _ value: String?, in parent: PassThroughParent) {
+        set(name, value.map { [XMLItem(name, text: $0)] } ?? [], in: parent)
+    }
+
+    public mutating func set(_ name: String, _ nodes: [XMLItem], in parent: PassThroughParent) {
+        if let old = first(where: { $0.node.name == name }) {
+            let order = old.order
+            removeAll { $0.node.name == name }
+            append(contentsOf: nodes.map { PassThrough(node: $0, order: order) })
+        } else {
+            append(contentsOf: nodes.map { PassThrough(node: $0, order: parent.place(of: name)) })
+        }
+    }
+}
+
+/// The elements of Project XML that keep what the model does not own.
+public enum PassThroughParent: Sendable {
+    case project, calendar, task, resource, assignment
+
+    /// Project writes a few elements its published schema leaves out, each after one in it.
+    private static let unlisted: [String: (after: String, step: Double)] = [
+        "GUID": ("UID", 0.001), "Active": ("Name", 0.001), "Manual": ("Name", 0.002), "Keywords": ("Category", 0.001),
+        "Comments": ("Category", 0.002), "NewTasksAreManual": ("DefaultTaskEVMethod", 0.001), "ManualStart": ("DurationFormat", 0.001),
+        "ManualFinish": ("DurationFormat", 0.002), "ManualDuration": ("DurationFormat", 0.003),
+    ]
+
+    var schema: SchemaSequence {
+        switch self {
+        case .project: return MSPDISchema.projectOrder
+        case .calendar: return MSPDISchema.calendarOrder
+        case .task: return MSPDISchema.taskOrder
+        case .resource: return MSPDISchema.resourceOrder
+        case .assignment: return MSPDISchema.assignmentOrder
+        }
+    }
+
+    func place(of name: String) -> Double {
+        if let position = schema.position(of: name) { return Double(position) }
+        if let rule = PassThroughParent.unlisted[name], let position = schema.position(of: rule.after) { return Double(position) + rule.step }
+        return Double(schema.count)
+    }
+}
+
 /// The order the schema gives an element's children, with each name's position.
 struct SchemaSequence: ExpressibleByArrayLiteral, Sendable {
     let names: [String]
@@ -318,5 +376,13 @@ enum SchemaOrder {
         for item in kept { places.append((item.order, places.count)) }
         places.sort { $0.order != $1.order ? $0.order < $1.order : $0.source < $1.source }
         return places.map { $0.source < owned.count ? owned[$0.source] : kept[$0.source - owned.count].node }
+    }
+}
+
+extension Int {
+    /// The nearest whole number. What no plan can hold (a damaged file's work over almost no
+    /// units, say) stops at a million million, far beyond any date or amount but safe to add up.
+    package init(rounding value: Double) {
+        self = value.isNaN ? 0 : Int(Swift.min(1e12, Swift.max(-1e12, value)).rounded())
     }
 }

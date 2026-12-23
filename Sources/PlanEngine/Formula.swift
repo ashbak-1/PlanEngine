@@ -28,7 +28,8 @@ public struct CustomField: Hashable, Sendable {
 public enum CustomFieldKind: CaseIterable, Sendable {
     case cost, date, duration, finish, flag, number, start, text, outlineCode
 
-    var prefix: String {
+    /// Project's name for the fields of this kind, before their number.
+    public var prefix: String {
         switch self {
         case .cost: return "Cost"
         case .date: return "Date"
@@ -40,6 +41,53 @@ public enum CustomFieldKind: CaseIterable, Sendable {
         case .text: return "Text"
         case .outlineCode: return "Outline"
         }
+    }
+}
+
+/// Project's numbers for its custom fields (`FieldID` in Project XML).
+public enum CustomFieldID {
+    public static let taskBase = 188_743_680, resourceBase = 205_520_896
+
+    private static let task: [CustomFieldKind: [Int]] = [
+        .text: [51, 54, 57, 60, 63, 66, 67, 68, 69, 70] + Array(317...336),
+        .number: Array(87...91) + Array(302...316),
+        .date: Array(265...274),
+        .flag: Array(72...81) + Array(292...301),
+        .cost: [106, 107, 108] + Array(258...264),
+        .duration: [103, 104, 105] + Array(275...281),
+        .start: [52, 55, 58, 61, 64, 282, 284, 286, 288, 290],
+        .finish: [53, 56, 59, 62, 65, 283, 285, 287, 289, 291],
+        .outlineCode: Array(stride(from: 416, through: 434, by: 2)),
+    ]
+    private static let resource: [CustomFieldKind: [Int]] = [
+        .text: [8, 9, 30, 31, 32, 97, 98, 99, 100, 101] + Array(225...244),
+        .number: Array(112...116) + Array(205...219),
+        .date: Array(173...182),
+        .flag: Array(127...135) + [126] + Array(195...204),
+        .cost: [123, 124, 125] + Array(166...172),
+        .duration: [117, 118, 119] + Array(183...189),
+        .start: Array(102...106) + Array(220...224),
+        .finish: Array(107...111) + Array(190...194),
+        .outlineCode: Array(stride(from: 278, through: 296, by: 2)),
+    ]
+    private static let known: [Int: (kind: CustomFieldKind, number: Int)] = {
+        var out: [Int: (kind: CustomFieldKind, number: Int)] = [:]
+        for (base, fields) in [(taskBase, task), (resourceBase, resource)] {
+            for (kind, ids) in fields { for (index, id) in ids.enumerated() { out[base + id] = (kind, index + 1) } }
+        }
+        return out
+    }()
+
+    /// The fields of one kind, in order: Text1 comes first in `tasks(.text)`.
+    public static func tasks(_ kind: CustomFieldKind) -> [Int] { (task[kind] ?? []).map { taskBase + $0 } }
+    public static func resources(_ kind: CustomFieldKind) -> [Int] { (resource[kind] ?? []).map { resourceBase + $0 } }
+
+    /// The kind and number of a custom field, or nil for another field.
+    public static func field(_ id: Int) -> (kind: CustomFieldKind, number: Int)? { known[id] }
+
+    /// Project's own name for a custom field, such as Text1 or Outline Code2.
+    public static func name(_ id: Int) -> String? {
+        known[id].map { ($0.kind == .outlineCode ? "Outline Code" : $0.kind.prefix) + String($0.number) }
     }
 }
 
@@ -215,13 +263,13 @@ public enum Formula {
     static func apply(_ op: String, _ a: Value, _ b: Value) -> Value {
         switch op {
         case "+":
-            if case .date(let d) = a { return .date(d.adding(minutes: Int(b.number.rounded()))) }
+            if case .date(let d) = a { return .date(d.adding(minutes: Int(rounding: b.number))) }
             if case .text(let x) = a, case .text(let y) = b { return .text(x + y) }
             return .number(a.number + b.number)
         case "-":
             if case .date(let d) = a {
                 if case .date(let e) = b { return .number(Double(d.minutes - e.minutes) / 1440) }
-                return .date(d.adding(minutes: -Int(b.number.rounded())))
+                return .date(d.adding(minutes: -Int(rounding: b.number)))
             }
             return .number(a.number - b.number)
         case "*": return .number(a.number * b.number)
@@ -275,9 +323,9 @@ public enum Formula {
             let index = Int(try arg(0).number)
             return index >= 1 && index < args.count ? try arg(index) : .text("")
         case "projdateadd":
-            return .date(c.calendar.addWorking(try date(0), Int(try arg(1).number.rounded())))
+            return .date(c.calendar.addWorking(try date(0), Int(rounding: try arg(1).number)))
         case "projdatesub":
-            return .date(c.calendar.addWorking(try date(0), -Int(try arg(1).number.rounded())))
+            return .date(c.calendar.addWorking(try date(0), -Int(rounding: try arg(1).number)))
         case "projdatediff":
             return .number(Double(c.calendar.workingMinutes(from: try date(0), to: try date(1))))
         case "projdurconv":
@@ -295,7 +343,7 @@ public enum Formula {
             }
         case "dateadd":
             let unit = try arg(0).text.lowercased()
-            let n = Int(try arg(1).number.rounded())
+            let n = Int(rounding: try arg(1).number)
             let d = try date(2)
             switch unit {
             case "n": return .date(d.adding(minutes: n))
@@ -609,7 +657,7 @@ enum FormulaCalculator {
         case .flag:
             return value.bool ? CustomValue("1") : nil
         case .duration:
-            let minutes = Int(value.number.rounded())
+            let minutes = Int(rounding: value.number)
             return minutes == 0 ? nil : CustomValue(XSDDuration.text(minutes: minutes), durationFormat: 21)
         case .date, .start, .finish:
             if case .date(let d) = value { return CustomValue(d.iso8601) }

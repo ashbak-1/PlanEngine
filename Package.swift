@@ -12,10 +12,14 @@ let package = Package(
     ],
     products: [
         .library(name: "PlanEngine", targets: ["PlanEngine"]),
+        .library(name: "PlanEngineMPP", targets: ["PlanEngineMPP"]),
     ],
     targets: [
         // Model, Project XML, calendars, scheduler and CSV. Plain Swift and Foundation.
         .target(name: "PlanEngine"),
+        // Microsoft Project's own files (.mpp, Project 2010 and later).
+        .target(name: "PlanEngineMPP", dependencies: ["PlanEngine"]),
         .testTarget(name: "PlanEngineTests", dependencies: ["PlanEngine"]),
+        .testTarget(name: "PlanEngineMPPTests", dependencies: ["PlanEngineMPP"]),
     ]
 )

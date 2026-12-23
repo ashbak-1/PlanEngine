@@ -17,6 +17,10 @@ public final class WorkingTime {
     private var days: ContiguousArray<DaySchedule> = []
     private var totals: ContiguousArray<Int> = [0]
     private var firstDay = 0
+    /// The days a calendar is looked up on: 1900 to 2299, more than the 1984 to 2149 Project
+    /// allows. Outside them time runs 24 x 7, so an absurd duration in a damaged file can't
+    /// fill the memory with days.
+    static let knownDays = -25_567..<120_530
 
     /// Where `day` is in `days`, reading the calendar up to it when it is new.
     @inline(__always) private func index(_ day: Int) -> Int {
@@ -48,11 +52,13 @@ public final class WorkingTime {
         return day - firstDay
     }
 
-    private func minutes(beforeDay day: Int) -> Int { totals[index(day)] }
+    private func minutes(beforeDay day: Int) -> Int {
+        totals[index(min(WorkingTime.knownDays.upperBound, max(WorkingTime.knownDays.lowerBound, day)))]
+    }
 
     private func minutes(intoDay t: WallTime) -> Int {
         let minute = t.minuteOfDay
-        if minute == 0 { return 0 }
+        if minute == 0 || !WorkingTime.knownDays.contains(t.dayIndex) { return 0 }
         return schedule(onDay: t.dayIndex).intervals.reduce(0) { $0 + max(0, min($1.end, minute) - $1.start) }
     }
 
@@ -104,7 +110,7 @@ public final class WorkingTime {
     // MARK: Which schedule applies
 
     public func schedule(onDay day: Int) -> DaySchedule {
-        if isElapsed { return .allDay }
+        if isElapsed || !WorkingTime.knownDays.contains(day) { return .allDay }
         return days[index(day)]
     }
 
@@ -205,7 +211,7 @@ public final class WorkingTime {
             var day = t.dayIndex
             var minute = t.minuteOfDay
             var idleDays = 0
-            while idleDays < WorkingTime.searchLimitDays {
+            while idleDays < WorkingTime.searchLimitDays, WorkingTime.knownDays.contains(day) {
                 var used = false
                 if minute == 0 {
                     // A whole day that is not enough needs no look at its hours.
@@ -242,7 +248,7 @@ public final class WorkingTime {
                 minute = 1440
             }
             var idleDays = 0
-            while idleDays < WorkingTime.searchLimitDays {
+            while idleDays < WorkingTime.searchLimitDays, WorkingTime.knownDays.contains(day) {
                 var used = false
                 if minute == 1440 {
                     let place = index(day)
