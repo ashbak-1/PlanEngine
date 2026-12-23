@@ -711,11 +711,12 @@ Scheduling, implemented in phase 2 from run 2's K results:
   (not by a summary's constraint): K-016 Done is at 12:00, where FS+50% puts
   it, not at 13:00; K-001 Done follows an FF+100% link to 9 March; K-010 Done
   is at 4 March 10:00 although the summary starts no earlier than 5 March. A
-  percentage lag out of it is none (K-005).
+  percentage lag out of it is none (K-005). Links on the summaries above it count as its
+  own [verify].
 - Backwards, its own late dates come from its successors as usual, lags
   included (K-002, K-005, K-013). Its predecessors see it as zero-length at
-  its late finish, with no lag (K-016: A's late finish is B's; K-010: −6
-  hours of slack).
+  its late finish, a percentage lag onto it left out (K-016: A's late finish is B's;
+  K-010: −6 hours of slack); other lags count as usual [verify].
 - Summaries and the plan's finish leave it out (K-012, K-016).
 - It is never critical and its free slack is 0; its total slack is often
   negative (K-002: −2 days).

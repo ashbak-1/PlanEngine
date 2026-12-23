@@ -432,3 +432,36 @@ final class ProgressAheadTests: XCTestCase {
         XCTAssertEqual(other.tasks[1].finish, at(6, 17))
     }
 }
+
+/// SPEC 6.12: a plan with inactive tasks schedules its active ones as if the links ran straight through.
+final class InactivePassThroughTests: XCTestCase {
+    private func plan(_ durations: [Double], _ links: [(Int, Int, Double)], inactive: Set<Int> = []) -> Project {
+        var plan = Project(startDate: WallTime(year: 2026, month: 3, day: 2, hour: 8))
+        plan.tasks = durations.enumerated().map { PlanTask(uid: $0 + 1, name: "\($0 + 1)", duration: .days($1)) }
+        for i in plan.tasks.indices { plan.tasks[i].isActive = !inactive.contains(i + 1) }
+        for (from, to, lag) in links { plan.tasks[to - 1].predecessors.append(Dependency(predecessorUID: from, lag: PlanDuration(minutes: Int(lag * 480)))) }
+        plan.reschedule()
+        return plan
+    }
+
+    func testLagsAddAndSlackCountsThroughAnInactiveTask() {
+        for (first, second) in [(1.0, 2.0), (2, -3), (0, 0)] {
+            let through = plan([5, 3, 2], [(1, 2, first), (2, 3, second)], inactive: [2])
+            let straight = plan([5, 2], [(1, 2, first + second)])
+            for (a, b) in [(0, 0), (2, 1)] {
+                XCTAssertEqual(through.tasks[a].start, straight.tasks[b].start)
+                XCTAssertEqual(through.tasks[a].finish, straight.tasks[b].finish)
+                XCTAssertEqual(through.tasks[a].totalSlack, straight.tasks[b].totalSlack, "lags \(first), \(second)")
+            }
+        }
+    }
+
+    func testALinkOntoTheSummaryAbovePassesThrough() {
+        var plan = plan([3, 1, 2, 1, 2], [(1, 2, 0), (3, 5, 0)], inactive: [3])
+        plan.tasks[2].outlineLevel = 2
+        plan.tasks[3].outlineLevel = 2
+        plan.reschedule()
+        XCTAssertEqual(plan.tasks[4].start, WallTime(year: 2026, month: 3, day: 5, hour: 8))
+        XCTAssertTrue(plan.tasks[0].isCritical)
+    }
+}
