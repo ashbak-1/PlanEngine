@@ -39,38 +39,6 @@ corpus	run1/X-005	Task 22 / Ann	Finish	2026-03-09T12:30:00	2026-03-09T12:00:00
 corpus	run1/X-009	Task 3	LateStart	2026-03-31T08:30:00	2026-03-27T13:30:00
 corpus	run1/X-009	Task 3	LateFinish	2026-04-03T08:30:00	2026-04-01T13:30:00
 corpus	run1/X-009	Task 3	TotalSlack	128h30	116h30
-corpus	run1/X-010	Task 1	Finish	2026-03-24T15:00:00	2026-03-20T08:00:00
-corpus	run1/X-010	Task 1	Duration	156h	134h
-corpus	run1/X-010	Task 1	EarlyFinish	2026-03-24T15:00:00	2026-03-20T08:00:00
-corpus	run1/X-010	Task 1	TotalSlack	2h	24h
-corpus	run1/X-010	Task 1	FreeSlack	2h	24h
-corpus	run1/X-010	Task 5	Start	2026-03-18T10:00:00	2026-03-16T08:00:00
-corpus	run1/X-010	Task 5	Finish	2026-03-18T10:00:00	2026-03-16T08:00:00
-corpus	run1/X-010	Task 5	LateStart	2026-03-18T10:00:00	2026-03-16T08:00:00
-corpus	run1/X-010	Task 5	LateFinish	2026-03-18T10:00:00	2026-03-16T08:00:00
-corpus	run1/X-010	Task 9	Start	2026-03-18T10:00:00	2026-03-16T08:00:00
-corpus	run1/X-010	Task 9	Finish	2026-03-18T17:00:00	2026-03-16T15:00:00
-corpus	run1/X-010	Task 9	EarlyStart	2026-03-18T10:00:00	2026-03-16T08:00:00
-corpus	run1/X-010	Task 9	EarlyFinish	2026-03-18T17:00:00	2026-03-16T15:00:00
-corpus	run1/X-010	Task 9	LateStart	2026-03-18T10:00:00	2026-03-16T08:00:00
-corpus	run1/X-010	Task 9	LateFinish	2026-03-18T17:00:00	2026-03-16T15:00:00
-corpus	run1/X-010	Task 10	Start	2026-03-18T10:00:00	2026-03-16T08:00:00
-corpus	run1/X-010	Task 10	Finish	2026-03-18T10:00:00	2026-03-16T08:00:00
-corpus	run1/X-010	Task 10	EarlyStart	2026-03-18T10:00:00	2026-03-16T08:00:00
-corpus	run1/X-010	Task 10	EarlyFinish	2026-03-18T10:00:00	2026-03-16T08:00:00
-corpus	run1/X-010	Task 10	TotalSlack	-18h	0h
-corpus	run1/X-010	Task 21	Start	2026-03-18T10:00:00	2026-03-16T08:00:00
-corpus	run1/X-010	Task 21	Finish	2026-03-24T15:00:00	2026-03-18T12:00:00
-corpus	run1/X-010	Task 21	EarlyStart	2026-03-18T10:00:00	2026-03-16T08:00:00
-corpus	run1/X-010	Task 21	EarlyFinish	2026-03-24T15:00:00	2026-03-18T12:00:00
-corpus	run1/X-010	Task 21	TotalSlack	2h	20h
-corpus	run1/X-010	Task 21	FreeSlack	2h	20h
-corpus	run1/X-010	Task 9 / Ben	Start	2026-03-18T10:00:00	2026-03-16T08:00:00
-corpus	run1/X-010	Task 9 / Ben	Finish	2026-03-18T17:00:00	2026-03-16T15:00:00
-corpus	run1/X-010	Task 21 / Dee	Start	2026-03-18T10:00:00	2026-03-16T08:00:00
-corpus	run1/X-010	Task 21 / Dee	Finish	2026-03-24T15:00:00	2026-03-18T12:00:00
-corpus	run1/X-010	Task 21 / Tiles	Start	2026-03-18T10:00:00	2026-03-16T08:00:00
-corpus	run1/X-010	Task 21 / Tiles	Finish	2026-03-24T15:00:00	2026-03-18T12:00:00
 corpus	run1/X-014	Task 1	LateStart	2026-03-27T08:00:00	2026-03-26T17:00:00
 corpus	run1/X-014	Task 1	LateFinish	2026-03-27T08:00:00	2026-03-26T17:00:00
 corpus	run1/X-014	Task 1	TotalSlack	0h	-15h
@@ -78,22 +46,6 @@ corpus	run1/X-014	Task 3	LateStart	2026-03-27T08:00:00	2026-03-26T17:00:00
 corpus	run1/X-014	Task 3	LateFinish	2026-03-27T08:00:00	2026-03-26T17:00:00
 corpus	run1/X-014	Task 3	TotalSlack	0h	-15h
 corpus	run1/X-015	Task 4	TotalSlack	-62h	-70h
-corpus	run1/X-017	Task 6	LateStart	2026-03-30T08:00:00	2026-03-17T17:00:00
-corpus	run1/X-017	Task 6	LateFinish	2026-04-01T17:00:00	2026-03-20T17:00:00
-corpus	run1/X-017	Task 6	TotalSlack	160h	96h
-corpus	run1/X-018	Task 1	LateStart	2026-03-09T10:00:00	2026-03-04T15:00:00
-corpus	run1/X-018	Task 1	LateFinish	2026-03-11T15:30:00	2026-03-11T12:00:00
-corpus	run1/X-018	Task 1	TotalSlack	34h	22h30
-corpus	run1/X-018	Task 3	LateStart	2026-03-13T13:00:00	2026-03-12T08:00:00
-corpus	run1/X-018	Task 3	LateFinish	2026-03-17T17:00:00	2026-03-16T12:00:00
-corpus	run1/X-018	Task 3	TotalSlack	51h30	39h30
-corpus	run1/X-019	Task 11	Start	2026-03-06T17:00:00	2026-03-09T08:00:00
-corpus	run1/X-019	Task 11	EarlyStart	2026-03-06T17:00:00	2026-03-09T08:00:00
-corpus	run1/X-019	Task 11	ActualStart	2026-03-06T17:00:00	2026-03-09T08:00:00
-corpus	run1/X-019	Task 20	Start	2026-03-06T17:00:00	2026-03-09T08:00:00
-corpus	run1/X-019	Task 20	Finish	2026-03-06T17:00:00	2026-03-09T08:00:00
-corpus	run1/X-019	Task 20	EarlyStart	2026-03-06T17:00:00	2026-03-09T08:00:00
-corpus	run1/X-019	Task 20	EarlyFinish	2026-03-06T17:00:00	2026-03-09T08:00:00
 corpus	run1/X-020	Task 1	LateFinish	2026-03-24T17:00:00	2026-02-24T13:00:00
 corpus	run1/X-020	Task 1	TotalSlack	-8h	-172h
 corpus	run1/X-023	Task 18	TotalSlack	-146h	-160h
