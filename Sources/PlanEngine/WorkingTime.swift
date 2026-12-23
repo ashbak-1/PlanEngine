@@ -11,28 +11,44 @@ public final class WorkingTime {
     private let isElapsed: Bool
     /// When set, working time is only where every part has working time.
     private let parts: [WorkingTime]
-    private var cache: [Int: DaySchedule] = [:]
-    /// Running total of working minutes before each day, from `firstTotalDay`, so the
-    /// slack between two dates years apart costs the same as between two days (SPEC 11).
-    private var totals: [Int] = [0]
-    private var firstTotalDay: Int?
+    /// The days looked at so far, one after another from `firstDay`, and the working
+    /// minutes from the first day ever asked for to the start of each (one more than
+    /// there are days). Two dates years apart then compare as fast as two days (SPEC 11).
+    private var days: ContiguousArray<DaySchedule> = []
+    private var totals: ContiguousArray<Int> = [0]
+    private var firstDay = 0
 
-    private func minutes(beforeDay day: Int) -> Int {
-        if firstTotalDay == nil { firstTotalDay = day }
-        if day < firstTotalDay! {
-            var head: [Int] = [0]
-            for d in day..<firstTotalDay! { head.append(head.last! + schedule(onDay: d).intervals.reduce(0) { $0 + $1.end - $1.start }) }
-            let shift = head.removeLast()
-            totals = head + totals.map { $0 + shift }
-            firstTotalDay = day
-        }
-        let index = day - firstTotalDay!
-        while totals.count <= index {
-            let d = firstTotalDay! + totals.count - 1
-            totals.append(totals.last! + schedule(onDay: d).intervals.reduce(0) { $0 + $1.end - $1.start })
-        }
-        return totals[index]
+    /// Where `day` is in `days`, reading the calendar up to it when it is new.
+    @inline(__always) private func index(_ day: Int) -> Int {
+        let index = day - firstDay
+        return index >= 0 && index < days.count ? index : extend(to: day)
     }
+
+    @inline(never) private func extend(to day: Int) -> Int {
+        if days.isEmpty { firstDay = day }
+        if day < firstDay {
+            // Backwards in growing steps, as each one moves the whole list along.
+            let from = min(day, firstDay - max(32, days.count))
+            let head = ContiguousArray((from..<firstDay).map(resolve))
+            var before = ContiguousArray(repeating: 0, count: head.count)
+            var total = totals[0]
+            for index in head.indices.reversed() {
+                total -= head[index].workingMinutes
+                before[index] = total
+            }
+            days = head + days
+            totals = before + totals
+            firstDay = from
+        }
+        while firstDay + days.count <= day {
+            let schedule = resolve(firstDay + days.count)
+            days.append(schedule)
+            totals.append(totals[totals.count - 1] + schedule.workingMinutes)
+        }
+        return day - firstDay
+    }
+
+    private func minutes(beforeDay day: Int) -> Int { totals[index(day)] }
 
     private func minutes(intoDay t: WallTime) -> Int {
         let minute = t.minuteOfDay
@@ -89,10 +105,7 @@ public final class WorkingTime {
 
     public func schedule(onDay day: Int) -> DaySchedule {
         if isElapsed { return .allDay }
-        if let cached = cache[day] { return cached }
-        let resolved = resolve(day)
-        cache[day] = resolved
-        return resolved
+        return days[index(day)]
     }
 
     private func resolve(_ day: Int) -> DaySchedule {
@@ -122,6 +135,9 @@ public final class WorkingTime {
     }
 
     public func isWorkingDay(_ day: Int) -> Bool { schedule(onDay: day).isWorking }
+
+    /// Working minutes in a day.
+    func minutes(onDay day: Int) -> Int { schedule(onDay: day).workingMinutes }
 
     /// Whether this clock or any of its parts gave up and counted 24 x 7.
     public var anyFellBack: Bool { fellBackToElapsed || parts.contains { $0.anyFellBack } }
@@ -191,6 +207,17 @@ public final class WorkingTime {
             var idleDays = 0
             while idleDays < WorkingTime.searchLimitDays {
                 var used = false
+                if minute == 0 {
+                    // A whole day that is not enough needs no look at its hours.
+                    let place = index(day)
+                    let whole = totals[place + 1] - totals[place]
+                    if whole < remaining {
+                        remaining -= whole
+                        idleDays = whole > 0 ? 0 : idleDays + 1
+                        day += 1
+                        continue
+                    }
+                }
                 for interval in schedule(onDay: day).intervals where interval.end > minute {
                     let from = max(minute, interval.start)
                     let available = interval.end - from
@@ -217,6 +244,16 @@ public final class WorkingTime {
             var idleDays = 0
             while idleDays < WorkingTime.searchLimitDays {
                 var used = false
+                if minute == 1440 {
+                    let place = index(day)
+                    let whole = totals[place + 1] - totals[place]
+                    if whole < remaining {
+                        remaining -= whole
+                        idleDays = whole > 0 ? 0 : idleDays + 1
+                        day -= 1
+                        continue
+                    }
+                }
                 for interval in schedule(onDay: day).intervals.reversed() where interval.start < minute {
                     let to = min(minute, interval.end)
                     let available = to - interval.start
@@ -240,7 +277,6 @@ public final class WorkingTime {
         if a == b { return 0 }
         if isElapsed { return b.minutes - a.minutes }
         if b < a { return -workingMinutes(from: b, to: a) }
-        let before = minutes(beforeDay: a.dayIndex) + minutes(intoDay: a) // first: it may move firstTotalDay back
-        return minutes(beforeDay: b.dayIndex) + minutes(intoDay: b) - before
+        return minutes(beforeDay: b.dayIndex) + minutes(intoDay: b) - minutes(beforeDay: a.dayIndex) - minutes(intoDay: a)
     }
 }

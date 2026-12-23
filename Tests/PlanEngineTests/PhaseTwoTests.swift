@@ -101,8 +101,8 @@ final class PhaseTwoTests: XCTestCase {
         XCTAssertTrue(p.t(c).isCritical)
     }
 
-    /// K-012, K-014: a summary's Finish No Later Than is its subtasks' late finish,
-    /// even after the plan's finish.
+    /// K-012, K-014: where links win over dates, a summary's Finish No Later Than is its
+    /// subtasks' late finish, even after the plan's finish.
     func testSummaryFinishLimitAfterThePlansFinish() {
         var work = 0, c = 0
         var p = plan { p in
@@ -111,6 +111,7 @@ final class PhaseTwoTests: XCTestCase {
             p.add("B", 4, level: 2, after: [a])
             c = p.add("C", 2, level: 2)
         }
+        p.honorConstraints = false
         p.updateTask(work) { $0.constraint = Constraint(.finishNoLaterThan, date: at(13, 17)) }
         XCTAssertEqual(p.finishDate, at(10, 17))
         XCTAssertEqual(p.t(c).lateFinish, at(13, 17))

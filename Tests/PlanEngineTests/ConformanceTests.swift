@@ -90,12 +90,13 @@ final class ConformanceTests: XCTestCase {
         XCTAssertEqual(trip.cost, 500, accuracy: 0.001)
     }
 
-    /// Files Microsoft Project itself wrote (Conformance/project-files): PlanEngine
-    /// opens each one, recalculates it and should arrive at the values Project
-    /// saved in it (CONFORMANCE section 3.4). Report only: it shows how PlanEngine
-    /// handles real Project output while the answer key is being built.
+    /// Files Microsoft Project itself wrote (the first run in Conformance/project-files
+    /// and the answer key in Conformance/project): PlanEngine opens each one, recalculates it and should arrive at the values Project
+    /// saved in it (CONFORMANCE section 3.4). The answer key's files must all match but
+    /// for the known differences; the first run's, whose units were wrong, only report.
     func testRecalculatesFilesProjectWrote() throws {
         let urls = Conformance.xmlFiles(under: Conformance.root.appendingPathComponent("project-files"))
+            + Conformance.xmlFiles(under: Conformance.projectResults)
         var differences: [Conformance.Difference] = []
         for url in urls {
             let name = url.deletingLastPathComponent().lastPathComponent + "/" + url.deletingPathExtension().lastPathComponent
@@ -109,11 +110,23 @@ final class ConformanceTests: XCTestCase {
             project.reschedule()
             differences += Conformance.compare(name, expected: try Conformance.Expected(xml: data), actual: project)
         }
+        if let path = ProcessInfo.processInfo.environment["PROJECT_FILES_DIFFERENCES"] {
+            try differences.map { [$0.caseName, $0.item, $0.field, $0.project, $0.plankit].joined(separator: "\t") }
+                .joined(separator: "\n").write(toFile: path, atomically: true, encoding: .utf8)
+        }
         let cases = Set(differences.map(\.caseName)).count
         let summary = "Files Project wrote: \(urls.count) reopened and recalculated by PlanEngine; "
             + "\(urls.count - cases) match exactly, \(cases) have differences (\(differences.count) values)."
         print(summary)
         Conformance.writeReport(title: "Recalculating files Microsoft Project wrote", summary: summary, open: differences)
+        let known = Conformance.knownDifferences()
+        let unexpected = differences.filter { difference in
+            guard difference.caseName.hasPrefix("project/") else { return false }
+            var plain = difference
+            plain.caseName = String(difference.caseName.dropFirst("project/".count))
+            return !known.contains(plain.key) && !known.contains(plain.anyCaseKey)
+        }
+        XCTAssertTrue(unexpected.isEmpty, "\n" + Conformance.table(unexpected.prefix(40)))
     }
 }
 
@@ -228,9 +241,12 @@ enum Conformance {
             }
             project.assign(resource: resource.uid, to: try task(arg(0)))
         case "level":
-            // Phase 0: priority-then-standard order, may delay, no splitting (CONFORMANCE 3.1).
-            // The order and option arguments are phase 3.
-            project.levelResources()
+            // level <order> <withinSlack 0/1> <canSplit 0/1><individual 0/1>
+            let flags = action.args.count > 2 ? action.args[2] : "00"
+            project.levelResources(LevelingOptions(
+                order: try arg(0) == "id" ? .idOnly : try arg(0) == "standard" ? .standard : .priorityStandard,
+                onlyWithinSlack: action.args.count > 1 && action.args[1] == "1",
+                individualAssignments: flags.count > 1 && flags.last == "1"))
         case "baseline":
             project.setBaseline(Int(try arg(0)) ?? 0)
         case "statusdate":

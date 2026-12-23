@@ -14,20 +14,19 @@ XML** (also called MSPDI), the published interchange format that Microsoft
 Project reads and writes through *File > Save As > XML Format*. It does **not**
 read or write `.mpp` files.
 
-| In v1.1 | Not in v1.1 |
+| Supported | Not supported |
 |---|---|
-| Tasks, outline (summaries), milestones, manually scheduled tasks (6.9) | Recurring tasks |
-| Inactive tasks: read, written, progress refused (6.12) | Scheduling inactive tasks (6.12, phase 2) |
-| FS, SS, FF, SF links with working or elapsed lag | Percentage lags (kept, scheduled as 0; see 5.4) |
-| All eight constraint types, deadlines | Splitting tasks while levelling |
-| Project, task and resource calendars: work week, holidays/exceptions (single and recurring), alternate work weeks (6.6) | Overtime, cost rate tables B to E, variable rates over time |
-| Critical path, total and free slack | Timephased data and work contours |
-| % complete, actual start and finish | Custom fields, formulas, outline codes (kept on save) |
-| Baselines 0 to 10 (set, read, write); earned value at the status date (5.9, v1.2) | |
-| Resources (work, material, cost) and assignments with units and work; costs (5.6) | |
+| Tasks, outline (summaries), milestones, manual (6.9), inactive (6.12) and recurring tasks (7.6) | Levelling a plan scheduled from its finish, and splitting while levelling (7.1) |
+| FS, SS, FF, SF links with working, elapsed or percentage lag (5.4) | Entered actual work and cost per assignment |
+| All eight constraint types, with or without honouring dates (6.4); deadlines | Outline codes and custom field editing (kept on save) |
+| Project, task and resource calendars: work week, exceptions (single and recurring), alternate work weeks (6.6) | Links to other projects (kept on save) |
+| Critical path, multiple critical paths, total and free slack (6.7, 6.8) | |
+| % complete, actual start and finish; baselines 0 to 10; earned value (5.9) | |
+| Work, material and cost resources, rates by table and date, overtime, availability (5.6, 5.10, 5.11) | |
+| Work contours, work shaped by hand and split tasks (6.14, 6.15) | |
 | Scheduling from the start date or from the finish date (6.1, 6.11) | |
-| Resource levelling (7.1) and over-allocation (5.7) | |
-| CSV export of the task list | |
+| Resource levelling (7.1), peak units and over-allocation (5.7) | |
+| Custom field formulas (5.12); CSV export of the task list (8) | |
 
 Platforms: macOS 14, iPadOS 17 and iOS 17 or later. The engine (`PlanEngine`
 Swift package) is plain Swift plus Foundation and also builds on Linux, so its
@@ -185,7 +184,7 @@ If no working time is found within 10 years of t, the calendar is treated as
 | `CalendarUID` | `calendarUID` |
 | `DefaultStartTime`, `DefaultFinishTime` | `defaultStartTime`, `defaultFinishTime` (minutes from midnight) |
 | `MinutesPerDay`, `MinutesPerWeek`, `DaysPerMonth` | same names |
-| `HonorConstraints` | `honorConstraints` (default true) |
+| `HonorConstraints` | the opposite of `honorConstraints`: 1 is false (6.4); missing is true |
 | `CriticalSlackLimit` | `criticalSlackLimit` in days (default 0) |
 | `CurrencySymbol` | `currencySymbol` |
 | `SaveVersion` | written as 14. Microsoft documents 12 for Project 2007 and says later versions add values **[verify 14]** |
@@ -420,27 +419,20 @@ as that share of the predecessor's duration: in K-001 an FF+100% link from a
 - A task's work is the work of its work-resource assignments; a material
   resource's quantity is not work (Project run 1, R-003).
 
-### 5.7 Over-allocation
+### 5.7 Peak units and over-allocation
 
-A resource's load on a day is the sum of the units of its work assignments that
-have working time that day (on the calendar the assignment is scheduled on,
-6.6, or the task's calendar when it ignores resource calendars; Project run 1,
-R-004).
-Its peak is the highest daily load, and it is over-allocated when the peak is
-above its maximum units. A material resource's peak is always 1: Project
-saved 1.00 for all 45 material resources in the answer key, with or without
-assignments. So is a cost resource's (run 2f: all 5, on finished, started and
-unstarted tasks; one with no assignment **[verify]**).
-
-Phase 5 refinements:
-
-- A finished task books no units: all 5 resources in the answer key whose
-  tasks were all complete peaked at 0 (R-002, R-004, R-016).
-- A contoured assignment books its units times the highest share of its
-  contour that day, and nothing on a day its task is split (6.14, 6.15;
-  C-002 peaks at 1.15, C-009 at 1.2).
-- With availability periods (5.11) a resource is over-allocated when a day's
-  load is above the units available that day; its peak is unchanged.
+- **Peak units** are the most units at work at one moment while a task that is still
+  to finish is at work. Assignments that only share a day do not add up (X-016,
+  X-019 Ann), nor do two whose calendars never work at the same time (X-023 Ann), nor
+  a finished task on its own (R-002, R-004, R-016: 0).
+- A resource is **over-allocated** when its work on one day, with an unfinished task
+  among it, is more than its calendar and the units available that day hold (X-009,
+  X-021, X-028: 1.5 units for half a day, 8 hours in all, is not).
+- A contoured assignment counts its units times the contour's share at that moment, and
+  nothing while its task is split (C-002 peaks at 1.15, C-009 at 1.2).
+- An assignment that ignores its resource's calendar still loads the resource (R-004).
+- A material resource's peak is always 1 (all 45 in the answer key), and so is a cost
+  resource's (run 2f: all 5; one with no assignment **[verify]**).
 
 ### 5.8 (reserved)
 
@@ -514,43 +506,53 @@ plan.
 
 For a leaf task with duration d on its calendar:
 
-1. Start floor = project start.
-2. Parent gate: start floor ≥ gate start floor; finish floor ≥ gate finish
-   floor.
-3. Each predecessor link with lag L:
-   FS: start ≥ pred.finish + L; SS: start ≥ pred.start + L;
-   FF: finish ≥ pred.finish + L; SF: finish ≥ pred.start + L.
+1. Each predecessor link with lag L gives a floor: FS: start ≥ pred.finish + L; SS:
+   start ≥ pred.start + L; FF: finish ≥ pred.finish + L; SF: finish ≥ pred.start + L.
+   The lag is counted on the successor's calendar, or the project's when the successor's
+   duration is elapsed (X-017 Task 15). The limit of an FF link with a lead is the end
+   of the previous working time (S-001).
+2. The parent's gate passes its floors down.
+3. The project start holds only a task without links, its own or its summaries', and one
+   an FF link would start before it. Other links may start a task before the project
+   does (X-010 Task 19 and S-021 Task C against X-012 Task 17).
 4. Constraint (6.4).
-5. ES = the later of the start floor and (finish floor − d). If d > 0,
-   ES = `nextWorkingStart(ES)`. EF = `addWorking(ES, d)`; for d = 0,
-   EF = ES.
+5. ES = the later of the start floor, moved to working time, and the latest start that
+   reaches the finish floor. When the finish floor decides, EF is exactly that floor,
+   working time or not (S-026); otherwise EF = `addWorking(ES, d)`; for d = 0, EF = ES.
 6. Progress (6.5) overrides the result.
 
-A summary gate takes the same link and constraint rules, applied as floors that
-pass down to every child. A roll-up's dates are its children's earliest ES and
-latest EF.
+A summary gate takes the same link rules and SNET, MSO, FNET and MFO dates, applied as
+floors that pass down to every child. A roll-up's dates are its children's earliest ES
+and latest EF.
 
 ### 6.4 Constraints
 
-With `honorConstraints` on (the default):
+`honorConstraints` is Project's *Tasks will always honor their constraint dates*. The
+file says the opposite: `HonorConstraints` 1 means links win over dates, 0 that dates win
+(S-008, S-014, X-002 Task 30).
+
+SNET and FNET are floors either way. **Dates win** (on, the default):
 
 | Constraint | Forward pass | Backward pass |
 |---|---|---|
-| ASAP | none | none |
-| ALAP | none, then placed at its late dates (below) | none |
-| SNET date | ES ≥ date | none |
-| FNET date | EF ≥ date | none |
-| MSO date | ES = date, links ignored | LS ≤ date |
-| MFO date | EF = date, links ignored | LF ≤ date |
-| SNLT date | ES ≤ date (wins over links) | LS ≤ date |
-| FNLT date | EF ≤ date (wins over links) | LF ≤ date |
+| MSO, MFO | on the date as typed, links ignored | late dates are its own (S-002, S-010, S-018) |
+| SNLT, FNLT | no later than the date, links ignored beyond it | LS or LF ≤ date |
 
-With it off, MSO and MFO act as SNET and FNET, and SNLT and FNLT only limit
-the late dates.
+Slack then counts from where the links alone would have put the task (X-002 Task 30: 33
+hours late), on the task's own calendar (X-023 Task 23).
 
-ALAP: after the first forward and backward pass, each ALAP leaf task is
-pinned at its late start and both passes run again, so its successors follow
-it.
+**Links win** (off):
+
+| Constraint | Forward pass | Backward pass |
+|---|---|---|
+| MSO | with a start floor (FS or SS link, or no links): that floor, or the date if later, kept as typed (X-010 Task 35); placed only by FF or SF links it ignores the date (S-040, X-005 Task 5) | LS = date whatever its successors need (X-003 Task 13, X-024 Task 2) |
+| MFO | a finish floor, unless only FS or SS links place it (run 1: S-014 Task B) | LF = date likewise |
+| SNLT, FNLT | none | LS or LF ≤ date |
+
+ALAP: after the first forward and backward pass, each ALAP leaf task is pinned at its
+late start and both passes run again, so its successors follow it. It goes on showing the
+early dates of the first round (X-012 Task 35) and gives way to its successors where they
+are scheduled, never to slack they have already lost (X-007 Task 2, X-010 Task 5).
 
 A deadline limits the late finish: LF ≤ deadline. It never moves the task.
 
@@ -590,9 +592,17 @@ LF = project finish. In reverse topological order:
   FS: LF ≤ succ.LS − L; SS: LS ≤ succ.LS − L;
   FF: LF ≤ succ.LF − L; SF: LS ≤ succ.LF − L. Taking a lead off counts
   forwards and the limit is the next working start (S-011).
+- After an SS or SF link with a lead, only the successor's late finish limits the late
+  finish (X-009 Task 5, X-012 Task 24, X-007 Task 18). A started task is not limited by SS
+  or SF links, and a summary does not pass such a limit to its subtasks (X-021 Task 4,
+  X-026 Task 7).
+- A finished successor limits nothing (X-005 Task 9, X-021 Task 17). A started one limits an
+  FS link by the point its progress has reached (X-006 Task 3, X-028 Task 17), a started
+  milestone by its late finish (run 1: X-002, X-014).
+- A successor's levelling delay comes off its late start (L-002, V-010).
 - A parent roll-up passes its late ceilings down to every child. A summary's
   Finish No Later Than or Must Finish On date *replaces* the project finish for
-  its subtasks, even when it is later (K-012, K-014: a subtask without
+  its subtasks where links win, even when it is later (K-012, K-014: a subtask without
   successors finishes late on the summary's date, after the plan's finish).
 - **Multiple critical paths** (`MultipleCriticalPaths` 1): a task that ends a
   chain (no successors, nor any on a summary above it) has LF = its EF (K-004,
@@ -604,12 +614,12 @@ LF = project finish. In reverse topological order:
 - LS = the earlier of (LF − d) and the start ceiling, with
   LF recomputed as LS + d.
 - A late finish at the start of working time is the end of the previous
-  working time on the task's calendar (K-006: 4 March 17:00, not 5 March
-  08:00; S-001: 15:30 on a calendar that ends then). Milestones and elapsed
-  tasks keep the time itself (X-014, S-011).
-- Finished tasks (actual finish set) have LS = ES and LF = EF. So do Must
-  Start On and Must Finish On tasks when constraints are not honoured; their
-  deadline is then ignored (S-002, S-010, S-018, S-021, S-041).
+  working time on any of the task's calendars (K-006: 4 March 17:00, not 5 March
+  08:00; R-004). Milestones and elapsed tasks keep the time itself (X-014, S-011), as do a
+  manually scheduled task (M-001) and one whose finish a link or date decided and that
+  already reaches the limit (X-004 Task 20, X-022 Task 2), unless its own FNLT or MFO date
+  is the limit (X-005 Task 15).
+- Finished tasks (actual finish set) have LS = ES and LF = EF.
 - Started tasks: LS = the actual start. Their LF is shown no earlier than
   LS + d (K-010), and their total slack is the finish slack alone (K-019, and
   all 112 started tasks in the answer key have LS = actual start).
@@ -617,22 +627,25 @@ LF = project finish. In reverse topological order:
 ### 6.8 Slack and the critical path (both directions)
 
 - Total slack = the smaller of `workingMinutes(ES, LS)` and
-  `workingMinutes(EF, LF)` on the task's calendar. It can be negative.
+  `workingMinutes(EF, LF)` on the task's calendar, or in elapsed time for an elapsed
+  duration (X-001 Task 19). It can be negative. A task late by no working time is not
+  late: its late dates are shown as its dates, slack 0 (S-011 Task A, X-004).
 - Free slack = the smallest, over the task's successor links, of how far the
-  task can move before the link pushes the successor (FS: from EF + L to
-  succ ES; SS: from ES + L to succ ES; FF: from EF + L to succ EF; SF: from
-  ES + L to succ EF), never more than total slack. With no successors it is
-  the total slack.
+  task can move before the link pushes the successor, never more than total slack. The
+  lag comes off the successor's date (elapsed time for an elapsed successor: X-019 Task
+  23) and the room is counted on the task's own calendar; a successor's levelling delay is
+  not the link's (L-007). Finished successors do not count. With no successors it is the
+  total slack.
 - A leaf task is critical when total slack ≤ `criticalSlackLimit` days
   (K-003: 10 hours of slack with a 2-day limit is critical).
-- A summary's slack is measured the same way on its own rolled-up dates, its
-  free slack from its own links (its total slack without any), and it is
-  critical by its own slack unless complete. This matches 48 of the 49
-  summaries' slack and all 203 summaries' critical flags in the answer key
-  (K-014: 16 hours, not its critical subtask's 0); taking the least slack of
-  the children, as v1 did, did not.
+- A summary's slack is measured the same way on its own rolled-up dates (at the finish
+  alone once a subtask has started, X-005 Task 8), its free slack from its own links, and
+  it is critical by its own slack unless complete (K-014: 16 hours, not its critical
+  subtask's 0).
 - Finished and inactive tasks are never critical; an inactive task's free
   slack is 0.
+- A summary's % complete is its leaf tasks' at every level, weighted by duration (X-016
+  Task 6), and no more than 99% until all of them are finished (run 1: X-026 Task 15).
 
 ### 6.9 Manually scheduled tasks
 
@@ -646,19 +659,33 @@ start; switched back to automatic it is scheduled normally again.
 ### 6.10 Levelling delay
 
 A task's `levelingDelay` is added to its early start before it is placed: on
-the 24 × 7 clock for an elapsed delay, otherwise on the task's calendar. The
-early dates include the delay.
+the 24 × 7 clock for an elapsed delay, otherwise on the task's calendar. Early Start and
+Early Finish go on showing the start without it (L-001).
+
+An assignment's own delays (`Delay`, and `LevelingDelay` from levelling individual
+assignments) are working minutes after the task's start on the assignment's calendar
+(V-002: 4 days).
 
 ### 6.11 Scheduling from the finish date
 
-1. The backward pass runs first with the project finish fixed at
-   `finishDate`, giving every task its late dates.
-2. The project start is the earliest late start; the forward pass runs from it.
-3. Tasks that are As Late As Possible (the default for new tasks in such a
-   plan) are placed at their late dates as in 6.4; As Soon As Possible tasks
-   stay at their early dates.
-4. The backward pass runs again against the fixed finish for slack, so work
-   that cannot fit before the finish shows negative slack.
+1. The backward pass runs first with the project finish fixed at `finishDate`, giving
+   every task its late dates. Tasks held by a date that wins stay on it and their
+   predecessors move earlier (S-030).
+2. The project start is the earliest late start. The forward pass runs from it, and
+   nothing starts before it, linked or not (S-020, S-022 Task B). It gives the early dates
+   that are shown.
+3. An ASAP task is scheduled at its early dates, or its late ones if they are earlier; any
+   other task, dated or ALAP, at its late start (S-006, S-007, S-012, S-013, S-034), as late
+   as its successors allow *where they are scheduled* (S-016 Task B, S-020, S-035).
+4. FNLT and MFO decide where a task goes, not its shown late finish (S-020, S-035); where
+   dates win, an FNET date raises its late finish over an earlier deadline (S-003 Task B).
+5. A started task's late dates are its own (S-020, S-028 Task A).
+6. Slack counts from the early dates (S-006 Task B); free slack is no more than the room to
+   the task's own late finish (S-013 Task B). A summary's late dates are its own dates and
+   its slack 0 (all 12 summaries in such plans).
+7. S-038 is not explained: an FF link with a lag out of a finished elapsed task does not
+   hold its successor (`known-differences.txt`). The hold-out batch has more such cases.
+
 ### 6.12 Inactive tasks (phase 2)
 
 An inactive task (`Active` 0) stays in the plan. Microsoft Project 16 refuses
@@ -772,8 +799,18 @@ work):
 The peak is the assignment's units, so the assignment takes work / (units ×
 average) and a task that is not fixed-duration lasts as long as its longest
 assignment: Project recalculated every C case on opening (C-003: 80 hours early
-peak at 100%, 10 days became 20). 8 (contoured by hand) is read as flat: its
-shape is in timephased data, which PlanEngine does not read yet.
+peak at 100%, 10 days became 20). 8 (contoured by hand) has its shape in the
+assignment's timephased data: remaining work (`Type` 1) and actual work (2, less the
+overtime in 3; O-005), read as steps of working time each with its share of the units.
+It is written back day by day the same way.
+
+### 6.16 Assignments of different lengths
+
+When a task's work assignments would not all last as long as it (their work ÷ units ÷
+contour average differ) or work on different calendars, each lasts its own length from
+the task's start, and the task's duration is the working time during which any of them is
+at work (R-002: 56 hours for two people of 40 hours, one away for two days; R-014: 96;
+R-018: 29 hours 20).
 
 ### 6.15 Splits (phase 5)
 
@@ -782,8 +819,11 @@ A split stops a task's work for a while: Project's Split Task from `from` to `to
 done before the stop and the stop's length, so it moves with the task. The task
 keeps its duration; its finish (and each assignment's) moves by the stop
 (C-001: 5 days split for 2 finished on the 10th, not the 6th). Work and cost
-are spread over the working time outside the stop. Splits are not saved in
-Project XML yet: Project keeps them in assignment timephased data.
+are spread over the working time outside the stop. Project's files
+have no element for a split. It is read from the timephased data as the working time in
+which every assignment that spans it does nothing (all 16 split plans in the answer key),
+and written the same way; a task nobody is on has it on the assignment without a resource
+(`ResourceUID` −65535) that Project keeps for such tasks.
 
 ## 7. Editing operations
 
@@ -815,25 +855,31 @@ from the finish.
 
 ### 7.1 Levelling resources
 
-Levelling delays tasks so that no work resource is booked above its maximum
-units on any day. It is an explicit command, not part of every reschedule.
+Levelling delays tasks so that no work resource has more work on a day than its calendar
+and units hold (5.7). It is an explicit command, not part of every reschedule. Rules from
+the L and V families.
 
 1. Clear every levelling delay and reschedule.
-2. Tasks that can move: leaf tasks with at least one work assignment, not
-   started, not manual, not Must Start On or Must Finish On, and with a
-   priority below 1000 (1000 means "do not level", as in Project).
-3. Order: higher priority first, then earlier start, then less total slack,
-   then row order.
-4. Load already booked: every assignment of tasks that cannot move.
-5. For each task in order: find the smallest whole number of elapsed days of
-   delay for which none of its resources goes over its maximum units on any
-   day the task's assignment works; set that delay, reschedule, and book its
-   load at its new dates. A task whose own units on a resource are already
-   above that resource's maximum cannot be fixed by delay; it is left where it
-   is and reported.
-6. Nothing is split.
+2. Tasks that can move: leaf tasks with at least one work assignment, not started, not
+   manual, not elapsed, not Must Start On or Must Finish On, and with a priority below 1000
+   (1000 means "do not level", as in Project). The rest book their work first.
+3. Go through the plan in order of time: a task is considered once everything it follows
+   is placed. Among the tasks that want the same day, the first by the order below takes
+   it; the others, if they no longer fit, move to the day after the last day they clash.
+4. *Standard* order: a task already under way through another of its assignments (levelling
+   individual assignments: V-002, V-004, V-009); more people (levelling whole tasks:
+   L-003, L-005, L-008, V-003); the earlier start before levelling (L-002, L-007, V-006,
+   V-010); less slack before levelling (L-004, L-006, L-010); higher priority; the higher
+   row. *Priority, standard* puts priority first; *ID only* goes by row (V-011).
+5. *Level only within available slack* stops at the task's late start **[verify]**.
+6. *Leveling can adjust individual assignments* delays one assignment without the others.
+7. A task's delay is stored in elapsed days, an assignment's in working time. A task whose
+   own units are above the resource's maximum is left where it is and reported.
+8. Remaining work is not split: Project did not split it in any V case that allowed it.
+   The hold-out batch covers it **[verify]**.
 
-Clearing levelling sets every delay back to 0.
+A plan scheduled from its finish is not levelled. Clearing levelling sets every delay back
+to 0.
 
 ### 7.6 Recurring tasks (phase 6)
 
@@ -885,8 +931,9 @@ Resources, Cost, Baseline Start, Baseline Finish, Total Slack (days), Critical`
 
 Plan View recalculates on every edit, so a full reschedule has to feel
 immediate. Release build, a plan of chained tasks with an assignment each:
-5,000 tasks within 20 ms and 20,000 within 100 ms on an M-series Mac
-(`Tools/bench`). Time must grow in proportion to the plan: `ScaleTests` fails
+5,000 tasks within 12 ms and 20,000 within 50 ms on an M-series Mac
+(`Tools/bench`; 8.6 and 40 ms on 23 December 2026), levelling 5,000 within 50 ms (36), and
+reading and writing 5,000 tasks as XML within 100 and 60 ms (70 and 40). Time must grow in proportion to the plan: `ScaleTests` fails
 if a plan four times the size takes much more than four times as long.
 
 - Working minutes between two dates come from a running total per calendar, not

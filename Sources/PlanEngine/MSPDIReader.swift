@@ -65,6 +65,7 @@ public enum MSPDIReader {
         "UID", "TaskUID", "ResourceUID", "Units", "Work", "Start", "Finish", "ActualStart", "ActualFinish",
         "PercentWorkComplete", "ActualWork", "RemainingWork", "Cost", "ActualCost", "RemainingCost",
         "SV", "CV", "VAC", "ACWP", "BCWS", "BCWP", "Baseline", "OvertimeWork", "CostRateTable", "WorkContour",
+        "Delay", "LevelingDelay", "LevelingDelayFormat",
     ]
     static let assignmentDropped: Set<String> = [
         "CostVariance", "WorkVariance", "StartVariance", "FinishVariance",
@@ -136,7 +137,9 @@ private struct Reading {
         project.minutesPerDay = positive(root.int("MinutesPerDay")) ?? 480
         project.minutesPerWeek = positive(root.int("MinutesPerWeek")) ?? project.minutesPerDay * 5
         project.daysPerMonth = positive(root.int("DaysPerMonth")) ?? 20
-        project.honorConstraints = root.bool("HonorConstraints") ?? true
+        // Project's XML holds the opposite of the setting: with 1 in the file links win over
+        // constraint dates, with 0 the dates win (answer key: S-008, S-014, X-002 Task 30).
+        project.honorConstraints = !(root.bool("HonorConstraints") ?? false)
         project.criticalSlackLimit = root.int("CriticalSlackLimit") ?? 0
         project.multipleCriticalPaths = root.bool("MultipleCriticalPaths") ?? false
         project.currencySymbol = root.string("CurrencySymbol") ?? "$"
@@ -211,17 +214,28 @@ private struct Reading {
             resources.append(item)
         }
         project.resources = resources
+        let lookup = Lookup(project)
         var assignments: [Assignment] = []
         var seenAssignments = Set<Int>()
+        var spreads: [Int: [TimephasedWork.Piece]] = [:]
+        var unassigned: [Int: [TimephasedWork.Piece]] = [:]
         for node in root.child("Assignments")?.children(named: "Assignment") ?? [] {
-            guard let item = assignment(node, project: project) else { continue }
+            if node.int("ResourceUID") == -65535, let task = node.int("TaskUID") {
+                let pieces = TimephasedWork.pieces(node)
+                if TimephasedWork.isShaped(node, pieces) { unassigned[task] = pieces }
+                continue
+            }
+            guard let item = assignment(node, lookup: lookup) else { continue }
             guard seenAssignments.insert(item.uid).inserted else {
                 warnOnce("assignment-duplicate", "An assignment with the same UID as an earlier one was left out.")
                 continue
             }
             assignments.append(item)
+            let pieces = TimephasedWork.pieces(node)
+            if TimephasedWork.isShaped(node, pieces) { spreads[item.uid] = pieces }
         }
         project.assignments = assignments
+        TimephasedWork.apply(spreads, unassigned: unassigned, to: &project)
         return project
     }
 
@@ -393,7 +407,7 @@ private struct Reading {
 
         var kept = SchemaOrder.keep(node, order: MSPDISchema.taskOrder, owned: MSPDIReader.taskOwned,
                                     dropped: MSPDIReader.taskDropped)
-        let linkOrder = Double(MSPDISchema.taskOrder.firstIndex(of: "PredecessorLink") ?? 0)
+        let linkOrder = Double(MSPDISchema.taskOrder.position(of: "PredecessorLink") ?? 0)
         for linkNode in node.children(named: "PredecessorLink") {
             if linkNode.bool("CrossProject") == true {
                 warnOnce("cross-project", "Links to other projects are kept but not used for scheduling.")
@@ -404,7 +418,7 @@ private struct Reading {
         }
         for baselineNode in node.children(named: "Baseline") {
             guard let number = baselineNode.int("Number"), (0...10).contains(number) else {
-                kept.append(PassThrough(node: baselineNode, order: Double(MSPDISchema.taskOrder.firstIndex(of: "Baseline") ?? 0)))
+                kept.append(PassThrough(node: baselineNode, order: Double(MSPDISchema.taskOrder.position(of: "Baseline") ?? 0)))
                 continue
             }
             task.baselines[number] = baseline(baselineNode)
@@ -506,11 +520,11 @@ private struct Reading {
         return resource
     }
 
-    mutating func assignment(_ node: XMLItem, project: Project) -> Assignment? {
+    mutating func assignment(_ node: XMLItem, lookup: Lookup) -> Assignment? {
         guard let uid = node.int("UID"), let taskUID = node.int("TaskUID"), let resourceUID = node.int("ResourceUID")
         else { return nil }
         if resourceUID == -65535 || taskUID == 0 { return nil }
-        guard let task = project.task(uid: taskUID), project.resource(uid: resourceUID) != nil else {
+        guard let task = lookup.task(taskUID), let resource = lookup.resource(resourceUID) else {
             warnOnce("assignment", "Assignments to a missing task or resource were left out.")
             return nil
         }
@@ -520,14 +534,16 @@ private struct Reading {
         }
         // Project keeps an internal value in a cost assignment's Work (run 2e probe:
         // PT0H3M0S for $500); it is not work.
-        let isCost = project.resource(uid: resourceUID)?.type == .cost
+        let isCost = resource.type == .cost
         var assignment = Assignment(uid: uid, taskUID: taskUID, resourceUID: resourceUID,
                                     units: isCost ? 1 : node.double("Units") ?? 1,
                                     work: isCost ? 0 : node.string("Work").flatMap(XSDDuration.minutes) ?? 0)
         assignment.overtimeWork = isCost ? 0 : node.string("OvertimeWork").flatMap(XSDDuration.minutes) ?? 0
         assignment.costRateTable = min(4, max(0, node.int("CostRateTable") ?? 0))
-        // 8 is "Contoured" (edited by hand): its shape is in the timephased data, read as flat.
+        // 8 is "Contoured": its shape is in the timephased data (`TimephasedWork`).
         assignment.contour = WorkContour(rawValue: node.int("WorkContour") ?? 0) ?? .flat
+        assignment.delay = max(0, (node.int("Delay") ?? 0) / 10)
+        assignment.levelingDelay = max(0, (node.int("LevelingDelay") ?? 0) / 10)
         if isCost {
             assignment.costAmount = node.money("Cost") ?? 0
         }

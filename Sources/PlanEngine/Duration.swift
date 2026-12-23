@@ -206,46 +206,53 @@ public enum XSDDuration {
     /// Reads `PT40H0M0S`, `P1DT2H`, `-PT8H` and similar, to whole minutes.
     /// Days count as 24 hours; years and months as 365 and 30 days.
     public static func minutes(_ text: String) -> Int? {
-        let characters = Array(text.filter { !$0.isWhitespace })
-        var index = 0
-        var negative = false
-        if index < characters.count, characters[index] == "-" {
-            negative = true
-            index += 1
-        }
-        guard index < characters.count, characters[index] == "P" else { return nil }
-        index += 1
-        var inTime = false
+        exactMinutes(text).map { Int($0.rounded()) }
+    }
+
+    /// The same with the seconds kept, as a share of a minute.
+    public static func exactMinutes(_ text: String) -> Double? {
+        var negative = false, begun = false, inTime = false, sawComponent = false
         var total = 0.0
-        var number = ""
-        var sawComponent = false
-        while index < characters.count {
-            let character = characters[index]
-            if character == "T" {
-                guard number.isEmpty else { return nil }
+        /// The number being read, and the value of its next decimal place once past the point.
+        var number = 0.0, digits = 0, place = 0.0
+        for byte in text.utf8 {
+            switch byte {
+            case 32, 9, 10, 13: continue
+            case UInt8(ascii: "-") where !begun && !negative: negative = true
+            case UInt8(ascii: "P") where !begun: begun = true
+            case _ where !begun: return nil
+            case UInt8(ascii: "T"):
+                guard digits == 0, !inTime else { return nil }
                 inTime = true
-            } else if character.isNumber || character == "." {
-                number.append(character)
-            } else {
-                guard let value = Double(number) else { return nil }
-                number = ""
-                sawComponent = true
-                switch (character, inTime) {
-                case ("Y", false): total += value * 525_600
-                case ("M", false): total += value * 43_200
-                case ("W", false): total += value * 10_080
-                case ("D", false): total += value * 1440
-                case ("H", true): total += value * 60
-                case ("M", true): total += value
-                case ("S", true): total += value / 60
+            case UInt8(ascii: "0")...UInt8(ascii: "9"):
+                let digit = Double(byte - UInt8(ascii: "0"))
+                if place > 0 {
+                    number += digit * place
+                    place /= 10
+                } else {
+                    number = number * 10 + digit
+                }
+                digits += 1
+            case UInt8(ascii: "."):
+                guard place == 0 else { return nil }
+                place = 0.1
+            default:
+                guard digits > 0 else { return nil }
+                switch (byte, inTime) {
+                case (UInt8(ascii: "Y"), false): total += number * 525_600
+                case (UInt8(ascii: "M"), false): total += number * 43_200
+                case (UInt8(ascii: "W"), false): total += number * 10_080
+                case (UInt8(ascii: "D"), false): total += number * 1440
+                case (UInt8(ascii: "H"), true): total += number * 60
+                case (UInt8(ascii: "M"), true): total += number
+                case (UInt8(ascii: "S"), true): total += number / 60
                 default: return nil
                 }
+                (number, digits, place, sawComponent) = (0, 0, 0, true)
             }
-            index += 1
         }
-        guard number.isEmpty, sawComponent else { return nil }
-        let rounded = Int(total.rounded())
-        return negative ? -rounded : rounded
+        guard digits == 0, sawComponent else { return nil }
+        return negative ? -total : total
     }
 
     /// `PT{h}H{m}M0S`.

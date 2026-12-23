@@ -9,7 +9,7 @@ public enum MSPDIWriter {
     public static let namespace = "http://schemas.microsoft.com/project"
 
     public static func data(_ project: Project) -> Data {
-        Data(xml(project).utf8)
+        Data(element(project).documentBytes())
     }
 
     public static func xml(_ project: Project) -> String {
@@ -34,7 +34,7 @@ public enum MSPDIWriter {
             XMLItem.leaf("MinutesPerDay", project.minutesPerDay),
             XMLItem.leaf("MinutesPerWeek", project.minutesPerWeek),
             XMLItem.leaf("DaysPerMonth", project.daysPerMonth),
-            XMLItem.leaf("HonorConstraints", project.honorConstraints),
+            XMLItem.leaf("HonorConstraints", !project.honorConstraints),
             XMLItem.leaf("MultipleCriticalPaths", project.multipleCriticalPaths),
         ]
         if let status = project.statusDate { owned.append(XMLItem.leaf("StatusDate", status)) }
@@ -44,7 +44,13 @@ public enum MSPDIWriter {
         owned.append(XMLItem("Calendars", children: project.calendars.map(calendar)))
         owned.append(XMLItem("Tasks", children: tasks(project)))
         owned.append(XMLItem("Resources", children: project.resources.enumerated().map { resource($0.element, id: $0.offset + 1) }))
-        owned.append(XMLItem("Assignments", children: project.assignments.map { assignment($0, project: project) }))
+        let lookup = Lookup(project), clocks = ClockFactory(project: project)
+        var assignments = project.assignments.map { assignment($0, lookup: lookup, clocks: clocks) }
+        let assigned = Set(project.assignments.map(\.taskUID))
+        for task in project.tasks where !task.splits.isEmpty && !assigned.contains(task.uid) {
+            if let item = TimephasedWork.unassigned(task, uid: project.nextAssignmentUID + assignments.count, clocks: clocks) { assignments.append(item) }
+        }
+        owned.append(XMLItem("Assignments", children: assignments))
         var root = XMLItem("Project", children: SchemaOrder.merge(owned, project.passThrough, order: MSPDISchema.projectOrder))
         root.attributes = [XMLItemAttribute(name: "xmlns", value: namespace)]
         return root
@@ -246,7 +252,7 @@ public enum MSPDIWriter {
         }
         var kept = task.passThrough
         // Not in Microsoft's published schema pages: Project writes Name, Active, Manual (SPEC 4.4).
-        let nameOrder = Double(MSPDISchema.taskOrder.firstIndex(of: "Name") ?? 2)
+        let nameOrder = Double(MSPDISchema.taskOrder.position(of: "Name") ?? 2)
         if !task.isActive {
             kept.append(PassThrough(node: XMLItem.leaf("Active", false), order: nameOrder + 0.001))
         }
@@ -381,8 +387,8 @@ public enum MSPDIWriter {
         return XMLItem("Rates", children: items)
     }
 
-    static func assignment(_ assignment: Assignment, project: Project) -> XMLItem {
-        let task = project.task(uid: assignment.taskUID)
+    static func assignment(_ assignment: Assignment, lookup: Lookup, clocks: ClockFactory) -> XMLItem {
+        let task = lookup.task(assignment.taskUID)
         let percent = task?.percentComplete ?? 0
         let actualWork = Int((Double(assignment.work) * Double(percent) / 100).rounded())
         var owned: [XMLItem] = [
@@ -395,7 +401,7 @@ public enum MSPDIWriter {
         ]
         // A cost resource's assignment is an amount: Project writes no units and
         // keeps an internal value in Work, so PlanEngine writes neither (SPEC 4.7).
-        if project.resource(uid: assignment.resourceUID)?.type != .cost {
+        if lookup.resource(assignment.resourceUID)?.type != .cost {
             owned += [
                 XMLItem.leaf("ActualWork", XSDDuration.text(minutes: actualWork)),
                 XMLItem.leaf("RemainingWork", XSDDuration.text(minutes: max(0, assignment.work - actualWork))),
@@ -405,7 +411,15 @@ public enum MSPDIWriter {
             if assignment.overtimeWork > 0 {
                 owned.append(XMLItem.leaf("OvertimeWork", XSDDuration.text(minutes: assignment.overtimeWork)))
             }
-            if assignment.contour != .flat { owned.append(XMLItem.leaf("WorkContour", assignment.contour.rawValue)) }
+            let spread = task.map { TimephasedWork.elements(assignment, of: $0, clocks: clocks) } ?? []
+            let contour = spread.isEmpty ? assignment.contour.rawValue : 8
+            if contour != 0 { owned.append(XMLItem.leaf("WorkContour", contour)) }
+            owned += spread
+        }
+        if assignment.delay > 0 { owned.append(XMLItem.leaf("Delay", assignment.delay * 10)) }
+        if assignment.levelingDelay > 0 {
+            // In tenths of a minute of working time, shown in days (V-002: 19200 for 4 days).
+            owned += [XMLItem.leaf("LevelingDelay", assignment.levelingDelay * 10), XMLItem.leaf("LevelingDelayFormat", 7)]
         }
         if assignment.costRateTable != 0 { owned.append(XMLItem.leaf("CostRateTable", assignment.costRateTable)) }
         owned += [
@@ -421,4 +435,22 @@ public enum MSPDIWriter {
         }
         return XMLItem("Assignment", children: SchemaOrder.merge(owned, assignment.passThrough, order: MSPDISchema.assignmentOrder))
     }
+}
+
+/// A plan's tasks and resources by UID, for work that looks up one per assignment.
+struct Lookup {
+    private let tasks: [PlanTask]
+    private let resources: [Resource]
+    private let taskIndex: [Int: Int]
+    private let resourceIndex: [Int: Int]
+
+    init(_ project: Project) {
+        tasks = project.tasks
+        resources = project.resources
+        taskIndex = Dictionary(project.tasks.enumerated().map { ($0.element.uid, $0.offset) }, uniquingKeysWith: { first, _ in first })
+        resourceIndex = Dictionary(project.resources.enumerated().map { ($0.element.uid, $0.offset) }, uniquingKeysWith: { first, _ in first })
+    }
+
+    func task(_ uid: Int) -> PlanTask? { taskIndex[uid].map { tasks[$0] } }
+    func resource(_ uid: Int) -> Resource? { resourceIndex[uid].map { resources[$0] } }
 }

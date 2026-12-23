@@ -103,6 +103,12 @@ extension Project {
         length.minutes = max(0, length.minutes)
         let previous = tasks[index].duration.minutes
         let wasZero = previous == 0
+        if length.minutes == previous {
+            // Nothing to spread over the assignments (R-014: 12 days, as it already was).
+            tasks[index].duration = length
+            reschedule()
+            return
+        }
         tasks[index].duration = length
         if length.minutes == 0 {
             tasks[index].isMilestone = true
@@ -420,6 +426,7 @@ extension Project {
     public mutating func setWorkContour(_ assignmentUID: Int, _ contour: WorkContour) {
         guard let index = assignments.firstIndex(where: { $0.uid == assignmentUID }) else { return }
         assignments[index].contour = contour
+        assignments[index].customShape = nil
         reschedule()
     }
 

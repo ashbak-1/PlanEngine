@@ -109,52 +109,71 @@ public struct XMLItem: Hashable, Sendable {
 
     /// The document with an XML declaration, indented two spaces per level.
     public func document() -> String {
-        var out = "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n"
+        String(decoding: documentBytes(), as: UTF8.self)
+    }
+
+    func documentBytes() -> [UInt8] {
+        var out: [UInt8] = []
+        out.append(contentsOf: "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n".utf8)
         write(into: &out, depth: 0)
         return out
     }
 
-    func write(into out: inout String, depth: Int) {
-        let indent = String(repeating: "  ", count: depth)
-        out += indent + "<" + name
+    private func write(into out: inout [UInt8], depth: Int) {
+        let newline = UInt8(ascii: "\n"), open = UInt8(ascii: "<"), close = UInt8(ascii: ">"), slash = UInt8(ascii: "/")
+        out.append(contentsOf: repeatElement(UInt8(ascii: " "), count: depth * 2))
+        out.append(open)
+        out.append(contentsOf: name.utf8)
         for attribute in attributes {
-            out += " \(attribute.name)=\"\(XMLItem.escape(attribute.value, attribute: true))\""
+            out.append(UInt8(ascii: " "))
+            out.append(contentsOf: attribute.name.utf8)
+            out.append(contentsOf: "=\"".utf8)
+            XMLItem.escape(attribute.value, attribute: true, into: &out)
+            out.append(UInt8(ascii: "\""))
         }
-        let hasText = !text.isEmpty && !(children.isEmpty == false && text.allSatisfy { $0.isWhitespace })
+        let hasText = !text.isEmpty && (children.isEmpty || !text.allSatisfy { $0.isWhitespace })
         if children.isEmpty && !hasText {
-            out += "/>\n"
+            out.append(contentsOf: [slash, close, newline])
             return
         }
-        out += ">"
-        if hasText { out += XMLItem.escape(text, attribute: false) }
-        if children.isEmpty {
-            out += "</\(name)>\n"
-            return
+        out.append(close)
+        if hasText { XMLItem.escape(text, attribute: false, into: &out) }
+        if !children.isEmpty {
+            out.append(newline)
+            for child in children { child.write(into: &out, depth: depth + 1) }
+            out.append(contentsOf: repeatElement(UInt8(ascii: " "), count: depth * 2))
         }
-        out += "\n"
-        for child in children { child.write(into: &out, depth: depth + 1) }
-        out += indent + "</\(name)>\n"
+        out.append(open)
+        out.append(slash)
+        out.append(contentsOf: name.utf8)
+        out.append(close)
+        out.append(newline)
     }
 
-    static func escape(_ text: String, attribute: Bool) -> String {
-        var out = ""
-        out.reserveCapacity(text.utf8.count)
+    static func escape(_ text: String, attribute: Bool, into out: inout [UInt8]) {
+        // Nearly every value is plain: nothing below "0" but punctuation, no markup, no U+FFFE or U+FFFF.
+        let plain = text.utf8.allSatisfy { byte in
+            byte >= 0x20 && byte != 0x26 && byte != 0x3C && byte != 0x3E && byte != 0x22 && byte != 0xEF
+        }
+        if plain {
+            out.append(contentsOf: text.utf8)
+            return
+        }
         for scalar in text.unicodeScalars {
             switch scalar {
-            case "&": out += "&amp;"
-            case "<": out += "&lt;"
-            case ">": out += "&gt;"
-            case "\"" where attribute: out += "&quot;"
-            case "\n" where attribute: out += "&#10;"
-            case "\r": out += "&#13;"
+            case "&": out.append(contentsOf: "&amp;".utf8)
+            case "<": out.append(contentsOf: "&lt;".utf8)
+            case ">": out.append(contentsOf: "&gt;".utf8)
+            case "\"" where attribute: out.append(contentsOf: "&quot;".utf8)
+            case "\n" where attribute: out.append(contentsOf: "&#10;".utf8)
+            case "\r": out.append(contentsOf: "&#13;".utf8)
             default:
                 // XML 1.0 allows tab, line feed and carriage return below 0x20; drop the rest.
                 if scalar.value < 0x20 && scalar != "\t" && scalar != "\n" { continue }
                 if scalar.value == 0xFFFE || scalar.value == 0xFFFF { continue }
-                out.unicodeScalars.append(scalar)
+                out.append(contentsOf: UTF8.encode(scalar)!)
             }
         }
-        return out
     }
 
     // MARK: Reading
@@ -173,7 +192,23 @@ public struct XMLItem: Hashable, Sendable {
 
     /// Parses a document into its root element. Namespace prefixes are removed
     /// from element names. External entities are never resolved.
+    ///
+    /// Plain UTF-8 without a document type, which is what Project writes, is read
+    /// directly; anything else goes to Foundation's parser.
     public static func parse(_ data: Data) throws -> XMLItem {
+        if let root = try data.withUnsafeBytes({ raw -> XMLItem? in
+            var reader = XMLBytes(raw.bindMemory(to: UInt8.self))
+            let root = reader.document()
+            if reader.hasContentAfterRoot {
+                throw ParseError.notWellFormed(line: reader.line, message: "there is more after the end of the document")
+            }
+            return root
+        }) { return root }
+        return try parseWithFoundation(data)
+    }
+
+    /// The slower general parser, which also reports what is wrong and on which line.
+    static func parseWithFoundation(_ data: Data) throws -> XMLItem {
         let parser = XMLParser(data: data)
         let builder = TreeBuilder()
         parser.delegate = builder
@@ -242,16 +277,28 @@ public struct PassThrough: Hashable, Sendable {
     }
 }
 
+/// The order the schema gives an element's children, with each name's position.
+struct SchemaSequence: ExpressibleByArrayLiteral, Sendable {
+    let names: [String]
+    private let positions: [String: Int]
+
+    init(arrayLiteral elements: String...) {
+        names = elements
+        positions = Dictionary(elements.enumerated().map { ($0.element, $0.offset) }, uniquingKeysWith: { first, _ in first })
+    }
+
+    var count: Int { names.count }
+    func position(of name: String) -> Int? { positions[name] }
+}
+
 enum SchemaOrder {
     /// Splits an element's children into those the model reads (`owned`),
     /// those that are dropped (`dropped`) and the rest, which are kept.
-    static func keep(_ element: XMLItem, order: [String], owned: Set<String>, dropped: Set<String> = []) -> [PassThrough] {
-        var index: [String: Int] = [:]
-        for (position, name) in order.enumerated() where index[name] == nil { index[name] = position }
+    static func keep(_ element: XMLItem, order: SchemaSequence, owned: Set<String>, dropped: Set<String> = []) -> [PassThrough] {
         var kept: [PassThrough] = []
         var last = -1.0
         for child in element.children {
-            if let position = index[child.name] {
+            if let position = order.position(of: child.name) {
                 last = Double(position)
             } else {
                 last += 0.001
@@ -264,17 +311,12 @@ enum SchemaOrder {
 
     /// Owned children plus kept ones, in schema order. Elements with the same
     /// position keep the order they were given in.
-    static func merge(_ owned: [XMLItem], _ kept: [PassThrough], order: [String]) -> [XMLItem] {
-        var index: [String: Int] = [:]
-        for (position, name) in order.enumerated() where index[name] == nil { index[name] = position }
-        var all: [(order: Double, sequence: Int, node: XMLItem)] = []
-        for node in owned {
-            all.append((Double(index[node.name] ?? order.count), all.count, node))
-        }
-        for item in kept {
-            all.append((item.order, all.count, item.node))
-        }
-        all.sort { $0.order != $1.order ? $0.order < $1.order : $0.sequence < $1.sequence }
-        return all.map { $0.node }
+    static func merge(_ owned: [XMLItem], _ kept: [PassThrough], order: SchemaSequence) -> [XMLItem] {
+        var places: [(order: Double, source: Int)] = []
+        places.reserveCapacity(owned.count + kept.count)
+        for node in owned { places.append((Double(order.position(of: node.name) ?? order.count), places.count)) }
+        for item in kept { places.append((item.order, places.count)) }
+        places.sort { $0.order != $1.order ? $0.order < $1.order : $0.source < $1.source }
+        return places.map { $0.source < owned.count ? owned[$0.source] : kept[$0.source - owned.count].node }
     }
 }

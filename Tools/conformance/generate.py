@@ -30,7 +30,7 @@ SCHEMA_SWIFT = os.path.join(ROOT, "Sources", "PlanEngine", "MSPDISchema.swift")
 def load_orders():
     text = open(SCHEMA_SWIFT, encoding="utf-8").read()
     orders = {}
-    for name, body in re.findall(r"static let (\w+)Order: \[String\] = \[(.*?)\]", text, re.S):
+    for name, body in re.findall(r"static let (\w+)Order: SchemaSequence = \[(.*?)\]", text, re.S):
         orders[name] = re.findall(r'"([^"]+)"', body)
     return orders
 

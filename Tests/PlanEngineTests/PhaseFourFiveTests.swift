@@ -15,7 +15,7 @@ final class PhaseFourFiveTests: XCTestCase {
         XCTAssertEqual(WorkContour.turtle.average, 0.7, accuracy: 1e-9, "C-005: 20h at 50% took 57.14h")
         XCTAssertEqual(WorkContour.earlyPeak.done(at: 0.1), 0.05, accuracy: 1e-9, "first tenth at 25%")
         XCTAssertEqual(WorkContour.bell.done(at: 1), 1, accuracy: 1e-9)
-        XCTAssertEqual(WorkContour.doublePeak.peak(from: 0.1, to: 0.2), 0.5, accuracy: 1e-9)
+        XCTAssertEqual(WorkContour.doublePeak.shape.peak(from: 0.1, to: 0.2), 0.5, accuracy: 1e-9)
     }
 
     /// O-002: table E changes from $120/$190 to $170/$240 on Wednesday 08:00; 4h of a

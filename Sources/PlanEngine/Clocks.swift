@@ -8,31 +8,53 @@ struct TaskClock {
     let parts: [WorkingTime]
     /// The task calendar, else the project calendar: used for lags and slack.
     let base: WorkingTime
+    /// How long each assignment works when they differ: the task then lasts for the time
+    /// any of them is at work (R-002, R-014, R-018), so its duration is none of theirs.
+    var lengths: [Int]? = nil
+    /// The task's duration, and with its splits, that `lengths` stand for.
+    var nominal = 0
+    var gaps = 0
+    /// How long each assignment waits after the task starts, when any does.
+    var waits: [Int]? = nil
+
+    /// From the task's start to the end of assignment `part`'s work.
+    func reach(_ part: Int, _ duration: Int) -> Int { length(part, duration) + (waits?[part] ?? 0) }
+
+    /// The working time of assignment `part` when the task's own is `duration`.
+    func length(_ part: Int, _ duration: Int) -> Int {
+        guard let lengths, nominal > 0 else { return duration }
+        if duration == nominal + gaps { return lengths[part] + gaps }
+        return Int((Double(lengths[part]) * Double(duration) / Double(nominal)).rounded())
+    }
 
     /// When the task starts if it may start at `t`: when its first assignment can.
     func start(from t: WallTime, duration: Int) -> WallTime {
         guard duration > 0 else { return t }
+        if parts.count == 1 { return parts[0].nextWorkingStart(t) }
         return parts.map { $0.nextWorkingStart(t) }.min() ?? t
     }
 
     /// When the task finishes if it may start at `t`: when its last assignment does.
     func finish(from t: WallTime, duration: Int) -> WallTime {
         guard duration > 0 else { return t }
-        return parts.map { $0.addWorking($0.nextWorkingStart(t), duration) }.max() ?? t
+        if parts.count == 1 && waits == nil { return parts[0].addWorking(parts[0].nextWorkingStart(t), duration) }
+        return parts.indices.map { parts[$0].addWorking(parts[$0].nextWorkingStart(t), reach($0, duration)) }.max() ?? t
     }
 
     /// The latest start that lets every assignment finish by `f`. Also the
     /// earliest start at which the task's finish reaches `f`.
     func latestStart(finishingBy f: WallTime, duration: Int) -> WallTime {
         guard duration > 0 else { return f }
-        return parts.map { $0.addWorking(f, -duration) }.min() ?? f
+        if parts.count == 1 && waits == nil { return parts[0].addWorking(f, -duration) }
+        return parts.indices.map { parts[$0].addWorking(f, -reach($0, duration)) }.min() ?? f
     }
 
     /// The latest moment at or before `t` the task can be finishing: the end of the
     /// last working time before it on any of its assignments' calendars (R-004: a
     /// Monday-to-Wednesday person's task finishes late on Wednesday, not Friday).
     func previousWorkingEnd(_ t: WallTime) -> WallTime {
-        parts.map { $0.previousWorkingEnd(t) }.max() ?? base.previousWorkingEnd(t)
+        if parts.count == 1 { return parts[0].previousWorkingEnd(t) }
+        return parts.map { $0.previousWorkingEnd(t) }.max() ?? base.previousWorkingEnd(t)
     }
 
     var fellBack: Bool { base.anyFellBack || parts.contains { $0.anyFellBack } }
@@ -95,6 +117,18 @@ final class ClockFactory {
         return time
     }
 
+    /// The time an assignment takes of its resource. One that ignores its resource's
+    /// calendar still loads the resource (Project run 1: R-004).
+    func booking(_ assignment: Assignment, of task: PlanTask) -> Booking {
+        let clock = isScheduled(assignment, of: task) ? clock(for: assignment, of: task)
+            : task.duration.isElapsed ? elapsed : base(task)
+        let shaped = !assignment.isFlat || !task.splits.isEmpty
+        return Booking(start: assignment.start, finish: assignment.finish, units: assignment.units, clock: clock,
+                       profile: shaped ? WorkProfile(clock: clock, start: assignment.start, finish: assignment.finish,
+                                                     shape: assignment.shape, splits: task.splits) : nil,
+                       isFinished: task.isFinished)
+    }
+
     func taskClock(_ task: PlanTask, assignments: [Assignment]) -> TaskClock {
         let base = self.base(task)
         if task.duration.isElapsed { return TaskClock(parts: [elapsed], base: base) }
@@ -103,21 +137,27 @@ final class ClockFactory {
         if task.type == .fixedDuration { return TaskClock(parts: [base], base: base) }
         let scheduled = assignments.filter { isScheduled($0, of: task) }
         if scheduled.isEmpty { return TaskClock(parts: [base], base: base) }
-        return TaskClock(parts: scheduled.map { clock(for: $0, of: task) }, base: base)
+        var clock = TaskClock(parts: scheduled.map { self.clock(for: $0, of: task) }, base: base)
+        if scheduled.contains(where: { $0.delay + $0.levelingDelay > 0 }) { clock.waits = scheduled.map { $0.delay + $0.levelingDelay } }
+        clock.lengths = lengths(of: scheduled, task: task, clocks: clock.parts)
+        clock.nominal = task.duration.minutes
+        clock.gaps = SchedulingRun.span(task) - task.duration.minutes
+        return clock
     }
 
-    /// The days an assignment works between `start` and `finish` on `clock`.
-    static func workingDays(from start: WallTime, to finish: WallTime, on clock: WorkingTime) -> [Int] {
-        guard finish > start else { return [] }
-        var days: [Int] = []
-        var day = start.dayIndex
-        let last = finish.dayIndex
-        while day <= last && days.count < 3660 {
-            let low = max(start, WallTime(day: day))
-            let high = min(finish, WallTime(day: day + 1))
-            if high > low && clock.workingMinutes(from: low, to: high) > 0 { days.append(day) }
-            day += 1
+    /// Each assignment's own working time when a task's assignments differ, in length or
+    /// in calendar; nil when they all last as long as the task.
+    func lengths(of assignments: [Assignment], task: PlanTask, clocks: [WorkingTime]) -> [Int]? {
+        guard assignments.count > 1, task.duration.minutes > 0 else { return nil }
+        var out: [Int] = []
+        var differs = false
+        for assignment in assignments {
+            guard assignment.work > 0, let span = Scheduler.assignmentSpan(assignment) else { return nil }
+            // Work is kept in whole minutes, so the span is only that exact.
+            let same = Double(abs(span - task.duration.minutes)) <= 1 + 0.5 / (assignment.units * assignment.shape.average)
+            out.append(same ? task.duration.minutes : span)
+            if !same { differs = true }
         }
-        return days
+        return differs ? out : nil
     }
 }
