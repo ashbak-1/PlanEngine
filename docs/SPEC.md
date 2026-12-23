@@ -980,7 +980,7 @@ Resources, Cost, Baseline Start, Baseline Finish, Total Slack (days), Critical`
 Plan View recalculates on every edit, so a full reschedule has to feel
 immediate. Release build, a plan of chained tasks with an assignment each:
 5,000 tasks within 12 ms and 20,000 within 50 ms on an M-series Mac
-(`Tools/bench`; 8.6 and 40 ms on 23 December 2026), levelling 5,000 within 50 ms (36), and
+(`Tools/bench`; 8.4 and 38 ms on 23 December 2026), levelling 5,000 within 50 ms (36), and
 reading and writing 5,000 tasks as XML within 100 and 60 ms (70 and 40). Time must grow in proportion to the plan: `ScaleTests` fails
 if a plan four times the size takes much more than four times as long.
 

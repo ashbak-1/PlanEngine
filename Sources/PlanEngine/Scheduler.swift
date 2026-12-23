@@ -1053,7 +1053,8 @@ struct SchedulingRun: ~Copyable {
 
     // MARK: Results (SPEC 6.8, 5.2, 5.5 to 5.7)
 
-    func apply(to project: inout Project) {
+    // Mutating only because Swift 6.0's compiler crashes on it otherwise (the run isn't copyable).
+    mutating func apply(to project: inout Project) {
         let limit = project.criticalSlackLimit * project.minutesPerDay
         for task in 0..<count {
             project.tasks[task].isSummary = isSummary[task]
