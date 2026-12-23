@@ -218,7 +218,7 @@ private struct Building {
         add("CriticalSlackLimit", number(ProjectKey.criticalSlack))
         add("CurrencyDigits", number(ProjectKey.currencyDigits))
         add("CurrencySymbol", text(ProjectKey.currencySymbol) ?? "")
-        add("CurrencyCode", text(ProjectKey.currencyCode))
+        add("CurrencyCode", text(ProjectKey.currencyCode).flatMap { $0.isEmpty ? nil : $0 })
         add("CurrencySymbolPosition", number(ProjectKey.currencyPosition))
         let named = text(ProjectKey.calendarName)
         add("CalendarUID", calendars.first { $0.isBase && $0.name == named }?.uid ?? calendars.first { $0.isBase }?.uid)

@@ -226,9 +226,9 @@ struct CompoundFile {
             let nameLength = name.count + 2
             name += [UInt8](repeating: 0, count: 64 - name.count)
             directory += name + .le16(nameLength) + [index == 0 ? 5 : entry.node.isStorage ? 1 : 2, entry.isRed ? 0 : 1]
-            directory += .le32(entry.left) + .le32(entry.right) + .le32(entry.child)
+            directory += [UInt8].le32s(entry.left, entry.right, entry.child)
             directory += entry.node.classID + .le32(entry.node.state) + entry.node.times
-            directory += .le32(entry.node.isStorage && index != 0 ? 0 : entry.start) + .le32(entry.length) + .le32(0)
+            directory += [UInt8].le32s(entry.node.isStorage && index != 0 ? 0 : entry.start, entry.length, 0)
         }
         while directory.count % size != 0 {
             directory += [UInt8](repeating: 0, count: 68) + [UInt8](repeating: 255, count: 12) + [UInt8](repeating: 0, count: 48)
@@ -252,14 +252,15 @@ struct CompoundFile {
         for list in 0..<listCount {
             var part = places.dropFirst(109 + list * 127).prefix(127).flatMap { [UInt8].le32($0) }
             part += [UInt8](repeating: 255, count: 508 - part.count)
-            sectors += part + .le32(list == listCount - 1 ? CompoundFile.endOfChain : listStart + list + 1)
+            sectors += part
+            sectors += [UInt8].le32(list == listCount - 1 ? CompoundFile.endOfChain : listStart + list + 1)
         }
 
         var header = CompoundFile.signature + [UInt8](repeating: 0, count: 16)
-        header += .le16(0x3E) + .le16(3) + .le16(0xFFFE) + .le16(9) + .le16(6) + [UInt8](repeating: 0, count: 10)
-        header += .le32(tableCount) + .le32(directoryStart) + .le32(0) + .le32(CompoundFile.smallStream)
-        header += .le32(miniStart) + .le32(miniSectors)
-        header += .le32(listCount > 0 ? listStart : CompoundFile.endOfChain) + .le32(listCount)
+        for value in [0x3E, 3, 0xFFFE, 9, 6] { header += [UInt8].le16(value) }
+        header += [UInt8](repeating: 0, count: 10)
+        let listAt = listCount > 0 ? listStart : CompoundFile.endOfChain
+        header += [UInt8].le32s(tableCount, directoryStart, 0, CompoundFile.smallStream, miniStart, miniSectors, listAt, listCount)
         for index in 0..<109 { header += .le32(index < tableCount ? places[index] : CompoundFile.free) }
         return header + sectors
     }

@@ -104,11 +104,11 @@ struct PropertySet {
     mutating func set(_ id: Int, date: Date, section: Int = 0) {
         guard section < sections.count, let index = sections[section].values.firstIndex(where: { $0.id == id }) else { return }
         let ticks = Int((date.timeIntervalSince1970 + 11_644_473_600) * 10_000_000)
-        sections[section].values[index].data = .le32(0x40) + .le32(ticks & 0xFFFF_FFFF) + .le32(ticks >> 32)
+        sections[section].values[index].data = .le32s(0x40, ticks & 0xFFFF_FFFF, ticks >> 32)
     }
 
     private static func value(_ text: String) -> [UInt8] {
-        .le32(0x1F) + .le32(text.utf16.count + 1) + .text(text)
+        [UInt8].le32s(0x1F, text.utf16.count + 1) + [UInt8].text(text)
     }
 
     /// Replaces the user's own properties.
@@ -121,7 +121,7 @@ struct PropertySet {
         var section = Section(format: format, values: [], codePage: 1200)
         for (index, name) in values.keys.sorted().enumerated() {
             let text = [UInt8].text(name)
-            names += .le32(index + 2) + .le32(text.count / 2) + text
+            names += [UInt8].le32s(index + 2, text.count / 2) + text
             names += [UInt8](repeating: 0, count: (4 - text.count % 4) % 4)
             section.values.append((index + 2, PropertySet.value(values[name] ?? "")))
         }
@@ -137,11 +137,11 @@ struct PropertySet {
         for section in sections {
             var index: [UInt8] = [], data: [UInt8] = []
             for value in section.values {
-                index += .le32(value.id) + .le32(8 + section.values.count * 8 + data.count)
+                index += [UInt8].le32s(value.id, 8 + section.values.count * 8 + data.count)
                 data += value.data
                 data += [UInt8](repeating: 0, count: (4 - data.count % 4) % 4)
             }
-            let part = .le32(8 + index.count + data.count) + .le32(section.values.count) + index + data
+            let part = [UInt8].le32s(8 + index.count + data.count, section.values.count) + index + data
             out += section.format + .le32(start)
             start += part.count
             parts.append(part)

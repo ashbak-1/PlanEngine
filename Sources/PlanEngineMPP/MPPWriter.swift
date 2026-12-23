@@ -823,7 +823,8 @@ private struct Writing {
         settings.remove([0x240_1393])
         settings.set(0x240_13BD, .zeros(16))
         text(ProjectKey.currencySymbol, project.currencySymbol)
-        kept("CurrencyCode").map { text(ProjectKey.currencyCode, $0) }
+        // Not the blank plan's currency when the plan names none.
+        text(ProjectKey.currencyCode, kept("CurrencyCode") ?? "")
         number(ProjectKey.currencyPosition, keptNumber("CurrencySymbolPosition"))
         number(ProjectKey.currencyDigits, keptNumber("CurrencyDigits"))
         number(ProjectKey.criticalSlack, project.criticalSlackLimit)

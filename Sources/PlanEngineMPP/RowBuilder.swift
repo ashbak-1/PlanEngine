@@ -141,7 +141,8 @@ struct TableBuilder {
         var index: [UInt8] = [], data: [UInt8] = []
         index.reserveCapacity(values.count * 12)
         for value in values {
-            index += .le32(value.uid) + .le32(data.count) + .le16(value.field) + .le16(value.fieldClass)
+            index += [UInt8].le32s(value.uid, data.count)
+            index += [UInt8].le16(value.field) + [UInt8].le16(value.fieldClass)
             data += .le32(value.data.count)
             data += value.data
         }

@@ -47,7 +47,7 @@ struct PropertyStream {
     func bytes() -> [UInt8] {
         var body: [UInt8] = []
         for item in items {
-            body += .le32(item.data.count) + .le32(item.key) + .le32(item.type) + item.data
+            body += [UInt8].le32s(item.data.count, item.key, item.type) + item.data
             if item.data.count % 2 == 1 { body.append(0) }
         }
         var out = header

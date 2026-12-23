@@ -115,6 +115,8 @@ extension Array where Element == UInt8 {
         [UInt8(value & 255), UInt8(value >> 8 & 255), UInt8(value >> 16 & 255), UInt8(value >> 24 & 255)]
     }
 
+    static func le32s(_ values: Int...) -> [UInt8] { values.flatMap { le32($0) } }
+
     static func zeros(_ count: Int) -> [UInt8] { [UInt8](repeating: 0, count: count) }
 
     /// The parts one after another.

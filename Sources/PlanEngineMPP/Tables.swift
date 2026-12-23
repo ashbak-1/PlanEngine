@@ -394,7 +394,7 @@ struct CustomFieldDefinition {
     static func block(names: [Int: String], rows: [[UInt8]]) -> [UInt8] {
         var index: [UInt8] = [], text: [UInt8] = []
         for field in names.keys.sorted() {
-            index += .le32(field) + .le32(8 + names.count * 8 + text.count)
+            index += [UInt8].le32s(field, 8 + names.count * 8 + text.count)
             text += .text(names[field] ?? "")
         }
         let size = 8 + index.count + text.count, empty: [UInt8] = .joined(.le32(8), .le32(8), .le32(0))
