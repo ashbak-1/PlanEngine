@@ -163,7 +163,10 @@ public struct PlanTask: Identifiable, Hashable, Sendable {
     public var outlineLevel: Int
     public var type: TaskType
     public var isEffortDriven: Bool
-    public var duration: PlanDuration
+    public var duration: PlanDuration {
+        // A new length moves the finish a manual task was given.
+        didSet { if duration.minutes != oldValue.minutes { manualFinish = nil } }
+    }
     /// Project's Milestone flag. A zero-length task is drawn as a milestone either way.
     public var isMilestone: Bool
     public var priority: Int
@@ -183,6 +186,9 @@ public struct PlanTask: Identifiable, Hashable, Sendable {
     /// An inactive task stays in the plan but its progress cannot be edited (SPEC 6.12).
     public var isActive: Bool
     public var manualStart: WallTime?
+    /// The finish a manually scheduled task was given with its start. Nil, or once it has
+    /// started, it finishes where its duration ends.
+    public var manualFinish: WallTime?
     /// Schedule on the task calendar only, not the resources' (SPEC 6.6).
     public var ignoresResourceCalendars: Bool
     /// Added to the early start by levelling (SPEC 6.10, 7.1).
@@ -248,6 +254,7 @@ public struct PlanTask: Identifiable, Hashable, Sendable {
         self.isManual = false
         self.isActive = true
         self.manualStart = nil
+        self.manualFinish = nil
         self.ignoresResourceCalendars = false
         self.levelingDelay = PlanDuration(minutes: 0, unit: .days, isElapsed: true)
         self.fixedCost = 0
@@ -613,10 +620,20 @@ public struct Assignment: Identifiable, Hashable, Sendable {
 
 /// Something the reader dropped or approximated, or the scheduler had to work around.
 public struct PlanWarning: Hashable, Sendable, CustomStringConvertible {
-    public var message: String
+    public enum Kind: Hashable, Sendable {
+        case other
+        /// A link into `successor` names a task that isn't in the plan, or the task itself.
+        case unknownPredecessor(Int, successor: Int)
+        /// The link is part of a loop.
+        case loop(predecessor: Int, successor: Int)
+    }
 
-    public init(_ message: String) {
+    public var message: String
+    public var kind: Kind
+
+    public init(_ message: String, kind: Kind = .other) {
         self.message = message
+        self.kind = kind
     }
 
     public var description: String { message }
@@ -645,6 +662,8 @@ public struct Project: Hashable, Sendable {
     public var minutesPerWeek: Int
     public var daysPerMonth: Int
     public var honorConstraints: Bool
+    /// "Split in-progress tasks": what is left of a started task waits for its predecessors (SPEC 6.5).
+    public var splitsInProgressTasks: Bool
     /// Days.
     public var criticalSlackLimit: Int
     /// Every chain ends critical: a task without successors finishes late on its early finish (SPEC 6.8).
@@ -680,6 +699,7 @@ public struct Project: Hashable, Sendable {
         self.minutesPerWeek = 2400
         self.daysPerMonth = 20
         self.honorConstraints = true
+        self.splitsInProgressTasks = true
         self.criticalSlackLimit = 0
         self.multipleCriticalPaths = false
         self.currencySymbol = "$"

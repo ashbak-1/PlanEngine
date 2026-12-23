@@ -184,6 +184,7 @@ If no working time is found within 10 years of t, the calendar is treated as
 | `CalendarUID` | `calendarUID` |
 | `DefaultStartTime`, `DefaultFinishTime` | `defaultStartTime`, `defaultFinishTime` (minutes from midnight) |
 | `MinutesPerDay`, `MinutesPerWeek`, `DaysPerMonth` | same names |
+| `SplitsInProgressTasks` | `splitsInProgressTasks` (6.5); missing is true |
 | `HonorConstraints` | the opposite of `honorConstraints`: 1 is false (6.4); missing is true |
 | `CriticalSlackLimit` | `criticalSlackLimit` in days (default 0) |
 | `CurrencySymbol` | `currencySymbol` |
@@ -561,6 +562,14 @@ A deadline limits the late finish: LF ≤ deadline. It never moves the task.
 - Actual finish set (or 100%): ES = actual start (or ES as calculated),
   EF = actual finish (or ES + d). Links and constraints do not move it.
 - Actual start set and less than 100%: ES = actual start, EF = ES + d.
+- **Split in-progress tasks** (`splitsInProgressTasks`, on by default): once some of a started
+  task is done (more than 0%), what is left of it waits for its own finish-to-start and
+  start-to-start links. When they let it go on later than its progress has reached, the task gets
+  a split there, as long as the wait; the split follows the predecessor when that moves again. A
+  finish-driven link, a link on a summary above (X-023 Task 13) and an actual start with 0% done
+  don't split it. A predecessor's late finish is then where what is left starts. Microsoft
+  describes the option as rescheduling "remaining duration and work when a task slips, or when
+  it reports progress ahead of schedule"; the T cases ask Project for the details [verify].
 - Setting % complete above 0 in the app sets actual start to the current
   start; setting 100% also sets actual finish to the current finish;
   setting 0% clears both.
@@ -650,8 +659,9 @@ LF = project finish. In reverse topological order:
 ### 6.9 Manually scheduled tasks
 
 A manual task keeps the start it was given (`manualStart`) whatever its links
-and constraints say; its finish is that start plus its duration on its
-calendars (6.6). Its successors are scheduled from it as usual, and its late
+and constraints say; its finish is the one it was given with it (`manualFinish`,
+from the file's `Finish`), or that start plus its duration on its calendars (6.6)
+when it was given none or its duration has been edited since. Its successors are scheduled from it as usual, and its late
 dates and slack are calculated as for any task, so slack can be negative.
 Actual dates override as in 6.5. A task switched to manual keeps its current
 start; switched back to automatic it is scheduled normally again.

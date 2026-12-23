@@ -72,6 +72,7 @@ struct TaskFacts {
     let deadline: WallTime?
     let start: WallTime
     let manualStart: WallTime?
+    let manualFinish: WallTime?
     let actualStart: WallTime?
     let actualFinish: WallTime?
     let percentComplete: Int
@@ -80,6 +81,7 @@ struct TaskFacts {
     let isFinished: Bool
     /// The duration plus the stops a split puts inside it (SPEC 6.15).
     let span: Int
+    let splits: [TaskSplit]
 
     init(_ task: PlanTask) {
         duration = task.duration
@@ -87,6 +89,7 @@ struct TaskFacts {
         deadline = task.deadline
         start = task.start
         manualStart = task.manualStart
+        manualFinish = task.manualFinish
         actualStart = task.actualStart
         actualFinish = task.actualFinish
         percentComplete = task.percentComplete
@@ -94,6 +97,7 @@ struct TaskFacts {
         isManual = task.isManual
         isFinished = task.isFinished
         span = SchedulingRun.span(task)
+        splits = task.splits
     }
 }
 
@@ -188,6 +192,10 @@ struct SchedulingRun {
     /// Where an inactive task's successors see it: a zero-length task placed by its
     /// own links alone (SPEC 6.12).
     var shadow: [WallTime]
+    /// How long what is left of a started task waits for its predecessors, and how much longer
+    /// that makes it than its own splits do.
+    var stops: [Int?]
+    var stretched: [Int]
 
     init(project: Project) {
         self.project = project
@@ -253,13 +261,16 @@ struct SchedulingRun {
         firstEarlyFinish = Array(repeating: start, count: count)
         finishDriven = Array(repeating: false, count: count)
         shadow = Array(repeating: start, count: count)
+        stops = Array(repeating: nil, count: count)
+        stretched = Array(repeating: 0, count: count)
         incoming = Array(repeating: [], count: count)
         outgoing = Array(repeating: [], count: count)
 
         for (succ, task) in project.tasks.enumerated() {
             for link in task.predecessors {
                 guard let pred = indexByUID[link.predecessorUID], pred != succ else {
-                    warnings.append(PlanWarning("A link into “\(task.name)” points at a task that is not in the plan or at the task itself; it is ignored."))
+                    warnings.append(PlanWarning("A link into “\(task.name)” points at a task that is not in the plan or at the task itself; it is ignored.",
+                                                kind: .unknownPredecessor(link.predecessorUID, successor: task.uid)))
                     continue
                 }
                 let linkIndex = links.count
@@ -329,7 +340,8 @@ struct SchedulingRun {
                     droppedAny = true
                     let predName = project.tasks[link.pred].name
                     let succName = project.tasks[link.succ].name
-                    warnings.append(PlanWarning("The link from “\(predName)” to “\(succName)” is part of a loop and is ignored when scheduling."))
+                    warnings.append(PlanWarning("The link from “\(predName)” to “\(succName)” is part of a loop and is ignored when scheduling.",
+                                                kind: .loop(predecessor: project.tasks[link.pred].uid, successor: project.tasks[link.succ].uid)))
                 }
             }
             if !droppedAny { break }
@@ -383,7 +395,42 @@ struct SchedulingRun {
     func minutes(_ task: Int) -> Int { facts[task].duration.minutes }
 
     /// The duration plus the stops a split puts inside it (SPEC 6.15).
-    func span(_ task: Int) -> Int { facts[task].span }
+    func span(_ task: Int) -> Int { facts[task].span + stretched[task] }
+
+    /// The minutes of a started task its % complete says are done.
+    func done(_ task: Int) -> Int { Int((Double(minutes(task)) * Double(facts[task].percentComplete) / 100).rounded()) }
+
+    /// Working minutes from a started task's start to where what is left of it starts, stops counted.
+    /// `own` leaves out the stop at that very point.
+    func reached(_ task: Int, own: Bool = false) -> Int {
+        let done = done(task)
+        let before = facts[task].splits.reduce(0) { $0 + ($1.offset < done ? $1.length : 0) }
+        return own ? done + before : done + before + (stops[task] ?? facts[task].splits.reduce(0) { $0 + ($1.offset == done ? $1.length : 0) })
+    }
+
+    /// What is left of a started task waits for its predecessors, which splits it where its
+    /// progress has got to (SPEC 6.5). `floor` is where its links let it start.
+    mutating func splitInProgress(_ task: Int, from start: WallTime, floor: WallTime?) {
+        stops[task] = nil
+        stretched[task] = 0
+        let item = facts[task]
+        guard project.splitsInProgressTasks, project.scheduleFromStart, let floor, !item.isFinished, item.percentComplete > 0,
+              minutes(task) > 0, !item.duration.isElapsed else { return }
+        let clock = taskClock[task].parts[0]
+        let gap = clock.workingMinutes(from: finish(of: task, from: start, working: reached(task, own: true)), to: floor)
+        guard gap > 0 else { return }
+        let had = reached(task) - reached(task, own: true)
+        stops[task] = gap
+        stretched[task] = gap - had
+        taskClock[task].gaps = span(task) - minutes(task)
+    }
+
+    /// The task's splits, with the one that waiting for its predecessors makes.
+    func splits(of task: Int) -> [TaskSplit] {
+        guard let stop = stops[task] else { return facts[task].splits }
+        let done = done(task)
+        return (facts[task].splits.filter { $0.offset != done } + [TaskSplit(offset: done, length: stop)]).sorted { $0.offset < $1.offset }
+    }
 
     static func span(_ item: PlanTask) -> Int {
         let length = item.duration.minutes
@@ -470,8 +517,8 @@ struct SchedulingRun {
 
         if !isSummary[task] && item.isManual {
             var es = item.manualStart ?? item.start
-            var ef = finish(of: task, from: es)
-            if let actual = item.actualStart {
+            var ef = item.manualFinish.map { max(es, $0) } ?? finish(of: task, from: es)
+            if let actual = item.actualStart, actual != es {
                 es = actual
                 ef = finish(of: task, from: actual)
             }
@@ -492,6 +539,8 @@ struct SchedulingRun {
             linked = gateLinked[p]
         }
         var finishLinkBeforeStart = false
+        /// The start floor of the task's own links, not of a summary above it (X-023 Task 13).
+        var ownFloor: WallTime? = nil
         for linkIndex in incoming[task] where !ignoredLinks.contains(linkIndex) {
             let entry = links[linkIndex]
             linked = true
@@ -501,8 +550,10 @@ struct SchedulingRun {
             let time = lagTime(entry.link, successor: task)
             let lag = lagMinutes(entry.link, predecessor: entry.pred)
             switch entry.link.type {
-            case .finishToStart: startFloor = SchedulingRun.later(startFloor, time.addWorking(predFinish, lag))
-            case .startToStart: startFloor = SchedulingRun.later(startFloor, time.addWorking(predStart, lag))
+            case .finishToStart, .startToStart:
+                let limit = time.addWorking(entry.link.type == .finishToStart ? predFinish : predStart, lag)
+                startFloor = SchedulingRun.later(startFloor, limit)
+                ownFloor = SchedulingRun.later(ownFloor, limit)
             case .finishToFinish:
                 // A lead ends at the end of working time, not at the next start (S-001).
                 let moved = time.addWorking(predFinish, lag)
@@ -611,6 +662,7 @@ struct SchedulingRun {
             es = lateStart[task]
         }
         if let actual = item.actualStart {
+            splitInProgress(task, from: actual, floor: ownFloor)
             es = actual
             ef = finish(of: task, from: actual)
         }
@@ -732,8 +784,7 @@ struct SchedulingRun {
                     if !isSummary[succ] && next.actualStart != nil {
                         // A started successor needs its predecessor by the time its own
                         // progress reaches (X-006 Task 3, X-028 Task 17).
-                        let done = Int((Double(span(succ)) * Double(next.percentComplete) / 100).rounded())
-                        from = normalizedStart(of: succ, finish(of: succ, from: earlyStart[succ], working: done))
+                        from = normalizedStart(of: succ, finish(of: succ, from: earlyStart[succ], working: reached(succ)))
                         // A started milestone still has until its late finish (run 1: X-002 Task 21, X-014 Task 14).
                         if minutes(succ) == 0 { from = max(lateFinish[succ], earlyFinish[succ]) }
                     } else if !isSummary[succ] && next.levelingDelay.minutes > 0 && !next.isManual {
@@ -939,6 +990,7 @@ struct SchedulingRun {
         let limit = project.criticalSlackLimit * project.minutesPerDay
         for task in 0..<count {
             project.tasks[task].isSummary = isSummary[task]
+            if stops[task] != nil { project.tasks[task].splits = splits(of: task) }
             project.tasks[task].earlyStart = shownEarlyStart[task] ?? earlyStart[task]
             project.tasks[task].earlyFinish = shownEarlyFinish[task] ?? earlyFinish[task]
             project.tasks[task].lateStart = lateStart[task]
