@@ -39,7 +39,7 @@ enum MadeUpBlank {
     private static func map(_ kinds: Kinds, from start: Int = 0) -> (bytes: [UInt8], places: [Int: Int], length: Int) {
         var bytes: [UInt8] = [], places: [Int: Int] = [:], at = start, known: Set<Int> = []
         func add(_ field: Int, _ kind: Int, _ offset: Int) {
-            bytes += .zeros(4) + .le16(offset) + .zeros(6) + .le32(field) + .zeros(4) + .le16(kind) + .zeros(6)
+            bytes += .joined(.zeros(4), .le16(offset), .zeros(6), .le32(field), .zeros(4), .le16(kind), .zeros(6))
             known.insert(field)
         }
         for field in numbers(kinds.flags) { add(field, FieldMap.flag, 65535) }
@@ -120,11 +120,15 @@ extension CompoundFile {
         var header: [UInt8] = [0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1] + .zeros(16)
         header += .joined(.le16(0x3E), .le16(3), .le16(0xFFFE), .le16(9), .le16(6), .zeros(10))
         header += .joined(.le32(1), .le32(0), .le32(0), .le32(4096), .le32(0xFFFF_FFFE), .le32(0), .le32(0xFFFF_FFFE), .le32(0))
-        header += .le32(1) + [UInt8](repeating: 255, count: 108 * 4)
+        let unused: [UInt8] = [UInt8](repeating: 255, count: 108 * 4)
+        header += .joined(.le32(1), unused)
         var directory: [UInt8] = .text("Root Entry")
-        directory += .zeros(64 - directory.count) + .le16(22) + [5, 1] + [UInt8](repeating: 255, count: 12) + .zeros(36) + .le32(0xFFFF_FFFE) + .zeros(8)
+        let kind: [UInt8] = [5, 1], links: [UInt8] = [UInt8](repeating: 255, count: 12)
+        directory += .zeros(64 - directory.count)
+        directory += .joined(.le16(22), kind, links, .zeros(36), .le32(0xFFFF_FFFE), .zeros(8))
         directory += .zeros(512 - directory.count)
-        let table: [UInt8] = .le32(0xFFFF_FFFE) + .le32(0xFFFF_FFFD) + [UInt8](repeating: 255, count: 504)
+        let free: [UInt8] = [UInt8](repeating: 255, count: 504)
+        let table: [UInt8] = .joined(.le32(0xFFFF_FFFE), .le32(0xFFFF_FFFD), free)
         return try! CompoundFile(header + directory + table)
     }
 }

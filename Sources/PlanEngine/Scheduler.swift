@@ -78,6 +78,7 @@ struct TaskFacts {
     let percentComplete: Int
     let levelingDelay: PlanDuration
     let isManual: Bool
+    let isFixedDuration: Bool
     let isFinished: Bool
     /// The duration plus the stops a split puts inside it (SPEC 6.15).
     let span: Int
@@ -95,6 +96,7 @@ struct TaskFacts {
         percentComplete = task.percentComplete
         levelingDelay = task.levelingDelay
         isManual = task.isManual
+        isFixedDuration = task.type == .fixedDuration
         isFinished = task.isFinished
         span = SchedulingRun.span(task)
         splits = task.splits
@@ -415,17 +417,22 @@ struct SchedulingRun {
     }
 
     /// What is left of a started task waits for its predecessors, which splits it where its
-    /// progress has got to (SPEC 6.5). `floor` is where its links let it start.
-    mutating func splitInProgress(_ task: Int, from start: WallTime, floor: WallTime?) {
+    /// progress has got to (SPEC 6.5). `floor` is where its links let it start, `finishFloor`
+    /// where its links and its date want it to finish.
+    mutating func splitInProgress(_ task: Int, from start: WallTime, floor: WallTime?, finishFloor: WallTime?) {
         stops[task] = nil
         stretched[task] = 0
         let item = facts[task]
-        guard project.splitsInProgressTasks, project.scheduleFromStart, let floor, !item.isFinished, item.percentComplete > 0,
-              minutes(task) > 0, !item.duration.isElapsed else { return }
+        guard project.splitsInProgressTasks, project.scheduleFromStart, floor != nil || finishFloor != nil, !item.isFinished, item.percentComplete > 0,
+              !item.isFixedDuration, minutes(task) > 0, !item.duration.isElapsed else { return }
         let clock = taskClock[task].parts[0]
-        let gap = clock.workingMinutes(from: finish(of: task, from: start, working: reached(task, own: true)), to: floor)
-        guard gap > 0 else { return }
         let had = reached(task) - reached(task, own: true)
+        var gap = floor.map { clock.workingMinutes(from: finish(of: task, from: start, working: reached(task, own: true)), to: $0) } ?? 0
+        if gap <= 0 { gap = had }
+        if let finishFloor {
+            gap += max(0, clock.workingMinutes(from: finish(of: task, from: start, working: span(task) + gap - had), to: finishFloor))
+        }
+        guard gap != had else { return }
         stops[task] = gap
         stretched[task] = gap - had
         taskClock[task].gaps = span(task) - minutes(task)
@@ -514,6 +521,11 @@ struct SchedulingRun {
                 spanStart = min(spanStart, earlyStart[kid])
                 spanFinish = max(spanFinish, earlyFinish[kid])
             }
+            // A manually scheduled summary counts with its own dates too, whatever its subtasks'.
+            for kid in kids where isSummary[kid] && facts[kid].isManual {
+                if let own = facts[kid].manualStart { spanStart = min(spanStart, own) }
+                if let own = facts[kid].manualFinish { spanFinish = max(spanFinish, own) }
+            }
             earlyStart[task] = spanStart
             earlyFinish[task] = spanFinish
             return
@@ -545,8 +557,8 @@ struct SchedulingRun {
             linked = gateLinked[p]
         }
         var finishLinkBeforeStart = false
-        /// The start floor of the task's own links, not of a summary above it (X-023 Task 13).
-        var ownFloor: WallTime? = nil
+        /// The floors of the task's own links, not of a summary above it (X-023 Task 13).
+        var ownFloor: WallTime? = nil, ownFinish: WallTime? = nil
         for linkIndex in incoming[task] where !ignoredLinks.contains(linkIndex) {
             let entry = links[linkIndex]
             linked = true
@@ -563,10 +575,14 @@ struct SchedulingRun {
             case .finishToFinish:
                 // A lead ends at the end of working time, not at the next start (S-001).
                 let moved = time.addWorking(predFinish, lag)
-                let limit = lag < 0 && minutes(task) > 0 ? time.previousWorkingEnd(moved) : moved
+                let limit = lag < 0 ? time.previousWorkingEnd(moved) : moved
                 finishFloor = SchedulingRun.later(finishFloor, limit)
+                ownFinish = SchedulingRun.later(ownFinish, limit)
                 if !isSummary[task] && start(of: task, toFinishAt: limit) < planStart { finishLinkBeforeStart = true }
-            case .startToFinish: finishFloor = SchedulingRun.later(finishFloor, time.addWorking(predStart, lag))
+            case .startToFinish:
+                let limit = time.addWorking(predStart, lag)
+                finishFloor = SchedulingRun.later(finishFloor, limit)
+                ownFinish = SchedulingRun.later(ownFinish, limit)
             }
         }
         let kind = item.constraint.kind
@@ -589,7 +605,9 @@ struct SchedulingRun {
         // would start before it; other links may start a task before the project does
         // (X-010 Task 19, S-021 Task C, against X-012 Task 17).
         // From the finish, nothing starts before the plan (S-020, S-022 Task B).
-        if !linked || finishLinkBeforeStart || !project.scheduleFromStart { startFloor = SchedulingRun.later(startFloor, planStart) }
+        // A task of its own with an earliest date is placed by the date, even before the project starts.
+        let placedByDate = !linked && date != nil && (kind == .startNoEarlierThan || kind == .finishNoEarlierThan)
+        if (!linked && !placedByDate) || finishLinkBeforeStart || !project.scheduleFromStart { startFloor = SchedulingRun.later(startFloor, planStart) }
         if kind == .startNoEarlierThan, let date { startFloor = SchedulingRun.later(startFloor, date) }
 
         var es: WallTime
@@ -669,9 +687,12 @@ struct SchedulingRun {
             es = lateStart[task]
         }
         if let actual = item.actualStart {
-            splitInProgress(task, from: actual, floor: ownFloor)
+            if kind == .finishNoEarlierThan, let date { ownFinish = SchedulingRun.later(ownFinish, date) }
+            splitInProgress(task, from: actual, floor: ownFloor, finishFloor: ownFinish)
             es = actual
             ef = finish(of: task, from: actual)
+            // It finishes at the very time asked for when no working time lies in between.
+            if let ownFinish, ownFinish > ef, taskClock[task].base.workingMinutes(from: ef, to: ownFinish) == 0 { ef = ownFinish }
         }
         if let actual = item.actualFinish {
             ef = actual
@@ -705,6 +726,7 @@ struct SchedulingRun {
     // MARK: Backward pass (SPEC 6.7)
 
     mutating func backwardPass() {
+        var manualCeiling = [WallTime?](repeating: nil, count: count)
         for task in 0..<count {
             rollupFinishCeiling[task] = projectFinish
             rollupScheduledCeiling[task] = projectFinish
@@ -720,11 +742,13 @@ struct SchedulingRun {
             if node < count && isSummary[node] {
                 let kids = rollupChildren(node)
                 guard let first = kids.first else { continue }
-                var spanStart = lateStart[first]
-                var spanFinish = lateFinish[first]
+                // A manually scheduled subtask counts by its own dates, not by its late ones.
+                func stays(_ kid: Int) -> Bool { project.scheduleFromStart && facts[kid].isManual && !isSummary[kid] }
+                var spanStart = stays(first) ? earlyStart[first] : lateStart[first]
+                var spanFinish = stays(first) ? earlyFinish[first] : lateFinish[first]
                 for kid in kids.dropFirst() {
-                    spanStart = min(spanStart, lateStart[kid])
-                    spanFinish = max(spanFinish, lateFinish[kid])
+                    spanStart = min(spanStart, stays(kid) ? earlyStart[kid] : lateStart[kid])
+                    spanFinish = max(spanFinish, stays(kid) ? earlyFinish[kid] : lateFinish[kid])
                 }
                 lateStart[node] = spanStart
                 lateFinish[node] = spanFinish
@@ -808,13 +832,19 @@ struct SchedulingRun {
                         let delayClock = next.levelingDelay.isElapsed ? clocks.elapsed : taskClock[succ].base
                         from = delayClock.addWorking(from, -next.levelingDelay.minutes)
                     }
-                    limitFinish(time.addWorking(from, -lag))
+                    var limit = time.addWorking(from, -lag)
+                    if node < count, !isSummary[succ], next.actualStart != nil, next.isFixedDuration, project.scheduleFromStart {
+                        // One of fixed duration was not split for this task, so it is not late for it.
+                        limit = max(limit, earlyFinish[task])
+                    }
+                    limitFinish(limit)
                 case .finishToFinish:
                     limitFinish(time.addWorking(succFinish, -lag))
                 case .startToStart, .startToFinish:
                     // Only a task still to start is held by its start, and a summary does
                     // not pass the limit to its subtasks (X-021 Task 4, X-026 Task 7).
                     if node >= count || (started && project.scheduleFromStart) { continue }
+                    if item.constraint.kind == .finishNoEarlierThan && project.scheduleFromStart { continue }
                     if entry.link.type == .startToStart && !isSummary[succ] && next.actualStart != nil { continue }
                     if lag < 0 && project.scheduleFromStart {
                         // After a lead only the successor's late finish counts (X-009 Task 5, X-012 Task 24, X-007 Task 18).
@@ -845,6 +875,19 @@ struct SchedulingRun {
                 }
             }
             if let deadline = item.deadline { limitFinish(deadline) }
+            // A subtask of a manually scheduled summary that nothing follows is due by the
+            // summary's own finish, or by its own when a manual one is already past it.
+            var due = parent[task].flatMap { manualCeiling[$0] }
+            if node >= count {
+                if item.isManual, project.scheduleFromStart, let own = item.manualFinish { due = SchedulingRun.earlier(due, own) }
+                manualCeiling[task] = due
+            } else if let due, !limited, startCeiling == nil {
+                if item.isManual {
+                    limitFinish(max(due, earlyFinish[task]))
+                } else if item.constraint.kind == .asSoonAsPossible {
+                    limitFinish(due)
+                }
+            }
 
             if node >= count {
                 rollupFinishCeiling[task] = finishCeiling
@@ -917,6 +960,11 @@ struct SchedulingRun {
             if let ceiling = startCeiling, ceiling < lateBegin {
                 lateBegin = ceiling
                 if finishDate.map({ start(of: task, toFinishAt: $0) }) != ceiling { lateEnd = finish(of: task, from: ceiling) }
+            }
+            if item.isManual && project.scheduleFromStart {
+                // It stays where it was put, so it is never late (real plans).
+                if lateEnd < earlyFinish[task] { lateEnd = earlyFinish[task] }
+                if lateBegin < earlyStart[task] { lateBegin = earlyStart[task] }
             }
             if started { lateBegin = earlyStart[task] }
             lateStart[task] = lateBegin
@@ -1036,7 +1084,9 @@ struct SchedulingRun {
             let finishSlack = time.workingMinutes(from: slackFinish, to: lateFinish[task])
             // A started task's slack is at its finish; its start has happened (K-010, K-019).
             let started = item.actualStart != nil && item.actualFinish == nil
-            var total = started ? finishSlack : linkedStart[task] != nil ? startSlack : min(startSlack, finishSlack)
+            // A manual one may start or finish outside working time, so its finish counts too.
+            let atFinish = started || item.isManual && project.scheduleFromStart
+            var total = atFinish ? finishSlack : linkedStart[task] != nil ? startSlack : min(startSlack, finishSlack)
             if started {
                 // Shown no earlier than the actual start plus the duration (K-010: −6 hours of
                 // slack, late finish shown at the early finish).
@@ -1141,10 +1191,20 @@ struct SchedulingRun {
             // critical by its own slack (answer key: 48 of 49 summaries' slack, all 203
             // summaries' critical flags; K-014: 16 hours, not its subtask's 0).
             let summaryTime = taskClock[task].base
-            let finishRoom = summaryTime.workingMinutes(from: earlyFinish[task], to: lateFinish[task])
+            // A manually scheduled summary's is measured on the dates it was given.
+            let own = facts[task].isManual && project.scheduleFromStart ? facts[task] : nil
+            let ownStart = own?.manualStart ?? earlyStart[task]
+            let ownFinish = own?.manualFinish ?? earlyFinish[task]
+            let ownLateStart = own?.manualStart.map { max(lateStart[task], $0) } ?? lateStart[task]
+            let ownLateFinish = own?.manualFinish.map { max(lateFinish[task], $0) } ?? lateFinish[task]
+            if own != nil {
+                project.tasks[task].lateStart = ownLateStart
+                project.tasks[task].lateFinish = ownLateFinish
+            }
+            let finishRoom = summaryTime.workingMinutes(from: ownFinish, to: ownLateFinish)
             // Once a subtask has started, only its finish counts, as for a task (X-005 Task 8).
-            let summarySlack = !project.scheduleFromStart ? 0 : kids.contains { project.tasks[$0].actualStart != nil } ? finishRoom
-                : min(summaryTime.workingMinutes(from: earlyStart[task], to: lateStart[task]), finishRoom)
+            let summarySlack = !project.scheduleFromStart || own != nil && kids.allSatisfy({ project.tasks[$0].actualFinish != nil }) ? 0 : kids.contains { project.tasks[$0].actualStart != nil } ? finishRoom
+                : min(summaryTime.workingMinutes(from: ownStart, to: ownLateStart), finishRoom)
             let summaryFree = freeRoom(task, on: summaryTime)
             project.tasks[task].totalSlack = summarySlack
             project.tasks[task].freeSlack = max(0, min(summaryFree ?? summarySlack, summarySlack))
@@ -1178,7 +1238,9 @@ struct SchedulingRun {
             // and short of 100% until all of it is done (run 1: X-026 Task 15).
             let percent = allFinished && !leaves.isEmpty ? 100 : total > 0 ? min(99, Int(rounding: weighted / total)) : 0
             project.tasks[task].percentComplete = percent
-            project.tasks[task].isCritical = percent < 100 && summarySlack <= limit
+            // One whose subtasks overrun the dates it was given is never critical.
+            let overrun = own != nil && (earlyFinish[task] > ownFinish || earlyStart[task] < ownStart)
+            project.tasks[task].isCritical = percent < 100 && summarySlack <= limit && !overrun
             // A started summary's actual start is its start, not its first subtask's
             // (answer key: all 81 started summaries; X-020: 2 March, its child 18 March).
             project.tasks[task].actualStart = startedDates.isEmpty ? nil : project.tasks[task].start

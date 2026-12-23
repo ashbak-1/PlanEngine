@@ -57,7 +57,8 @@ rules were never tuned on: 12 to 50 tasks each, with every constraint type,
 several links on one task, plans scheduled from their finish or starting in the
 middle of a day, manual tasks, deadlines, baselines, progress, duration edits
 and levelling. Family **T** is 9 small plans for rules Project hasn't confirmed yet
-(SPEC 6.5). The first comparison is reported as it comes out, before any
+(SPEC 6.5), and family **G** is 10 more for rules seen in real plans (CONFORMANCE 3.16).
+The first comparison is reported as it comes out, before any
 rule is changed, because after that the plans are no longer unseen.
 
 It takes about 15 minutes, 5 of them at the keyboard. The macro is still **2g**,
@@ -69,7 +70,7 @@ so if that version is imported there is nothing to import again.
    Second box: type `H-001`. Check that the log says it was saved.
 3. Run it again. Second box: type `H*`. Leave Project alone until it finishes.
 4. Run it again. Second box: type `T*` (9 plans, under a minute): tasks under way whose
-   predecessor then moves.
+   predecessor then moves. Then once more with `G*` (10 plans).
 5. Run it again. Second box: type `Y*`, and follow "Run 2g" below (6 cases).
 6. Zip the `project` folder and send it. A case the log says failed is fine:
    send the log and the other cases.

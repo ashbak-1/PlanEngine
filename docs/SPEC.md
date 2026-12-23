@@ -531,7 +531,8 @@ For a leaf task with duration d on its calendar:
 2. The parent's gate passes its floors down.
 3. The project start holds only a task without links, its own or its summaries', and one
    an FF link would start before it. Other links may start a task before the project
-   does (X-010 Task 19 and S-021 Task C against X-012 Task 17).
+   does (X-010 Task 19 and S-021 Task C against X-012 Task 17), and so may its own SNET or
+   FNET date when it has no links (real plans; G-005).
 4. Constraint (6.4).
 5. ES = the later of the start floor, moved to working time, and the latest start that
    reaches the finish floor. When the finish floor decides, EF is exactly that floor,
@@ -540,7 +541,8 @@ For a leaf task with duration d on its calendar:
 
 A summary gate takes the same link rules and SNET, MSO, FNET and MFO dates, applied as
 floors that pass down to every child. A roll-up's dates are its children's earliest ES
-and latest EF.
+and latest EF; a manually scheduled summary among them counts with its own dates as well
+(real plans; G-004).
 
 ### 6.4 Constraints
 
@@ -581,9 +583,12 @@ A deadline limits the late finish: LF ≤ deadline. It never moves the task.
 - **Split in-progress tasks** (`splitsInProgressTasks`, on by default): once some of a started
   task is done (more than 0%), what is left of it waits for its own finish-to-start and
   start-to-start links. When they let it go on later than its progress has reached, the task gets
-  a split there, as long as the wait; the split follows the predecessor when that moves again. A
-  finish-driven link, a link on a summary above (X-023 Task 13) and an actual start with 0% done
-  don't split it. A predecessor's late finish is then where what is left starts. Microsoft
+  a split there, as long as the wait; the split follows the predecessor when that moves again.
+  What is left also waits until the task finishes no earlier than its own FF and SF links and its
+  FNET date ask (real plans; G-006, G-008). When no working time lies between its finish and that
+  time, it finishes at exactly that time. A link on a summary above (X-023 Task 13) and an actual
+  start with 0% done don't split it, and progress never splits a fixed-duration task (real plans;
+  G-007, G-009). A predecessor's late finish is then where what is left starts. Microsoft
   describes the option as rescheduling "remaining duration and work when a task slips, or when
   it reports progress ahead of schedule"; the T cases ask Project for the details [verify].
 - Setting % complete above 0 in the app sets actual start to the current
@@ -603,6 +608,9 @@ A deadline limits the late finish: LF ≤ deadline. It never moves the task.
   when its first assignment starts and finishes when its last assignment
   finishes; every assignment runs for the task's duration on its own calendar.
   So a resource on leave pushes the task's finish out.
+- Assignments whose work would take other lengths (6.16) still all run for the task's
+  duration when each was saved at work for all of it: the duration was set by hand and the
+  work spread over it (real plans).
 - For a finish limit (FF, SF links, FNET, MFO, the backward pass) the latest
   start that lets every assignment finish by the limit is used.
 - Elapsed durations ignore all calendars.
@@ -619,22 +627,27 @@ LF = project finish. In reverse topological order:
   forwards and the limit is the next working start (S-011).
 - After an SS or SF link with a lead, only the successor's late finish limits the late
   finish (X-009 Task 5, X-012 Task 24, X-007 Task 18). A started task is not limited by SS
-  or SF links, and a summary does not pass such a limit to its subtasks (X-021 Task 4,
-  X-026 Task 7).
+  or SF links, nor is one with a Finish No Earlier Than date (real plans; G-010), and a
+  summary does not pass such a limit to its subtasks (X-021 Task 4, X-026 Task 7).
 - A finished successor limits nothing (X-005 Task 9, X-021 Task 17). A started one limits an
   FS link by the point its progress has reached (X-006 Task 3, X-028 Task 17), a started
-  milestone by its late finish (run 1: X-002, X-014).
+  milestone by its late finish (run 1: X-002, X-014). One of fixed duration, which was not
+  split, never makes its predecessor late (real plans; G-009).
 - A successor's levelling delay comes off its late start (L-002, V-010).
 - A parent roll-up passes its late ceilings down to every child. A summary's
   Finish No Later Than or Must Finish On date *replaces* the project finish for
   its subtasks where links win, even when it is later (K-012, K-014: a subtask without
   successors finishes late on the summary's date, after the plan's finish).
+- A manually scheduled summary's own finish replaces the project finish for its subtasks that
+  nothing follows and that have no deadline: the automatic ones without a constraint, and the
+  manual ones, down to their own finish (real plans saved since December 2016; ones saved up to
+  November 2016 show no such limit, so Project changed; G-001 to G-004).
 - **Multiple critical paths** (`MultipleCriticalPaths` 1): a task that ends a
   chain (no successors, nor any on a summary above it) has LF = its EF (K-004,
   K-020), so every chain's last task is critical. Plans scheduled from their
   finish ignore the setting.
 - A summary gate's late dates are its children's earliest LS and latest LF,
-  used for links into the summary.
+  used for links into the summary. A manual subtask counts by its own dates (real plans; G-004).
 - Constraints and deadlines (6.4).
 - LS = the earlier of (LF − d) and the start ceiling, with
   LF recomputed as LS + d.
@@ -674,10 +687,19 @@ LF = project finish. In reverse topological order:
 
 ### 6.9 Manually scheduled tasks
 
+In a plan scheduled from its start, a manual task is never late: its late dates are no
+earlier than its own (real plans), and its slack is the slack at its finish, since its start
+need not be in working time.
+
+A manually scheduled **summary** shows its subtasks' span as its dates, and the dates it was
+given beside them. Its late start is no earlier than the start it was given, its late finish no
+earlier than the finish it was given, and its slack is counted from those given dates. It is
+never critical when its subtasks go beyond them (real plans; G-001 to G-004).
+
 A manual task keeps the start it was given (`manualStart`) whatever its links
 and constraints say; its finish is the one it was given with it (`manualFinish`), or that start plus its duration on its calendars (6.6)
 when it was given none or its duration has been edited since. Its successors are scheduled from it as usual, and its late
-dates and slack are calculated as for any task, so slack can be negative.
+dates and slack are otherwise calculated as for any task.
 Actual dates override as in 6.5. A task switched to manual keeps its current
 start; switched back to automatic it is scheduled normally again.
 

@@ -43,7 +43,8 @@ ORDER_OF = {
 }
 # Not in Microsoft's published schema pages; placed after Name as Project 16 writes them:
 # Name, Active, Manual (Project run 1).
-AFTER = {("Task", "Active"): ("Name", 0.3), ("Task", "Manual"): ("Name", 0.6)}
+AFTER = {("Task", "Active"): ("Name", 0.3), ("Task", "Manual"): ("Name", 0.6), ("Task", "ManualStart"): ("Duration", 0.3),
+         ("Task", "ManualFinish"): ("Duration", 0.4), ("Task", "ManualDuration"): ("Duration", 0.5)}
 
 
 class E:
@@ -998,6 +999,101 @@ def t_case(n, item):
         return plan, [("percent", "Build", percent)] + [("percent", f"Paid {name}", "50") for name in ["Start", "End", "Prorated"]]
     return plan, [("percent", "Build", percent)] + [("duration", "Survey", str(int(duration(d)[0]))) for d in durations]
 
+# ---------------------------------------------------------------- G: rules seen in real plans
+
+# Rules found by comparing PlanEngine with plans people had saved with Project. Those plans
+# are private, so these made-up ones ask Project the same questions.
+
+def manual_dates(plan, uid, start, finish, days):
+    """Gives a manually scheduled task its own dates."""
+    plan.extra("task", uid, leaf("Finish", finish), leaf("ManualStart", start), leaf("ManualFinish", finish),
+               leaf("ManualDuration", pt(days * MIN_PER_DAY)))
+
+
+def g_manual_summary(plan, days, last_day):
+    """A manually scheduled stage with subtasks of every kind, beside a longer task."""
+    stage = plan.task("Stage", f"{days}d", manual_start=iso(2))
+    manual_dates(plan, stage, iso(2), iso(last_day, 17), days)
+    draft = plan.task("Draft", "2d", level=2)
+    review = plan.task("Review", "2d", level=2)
+    plan.link(review, draft)
+    plan.task("Print", "1d", level=2, constraint="SNET", cdate=iso(4))
+    visit = plan.task("Visit", "2d", level=2, manual_start=iso(3))
+    manual_dates(plan, visit, iso(3), iso(4, 17), 2)
+    notes = plan.task("Notes", "1d", level=2)
+    outside = plan.task("Outside", "15d")
+    follow = plan.task("Follow-up", "1d")
+    plan.link(follow, notes)
+    plan.link(follow, outside)
+
+
+def g_case(n):
+    plan, actions = Plan(f"G-{n:03d}"), []
+    if n == 1:
+        text = "a manual summary that covers its subtasks"
+        g_manual_summary(plan, 10, 13)
+    elif n == 2:
+        text = "a manual summary its subtasks overrun"
+        g_manual_summary(plan, 1, 2)
+    elif n == 3:
+        text = "a manual summary its subtasks overrun; one started"
+        g_manual_summary(plan, 1, 2)
+        actions = [("percent", "Draft", "50")]
+    elif n == 4:
+        text = "a manual summary inside an automatic one; and an automatic one with only manual subtasks"
+        plan.task("Programme", "1d")
+        stage = plan.task("Stage", "8d", level=2, manual_start=iso(2))
+        manual_dates(plan, stage, iso(2), iso(11, 17), 8)
+        plan.task("Draft", "3d", level=3)
+        plan.task("Workshops", "1d", level=2)
+        for name, day in [("First", 4), ("Second", 6)]:
+            uid = plan.task(name, "1d", level=3, manual_start=iso(day))
+            manual_dates(plan, uid, iso(day), iso(day, 17), 1)
+        plan.task("Outside", "15d")
+    elif n == 5:
+        text = "earliest dates before the plan starts"
+        plan.task("Finish early", "2d", constraint="FNET", cdate=iso(25, 17, month=2))
+        plan.task("Start early", "2d", constraint="SNET", cdate=iso(24, month=2))
+        plan.task("Finish on the first day", "4d", constraint="FNET", cdate=iso(3, 17))
+        first = plan.task("First", "1d")
+        after = plan.task("Linked", "4d", constraint="FNET", cdate=iso(3, 17))
+        plan.link(after, first)
+    elif n in (6, 7, 8):
+        kinds = {6: ("fixed units", 0), 7: ("fixed duration", 1), 8: ("fixed work", 2)}
+        name, type_ = kinds[n]
+        text = f"finish dates and links asked of started tasks; {name}"
+        survey = plan.task("Survey", "8d")
+        report = plan.task("Report", "4d", type_=type_)
+        plan.link(report, survey, "FF")
+        plan.task("Watch", "4d", type_=type_, constraint="FNET", cdate=iso(12, 17))
+        both = plan.task("Both", "4d", type_=type_)
+        plan.link(both, survey, "FF", "1d")
+        half = plan.task("Permit", "2d")
+        plan.link(both, half)
+        plan.task("Outside", "15d")
+        actions = [("percent", name, "50") for name in ["Report", "Watch", "Both"]] + [("duration", "Survey", str(11 * MIN_PER_DAY))]
+    elif n == 9:
+        text = "a fixed-duration task under way whose predecessor slips"
+        survey = plan.task("Survey", "3d")
+        build = plan.task("Build", "5d", type_=1)
+        plan.link(build, survey)
+        plan.task("Outside", "15d")
+        actions = [("percent", "Build", "40"), ("duration", "Survey", str(6 * MIN_PER_DAY))]
+    else:
+        text = "start links from a Finish No Earlier Than task; its slack"
+        early = plan.task("Early", "3d", constraint="FNET", cdate=iso(5, 17))
+        gate = plan.task("Gate", "0d", constraint="FNET", cdate=iso(5, 17))
+        beside = plan.task("Beside", "10d")
+        plan.link(beside, early, "SS")
+        plan.link(beside, gate, "SS")
+        plain = plan.task("Plain", "3d")
+        plan.link(beside, plain, "SS")
+        plan.task("Outside", "15d")
+    return plan, actions, text
+
+
+G_COUNT = 10
+
 # ---------------------------------------------------------------- H: hold-out plans
 
 H_COUNT = 100
@@ -1180,6 +1276,10 @@ def build():
         plan, actions = t_case(n, item)
         add(plan, actions, "progress ahead of its predecessors: " + item[0])
     summary.append(("T", len(OUT_OF_SEQUENCE), 0))
+    for n in range(1, G_COUNT + 1):
+        plan, actions, text = g_case(n)
+        add(plan, actions, text)
+    summary.append(("G", G_COUNT, 0))
     for seed in range(1, H_COUNT + 1):
         plan, actions = h_case(seed)
         add(plan, actions, f"hold-out random plan, seed {seed}, {len(plan.tasks)} tasks")
@@ -1194,7 +1294,8 @@ def build():
     lines = ["# Conformance cases", "", "Written by `Tools/conformance/generate.py`; do not edit.", "",
              "| Area | Cases | Value pairs covered |", "|---|---|---|"]
     kinds = {"X": "random plans", "F": "one formula each", "Y": "interactive (recurring task dialog)",
-             "P": "two inserted plans each", "T": "progress ahead of its predecessors", "H": "hold-out random plans"}
+             "P": "two inserted plans each", "T": "progress ahead of its predecessors", "G": "rules seen in real plans",
+             "H": "hold-out random plans"}
     for name, cases, pairs in summary:
         lines.append(f"| {name} | {cases} | {'all ' + str(pairs) if pairs else kinds[name]} |")
     lines += ["", f"Total: {sum(s[1] for s in summary)} cases.", ""]

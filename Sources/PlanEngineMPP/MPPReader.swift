@@ -379,7 +379,10 @@ private struct Building {
         out.add("LateStart", row.date(TaskField.lateStart))
         out.add("LateFinish", row.date(TaskField.lateFinish))
         out.add("FreeSlack", row.int(TaskField.freeSlack))
-        if let start = row.int(TaskField.startSlack), let finish = row.int(TaskField.finishSlack) { out.add("TotalSlack", min(start, finish)) }
+        if let start = row.int(TaskField.startSlack), let finish = row.int(TaskField.finishSlack) {
+            // Only its finish can still move once a task has started.
+            out.add("TotalSlack", row.date(TaskField.actualStart) != nil ? finish : min(start, finish))
+        }
         if isManual {
             // What the user gave, which can differ from where Project has the task.
             out.add("ManualStart", row.date(TaskField.manualStart))
