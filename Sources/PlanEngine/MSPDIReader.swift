@@ -31,7 +31,7 @@ public enum MSPDIReader {
     static let projectOwned: Set<String> = [
         "SaveVersion", "Name", "Title", "ScheduleFromStart", "StartDate", "FinishDate", "StatusDate",
         "CalendarUID", "DefaultStartTime", "DefaultFinishTime", "MinutesPerDay", "MinutesPerWeek",
-        "DaysPerMonth", "HonorConstraints", "CriticalSlackLimit", "MultipleCriticalPaths", "CurrencySymbol",
+        "DaysPerMonth", "HonorConstraints", "SplitsInProgressTasks", "CriticalSlackLimit", "MultipleCriticalPaths", "CurrencySymbol",
         "Calendars", "Tasks", "Resources", "Assignments", "CurrentDate", "BaselineForEarnedValue", "DefaultTaskEVMethod",
     ]
     static let calendarOwned: Set<String> = ["UID", "Name", "IsBaseCalendar", "BaseCalendarUID", "WeekDays", "Exceptions", "WorkWeeks"]
@@ -140,6 +140,7 @@ private struct Reading {
         // Project's XML holds the opposite of the setting: with 1 in the file links win over
         // constraint dates, with 0 the dates win (answer key: S-008, S-014, X-002 Task 30).
         project.honorConstraints = !(root.bool("HonorConstraints") ?? false)
+        project.splitsInProgressTasks = root.bool("SplitsInProgressTasks") ?? true
         project.criticalSlackLimit = root.int("CriticalSlackLimit") ?? 0
         project.multipleCriticalPaths = root.bool("MultipleCriticalPaths") ?? false
         project.currencySymbol = root.string("CurrencySymbol") ?? "$"
@@ -389,6 +390,7 @@ private struct Reading {
         if node.bool("Manual") == true {
             task.isManual = true
             task.manualStart = node.date("Start")
+            task.manualFinish = node.date("Finish")
         }
         task.isActive = node.bool("Active") ?? true
         task.ignoresResourceCalendars = node.bool("IgnoreResourceCalendar") ?? false

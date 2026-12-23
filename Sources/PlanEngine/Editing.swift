@@ -249,6 +249,7 @@ extension Project {
         guard let index = taskIndex(uid: uid), !tasks[index].isSummary else { return }
         tasks[index].isManual = isManual
         tasks[index].manualStart = isManual ? tasks[index].start : nil
+        tasks[index].manualFinish = nil
         reschedule()
     }
 
@@ -256,6 +257,7 @@ extension Project {
     public mutating func setManualStart(_ uid: Int, _ start: WallTime) {
         guard let index = taskIndex(uid: uid), tasks[index].isManual else { return }
         tasks[index].manualStart = start
+        tasks[index].manualFinish = nil
         reschedule()
     }
 

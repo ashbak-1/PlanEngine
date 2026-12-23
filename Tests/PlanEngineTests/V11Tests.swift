@@ -355,3 +355,113 @@ final class V11XMLTests: XCTestCase {
         XCTAssertEqual(p.t(2).start, at(5, 8), "three calendar days later, Thursday morning")
     }
 }
+
+final class ManualFinishTests: XCTestCase {
+    func testManualTaskKeepsTheFinishItWasGivenUntilItsDurationChanges() {
+        var plan = Project(startDate: WallTime(year: 2026, month: 3, day: 2, hour: 8))
+        var task = PlanTask(uid: 1, name: "A", duration: .days(1))
+        task.isManual = true
+        task.manualStart = WallTime(year: 2026, month: 3, day: 3, hour: 8)
+        task.manualFinish = WallTime(year: 2026, month: 3, day: 7, hour: 12) // a Saturday
+        plan.tasks = [task]
+        plan.reschedule()
+        XCTAssertEqual(plan.tasks[0].finish, WallTime(year: 2026, month: 3, day: 7, hour: 12))
+        plan.setDuration(1, .days(2))
+        XCTAssertEqual(plan.tasks[0].finish, WallTime(year: 2026, month: 3, day: 4, hour: 17))
+    }
+
+    func testLoopsAndUnknownLinksAreNamedInTheWarnings() {
+        var plan = Project(startDate: WallTime(year: 2026, month: 3, day: 2, hour: 8))
+        var a = PlanTask(uid: 1, name: "A"), b = PlanTask(uid: 2, name: "B")
+        a.predecessors = [Dependency(predecessorUID: 2), Dependency(predecessorUID: 9)]
+        b.predecessors = [Dependency(predecessorUID: 1)]
+        plan.tasks = [a, b]
+        Scheduler.schedule(&plan)
+        let kinds = Set(plan.scheduleWarnings.map(\.kind))
+        XCTAssertTrue(kinds.contains(.unknownPredecessor(9, successor: 1)))
+        XCTAssertTrue(kinds.contains(.loop(predecessor: 1, successor: 2)))
+        XCTAssertTrue(kinds.contains(.loop(predecessor: 2, successor: 1)))
+    }
+}
+
+/// SPEC 6.5: what is left of a started task waits for its predecessors.
+final class ProgressAheadTests: XCTestCase {
+    private func at(_ day: Int, _ hour: Int) -> WallTime { WallTime(year: 2026, month: 3, day: day, hour: hour) }
+
+    /// A: Monday 2 March, 5 days. B: 4 days, started on the 3rd, after A.
+    private func plan(_ percent: Int, _ type: LinkType = .finishToStart) -> Project {
+        var plan = Project(startDate: at(2, 8))
+        let a = PlanTask(uid: 1, name: "A", duration: .days(5))
+        var b = PlanTask(uid: 2, name: "B", duration: .days(4))
+        b.actualStart = at(3, 8)
+        b.percentComplete = percent
+        b.predecessors = [Dependency(predecessorUID: 1, type: type)]
+        plan.tasks = [a, b]
+        return plan
+    }
+
+    func testWhatIsLeftWaitsForThePredecessor() {
+        var plan = plan(50)
+        plan.reschedule()
+        XCTAssertEqual(plan.tasks[1].start, at(3, 8))
+        XCTAssertEqual(plan.tasks[1].finish, at(10, 17))
+        XCTAssertEqual(plan.tasks[1].splits, [TaskSplit(offset: 960, length: 960)])
+        XCTAssertEqual(plan.tasks[1].duration.minutes, 1920)
+        XCTAssertEqual(plan.tasks[0].lateFinish, at(6, 17))
+        XCTAssertTrue(plan.tasks[0].isCritical)
+        // Scheduling again changes nothing, and it follows the predecessor both ways.
+        let once = plan
+        plan.reschedule()
+        XCTAssertEqual(plan, once)
+        plan.setDuration(1, .days(4))
+        XCTAssertEqual(plan.tasks[1].finish, at(9, 17))
+        plan.setDuration(1, .days(7))
+        XCTAssertEqual(plan.tasks[1].finish, at(12, 17))
+    }
+
+    func testAnActualStartAloneOrTheOptionOffIgnoresThePredecessor() {
+        var started = plan(0)
+        started.reschedule()
+        XCTAssertEqual(started.tasks[1].finish, at(6, 17))
+        var off = plan(50)
+        off.splitsInProgressTasks = false
+        off.reschedule()
+        XCTAssertEqual(off.tasks[1].finish, at(6, 17))
+        var other = plan(50, .finishToFinish)
+        other.reschedule()
+        XCTAssertEqual(other.tasks[1].finish, at(6, 17))
+    }
+}
+
+/// SPEC 6.12: a plan with inactive tasks schedules its active ones as if the links ran straight through.
+final class InactivePassThroughTests: XCTestCase {
+    private func plan(_ durations: [Double], _ links: [(Int, Int, Double)], inactive: Set<Int> = []) -> Project {
+        var plan = Project(startDate: WallTime(year: 2026, month: 3, day: 2, hour: 8))
+        plan.tasks = durations.enumerated().map { PlanTask(uid: $0 + 1, name: "\($0 + 1)", duration: .days($1)) }
+        for i in plan.tasks.indices { plan.tasks[i].isActive = !inactive.contains(i + 1) }
+        for (from, to, lag) in links { plan.tasks[to - 1].predecessors.append(Dependency(predecessorUID: from, lag: PlanDuration(minutes: Int(lag * 480)))) }
+        plan.reschedule()
+        return plan
+    }
+
+    func testLagsAddAndSlackCountsThroughAnInactiveTask() {
+        for (first, second) in [(1.0, 2.0), (2, -3), (0, 0)] {
+            let through = plan([5, 3, 2], [(1, 2, first), (2, 3, second)], inactive: [2])
+            let straight = plan([5, 2], [(1, 2, first + second)])
+            for (a, b) in [(0, 0), (2, 1)] {
+                XCTAssertEqual(through.tasks[a].start, straight.tasks[b].start)
+                XCTAssertEqual(through.tasks[a].finish, straight.tasks[b].finish)
+                XCTAssertEqual(through.tasks[a].totalSlack, straight.tasks[b].totalSlack, "lags \(first), \(second)")
+            }
+        }
+    }
+
+    func testALinkOntoTheSummaryAbovePassesThrough() {
+        var plan = plan([3, 1, 2, 1, 2], [(1, 2, 0), (3, 5, 0)], inactive: [3])
+        plan.tasks[2].outlineLevel = 2
+        plan.tasks[3].outlineLevel = 2
+        plan.reschedule()
+        XCTAssertEqual(plan.tasks[4].start, WallTime(year: 2026, month: 3, day: 5, hour: 8))
+        XCTAssertTrue(plan.tasks[0].isCritical)
+    }
+}

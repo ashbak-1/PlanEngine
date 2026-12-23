@@ -17,6 +17,7 @@ Written by `Tools/conformance/generate.py`; do not edit.
 | F | 12 | one formula each |
 | Y | 6 | interactive (recurring task dialog) |
 | P | 3 | two inserted plans each |
+| T | 8 | progress ahead of its predecessors |
 | H | 100 | hold-out random plans |
 
-Total: 328 cases.
+Total: 336 cases.

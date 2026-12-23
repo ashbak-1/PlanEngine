@@ -389,6 +389,23 @@ P-002,link,Test,Build,,
 P-003,consolidate,P-003-a,P-003-b,,inserted projects; cross-project link; same person in both; progress
 P-003,link,Test,Build,,
 P-003,percent,Design,50,,
+T-001,percent,Build,50,,progress ahead of its predecessors: half done; predecessor longer
+T-001,duration,Survey,3840,,
+T-002,percent,Build,50,,progress ahead of its predecessors: half done; predecessor longer; then shorter
+T-002,duration,Survey,3840,,
+T-002,duration,Survey,2880,,
+T-003,percent,Build,10,,progress ahead of its predecessors: a tenth done; lag
+T-003,duration,Survey,3360,,
+T-004,percent,Build,50,,progress ahead of its predecessors: start-to-start; what comes before both longer
+T-004,duration,Survey,3840,,
+T-005,percent,Build,50,,progress ahead of its predecessors: finish-to-finish
+T-005,duration,Survey,4320,,
+T-006,percent,Build,50,,progress ahead of its predecessors: split in-progress tasks off
+T-006,duration,Survey,3840,,
+T-007,percent,Build,25,,progress ahead of its predecessors: a person on both
+T-007,duration,Survey,3840,,
+T-008,percent,Build,50,,progress ahead of its predecessors: the link is on the summary above
+T-008,duration,Survey,3840,,
 H-001,baseline,0,,,"hold-out random plan, seed 1, 46 tasks"
 H-001,percent,Task 26,25,,
 H-001,duration,Task 29,2880,,

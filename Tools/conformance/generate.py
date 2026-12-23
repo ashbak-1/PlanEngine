@@ -947,6 +947,46 @@ def p_case(n):
         actions.append(("percent", "Design", "50"))
     return master, subs, actions
 
+# ---------------------------------------------------------------- T: progress ahead of its predecessors
+
+# (what it is, link, lag, percent, durations the predecessor is given afterwards, option)
+OUT_OF_SEQUENCE = [
+    ("half done; predecessor longer", "FS", "0d", "50", ["8d"], "link"),
+    ("half done; predecessor longer; then shorter", "FS", "0d", "50", ["8d", "6d"], "link"),
+    ("a tenth done; lag", "FS", "1d", "10", ["7d"], "link"),
+    ("start-to-start; what comes before both longer", "SS", "0d", "50", ["8d"], "chain"),
+    ("finish-to-finish", "FF", "0d", "50", ["9d"], "link"),
+    ("split in-progress tasks off", "FS", "0d", "50", ["8d"], "off"),
+    ("a person on both", "FS", "0d", "25", ["8d"], "people"),
+    ("the link is on the summary above", "FS", "0d", "50", ["8d"], "summary"),
+]
+
+
+def t_case(n, item):
+    """A task under way whose predecessor then moves: where does what is left of it go?"""
+    _, kind, lag, percent, durations, option = item
+    plan = Plan(f"T-{n:03d}")
+    if option == "off":
+        plan.project_extra.append(leaf("SplitsInProgressTasks", False))
+    survey = plan.task("Survey", "5d")
+    before = plan.task("Permit", "3d") if option == "chain" else survey
+    if option == "chain":
+        plan.link(before, survey)
+    if option == "summary":
+        stage = plan.task("Stage", "1d")
+        plan.link(stage, before, kind, lag)
+        build = plan.task("Build", "4d", level=2)
+    else:
+        build = plan.task("Build", "4d")
+        plan.link(build, before, kind, lag)
+    last = plan.task("Handover", "1d")
+    plan.link(last, build)
+    if option == "people":
+        ann = plan.resource("Ann", rate=60.0)
+        plan.assign(survey, ann, 1.0, 5 * MIN_PER_DAY)
+        plan.assign(build, ann, 1.0, 4 * MIN_PER_DAY)
+    return plan, [("percent", "Build", percent)] + [("duration", "Survey", str(int(duration(d)[0]))) for d in durations]
+
 # ---------------------------------------------------------------- H: hold-out plans
 
 H_COUNT = 100
@@ -1125,6 +1165,10 @@ def build():
         add(master, actions, "inserted projects" + ("; cross-project link" if n >= 2 else "")
             + ("; separate people" if n == 2 else "; same person in both") + ("; progress" if n == 3 else ""))
     summary.append(("P", 3, 0))
+    for n, item in enumerate(OUT_OF_SEQUENCE, 1):
+        plan, actions = t_case(n, item)
+        add(plan, actions, "progress ahead of its predecessors: " + item[0])
+    summary.append(("T", len(OUT_OF_SEQUENCE), 0))
     for seed in range(1, H_COUNT + 1):
         plan, actions = h_case(seed)
         add(plan, actions, f"hold-out random plan, seed {seed}, {len(plan.tasks)} tasks")
@@ -1139,7 +1183,7 @@ def build():
     lines = ["# Conformance cases", "", "Written by `Tools/conformance/generate.py`; do not edit.", "",
              "| Area | Cases | Value pairs covered |", "|---|---|---|"]
     kinds = {"X": "random plans", "F": "one formula each", "Y": "interactive (recurring task dialog)",
-             "P": "two inserted plans each", "H": "hold-out random plans"}
+             "P": "two inserted plans each", "T": "progress ahead of its predecessors", "H": "hold-out random plans"}
     for name, cases, pairs in summary:
         lines.append(f"| {name} | {cases} | {'all ' + str(pairs) if pairs else kinds[name]} |")
     lines += ["", f"Total: {sum(s[1] for s in summary)} cases.", ""]
