@@ -1123,10 +1123,12 @@ struct SchedulingRun: ~Copyable {
             let length = item.duration.minutes
             let gaps = SchedulingRun.span(item) - length
             var part = -1
-            for index in assignmentsOf[task] {
+            // The people first: a material's dates come from theirs.
+            for people in 0..<2 { for index in assignmentsOf[task] {
                 let assignment = project.assignments[index]
-                let resource = resourceOf[index].map { project.resources[$0] }
                 let scheduled = !isSummary[task] && length > 0 && clocks.isScheduled(assignment, of: item)
+                if scheduled != (people == 0) { continue }
+                let resource = resourceOf[index].map { project.resources[$0] }
                 let clock = scheduled ? clocks.clock(for: assignment, of: item) : clocks.base(item)
                 if scheduled && item.type == .fixedDuration {
                     // A fixed-duration task keeps its dates on its own calendar; the
@@ -1155,8 +1157,9 @@ struct SchedulingRun: ~Copyable {
                     let end = clock.addWorking(start, own + gaps)
                     project.assignments[index].finish = item.actualFinish.map { min($0, end) } ?? end
                 } else {
-                    project.assignments[index].start = earlyStart[task]
-                    project.assignments[index].finish = earlyFinish[task]
+                    let (start, finish) = supplyDates(assignment, of: task, in: project)
+                    project.assignments[index].start = start
+                    project.assignments[index].finish = finish
                 }
                 if isSummary[task] { continue } // Costed once its own progress is known, below.
                 let placed = project.assignments[index]
@@ -1165,7 +1168,7 @@ struct SchedulingRun: ~Copyable {
                                           clock: clock, base: taskClock[task].base)
                 project.assignments[index].cost = costs.cost
                 project.assignments[index].actualCost = costs.actual
-            }
+            } }
         }
 
         // Leaf work and cost.
@@ -1276,6 +1279,25 @@ struct SchedulingRun: ~Copyable {
             project.startDate = planStart
         }
         project.scheduleWarnings = warnings
+    }
+
+    /// When an assignment that is not scheduled on a calendar of its own runs. A material or
+    /// a cost is there from the first person's start to the last one's finish (H-005 Task 24,
+    /// H-009 Task 35); on a task without people, for the task's own working time (H-015 Task 41).
+    func supplyDates(_ assignment: Assignment, of task: Int, in project: Project) -> (WallTime, WallTime) {
+        var start = earlyStart[task], finish = earlyFinish[task]
+        guard !isSummary[task], minutes(task) > 0, !facts[task].duration.isElapsed,
+              let resource = clocks.resource(assignment.resourceUID), resource.type != .work else { return (start, finish) }
+        var people: (WallTime, WallTime)? = nil
+        for index in assignmentsOf[task] where clocks.isScheduled(project.assignments[index], of: project.tasks[task]) {
+            let own = project.assignments[index]
+            people = people.map { (min($0.0, own.start), max($0.1, own.finish)) } ?? (own.start, own.finish)
+        }
+        if let people { return people }
+        let base = taskClock[task].base
+        start = base.nextWorkingStart(start)
+        finish = base.previousWorkingEnd(finish)
+        return finish >= start ? (start, finish) : (earlyStart[task], earlyFinish[task])
     }
 
     /// The working time during which any of a task's assignments is at work, when their
