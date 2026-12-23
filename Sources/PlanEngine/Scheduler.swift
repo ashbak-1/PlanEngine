@@ -119,7 +119,9 @@ struct LinkFacts {
 /// One scheduling pass over a plan. Leaf tasks are one node each; a summary is
 /// a gate node (what its links and constraints impose on its children) and a
 /// roll-up node (its children's span) (SPEC 6.2).
-struct SchedulingRun {
+// Not copyable, so the compiler can't copy the whole run for a method or closure that only reads
+// it; when it did, rescheduling took 40% longer.
+struct SchedulingRun: ~Copyable {
     let project: Project
     let facts: [TaskFacts]
     let count: Int
