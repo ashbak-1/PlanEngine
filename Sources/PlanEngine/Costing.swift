@@ -8,17 +8,17 @@ struct WorkProfile {
     let clock: WorkingTime
     let start: WallTime
     let finish: WallTime
-    let contour: WorkContour
+    let shape: WorkShape
     /// Split gaps in working minutes of clock time from the start.
     let gaps: [(from: Int, to: Int)]
     /// Working minutes of work time, gaps left out.
     let length: Int
 
-    init(clock: WorkingTime, start: WallTime, finish: WallTime, contour: WorkContour, splits: [TaskSplit]) {
+    init(clock: WorkingTime, start: WallTime, finish: WallTime, shape: WorkShape, splits: [TaskSplit]) {
         self.clock = clock
         self.start = start
         self.finish = finish
-        self.contour = contour
+        self.shape = shape
         var gaps: [(from: Int, to: Int)] = []
         var shift = 0
         for split in splits.sorted(by: { $0.offset < $1.offset }) where split.length > 0 {
@@ -44,7 +44,7 @@ struct WorkProfile {
     /// The share of the work done by work time `w`.
     func done(_ w: Double) -> Double {
         guard length > 0 else { return w > 0 ? 1 : 0 }
-        return contour.done(at: w / Double(length))
+        return shape.done(at: w / Double(length))
     }
 
     /// The highest share of the assignment's units worked between `a` and `b`;
@@ -53,7 +53,7 @@ struct WorkProfile {
         guard length > 0 else { return nil }
         let low = position(a), high = position(b)
         guard high > low else { return nil }
-        return contour.peak(from: Double(low) / Double(length), to: Double(high) / Double(length))
+        return shape.peak(from: Double(low) / Double(length), to: Double(high) / Double(length))
     }
 }
 
@@ -86,7 +86,7 @@ enum Costing {
         }
         // An assignment that spans its task does its share of the work by % complete.
         let spansTask = assignment.start == taskStart && assignment.finish == taskFinish
-        if entries.count == 1 && assignment.contour == .flat && task.splits.isEmpty && spansTask { return flat(entries[0]) }
+        if entries.count == 1 && assignment.isFlat && task.splits.isEmpty && spansTask { return flat(entries[0]) }
         guard let shape = profile(), shape.length > 0 else { return flat(first) }
         // Regular and overtime work are spread alike, so each dated rate is charged on
         // the share of the work inside its dates (O-002: $6,216.11), and the actual

@@ -17,7 +17,7 @@ struct Booking {
         guard high > low else { return 0 }
         guard let profile else { return units * Double(clock.workingMinutes(from: low, to: high)) }
         let share = profile.done(Double(profile.position(high))) - profile.done(Double(profile.position(low)))
-        return units * profile.contour.average * Double(profile.length) * share
+        return units * profile.shape.average * Double(profile.length) * share
     }
 }
 

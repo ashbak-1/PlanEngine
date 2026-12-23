@@ -88,14 +88,14 @@ struct EarnedValueCalculator {
     let clocks: ClockFactory
     var resources: [Int: Resource] = [:]
 
-    init(project: Project) {
+    init(project: Project, clocks: ClockFactory) {
         self.project = project
-        self.clocks = ClockFactory(project: project)
+        self.clocks = clocks
         for resource in project.resources { resources[resource.uid] = resource }
     }
 
-    static func apply(to project: inout Project) {
-        let calculator = EarnedValueCalculator(project: project)
+    static func apply(to project: inout Project, clocks: ClockFactory) {
+        let calculator = EarnedValueCalculator(project: project, clocks: clocks)
         calculator.fill(&project)
     }
 
@@ -108,6 +108,13 @@ struct EarnedValueCalculator {
         // Assignments and leaf tasks.
         for index in project.tasks.indices where !project.tasks[index].isSummary {
             let task = project.tasks[index]
+            // Neither a budget nor anything done: nothing earned, planned or spent.
+            if task.baselines[number] == nil && task.actualStart == nil
+                && !(byTask[task.uid] ?? []).contains(where: { project.assignments[$0].baselines[number] != nil }) {
+                for row in byTask[task.uid] ?? [] { project.assignments[row].earnedValue = .zero }
+                project.tasks[index].earnedValue = .zero
+                continue
+            }
             for row in byTask[task.uid] ?? [] {
                 project.assignments[row].earnedValue = assignmentValue(project.assignments[row], of: task,
                                                                        baseline: number, at: date)

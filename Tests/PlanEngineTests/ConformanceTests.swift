@@ -90,12 +90,13 @@ final class ConformanceTests: XCTestCase {
         XCTAssertEqual(trip.cost, 500, accuracy: 0.001)
     }
 
-    /// Files Microsoft Project itself wrote (Conformance/project-files): PlanEngine
-    /// opens each one, recalculates it and should arrive at the values Project
-    /// saved in it (CONFORMANCE section 3.4). Report only: it shows how PlanEngine
-    /// handles real Project output while the answer key is being built.
+    /// Files Microsoft Project itself wrote (the first run in Conformance/project-files
+    /// and the answer key in Conformance/project): PlanEngine opens each one, recalculates it and should arrive at the values Project
+    /// saved in it (CONFORMANCE section 3.4). The answer key's files must all match but
+    /// for the known differences; the first run's, whose units were wrong, only report.
     func testRecalculatesFilesProjectWrote() throws {
         let urls = Conformance.xmlFiles(under: Conformance.root.appendingPathComponent("project-files"))
+            + Conformance.xmlFiles(under: Conformance.projectResults)
         var differences: [Conformance.Difference] = []
         for url in urls {
             let name = url.deletingLastPathComponent().lastPathComponent + "/" + url.deletingPathExtension().lastPathComponent
@@ -118,6 +119,14 @@ final class ConformanceTests: XCTestCase {
             + "\(urls.count - cases) match exactly, \(cases) have differences (\(differences.count) values)."
         print(summary)
         Conformance.writeReport(title: "Recalculating files Microsoft Project wrote", summary: summary, open: differences)
+        let known = Conformance.knownDifferences()
+        let unexpected = differences.filter { difference in
+            guard difference.caseName.hasPrefix("project/") else { return false }
+            var plain = difference
+            plain.caseName = String(difference.caseName.dropFirst("project/".count))
+            return !known.contains(plain.key) && !known.contains(plain.anyCaseKey)
+        }
+        XCTAssertTrue(unexpected.isEmpty, "\n" + Conformance.table(unexpected.prefix(40)))
     }
 }
 

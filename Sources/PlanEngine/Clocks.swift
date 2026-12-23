@@ -122,10 +122,10 @@ final class ClockFactory {
     func booking(_ assignment: Assignment, of task: PlanTask) -> Booking {
         let clock = isScheduled(assignment, of: task) ? clock(for: assignment, of: task)
             : task.duration.isElapsed ? elapsed : base(task)
-        let shaped = assignment.contour != .flat || !task.splits.isEmpty
+        let shaped = !assignment.isFlat || !task.splits.isEmpty
         return Booking(start: assignment.start, finish: assignment.finish, units: assignment.units, clock: clock,
                        profile: shaped ? WorkProfile(clock: clock, start: assignment.start, finish: assignment.finish,
-                                                     contour: assignment.contour, splits: task.splits) : nil,
+                                                     shape: assignment.shape, splits: task.splits) : nil,
                        isFinished: task.isFinished)
     }
 
@@ -154,25 +154,10 @@ final class ClockFactory {
         for assignment in assignments {
             guard assignment.work > 0, let span = Scheduler.assignmentSpan(assignment) else { return nil }
             // Work is kept in whole minutes, so the span is only that exact.
-            let same = Double(abs(span - task.duration.minutes)) <= 1 + 0.5 / (assignment.units * assignment.contour.average)
+            let same = Double(abs(span - task.duration.minutes)) <= 1 + 0.5 / (assignment.units * assignment.shape.average)
             out.append(same ? task.duration.minutes : span)
             if !same { differs = true }
         }
         return differs ? out : nil
-    }
-
-    /// The days an assignment works between `start` and `finish` on `clock`.
-    static func workingDays(from start: WallTime, to finish: WallTime, on clock: WorkingTime) -> [Int] {
-        guard finish > start else { return [] }
-        var days: [Int] = []
-        var day = start.dayIndex
-        let last = finish.dayIndex
-        while day <= last && days.count < 3660 {
-            let low = max(start, WallTime(day: day))
-            let high = min(finish, WallTime(day: day + 1))
-            if high > low && clock.workingMinutes(from: low, to: high) > 0 { days.append(day) }
-            day += 1
-        }
-        return days
     }
 }

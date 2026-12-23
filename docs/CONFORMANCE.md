@@ -455,6 +455,27 @@ saved, Y 2 saved and 4 failed.
   after the insert, saved Pat's 40h. PlanEngine gives the real total, and the
   three values are listed in `known-differences.txt` for approval.
 
+### 3.15 No unexplained difference left (23 December 2026)
+
+The rules in SPEC 5.7, 6.3 to 6.11, 6.14 to 6.16 and 7.1 were read off the answer key and
+the scheduler rewritten to them. Of the 222 cases with a result, 216 match in every compared
+value; the 24 values that differ in the other cases are listed with their reasons in
+`known-differences.txt` (S-038, X-005 Task 22, the inserted projects' resource work and the
+cost resources' internal work). At the start of that work 2,855 values differed.
+
+Two more checks, on files Project wrote rather than on the generated inputs:
+
+- **The answer key reopened.** PlanEngine opens each of the 222 files Project saved,
+  splits, contours and levelling delays included, recalculates it and must arrive at the same
+  values, known differences apart. This is a test (`testRecalculatesFilesProjectWrote`).
+- **Run 1, not used to make the rules until the end.** Its files had wrong units, so most of
+  their tasks have no duration. 95 of 114 match in every value. The rest are chains of
+  zero-length tasks with several constraints at once, and the cost resources of 3.10; they are
+  reported, not tested.
+
+Rules fitted to an answer key can fit it too well. The **hold-out batch** (family H,
+`docs/PROJECT-BATCH.md`) is the check on that: plans made only to test the finished engine.
+
 ## 4. Fields compared and tolerances
 
 | Item | Fields | Tolerance |

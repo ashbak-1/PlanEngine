@@ -49,11 +49,18 @@ func measure(_ name: String, _ xml: Data) throws {
     let read = try median(5) { _ = try MSPDIReader.read(xml) }
     let schedule = median(15) { project.reschedule() }
     let write = median(5) { _ = MSPDIWriter.data(project) }
-    print("\(name): \(project.tasks.count) tasks  read \(milliseconds(read))  reschedule \(milliseconds(schedule))  write \(milliseconds(write))")
+    let level = median(3) { project.levelResources() }
+    print("\(name): \(project.tasks.count) tasks  read \(milliseconds(read))  reschedule \(milliseconds(schedule))"
+        + "  write \(milliseconds(write))  level \(milliseconds(level))")
 }
 
 let files = CommandLine.arguments.dropFirst()
-if files.isEmpty {
+if files.first == "--loop" {
+    // For a profiler: bench --loop 10 reschedules 5,000 tasks for ten seconds.
+    var project = chainedPlan(5_000)
+    let end = ContinuousClock.now + .seconds(files.dropFirst().first.flatMap(Int.init) ?? 10)
+    while ContinuousClock.now < end { project.reschedule() }
+} else if files.isEmpty {
     for count in [1_000, 5_000, 10_000, 20_000] { try measure("chained", MSPDIWriter.data(chainedPlan(count))) }
 } else {
     for path in files { try measure((path as NSString).lastPathComponent, Data(contentsOf: URL(fileURLWithPath: path))) }

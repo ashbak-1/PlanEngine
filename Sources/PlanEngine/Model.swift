@@ -460,28 +460,78 @@ public enum WorkContour: Int, CaseIterable, Sendable, Hashable {
     }
 
     /// The average share: the assignment takes 1/average times as long as flat.
-    public var average: Double { tenths.reduce(0, +) / 10 }
+    public var average: Double { shape.average }
 
     /// The share of the work done when `x` (0 to 1) of the assignment's time has passed.
-    public func done(at x: Double) -> Double {
-        let position = min(max(x, 0), 1) * 10
-        let shares = tenths
-        let total = shares.reduce(0, +)
-        var sum = 0.0
-        for index in 0..<10 {
-            let low = Double(index)
-            if position <= low { break }
-            sum += shares[index] * min(1, position - low)
+    public func done(at x: Double) -> Double { shape.done(at: x) }
+
+    private static let shapes = WorkContour.allCases.map { WorkShape(shares: $0.tenths.map { (1, $0) }) }
+
+    /// The contour as a shape.
+    public var shape: WorkShape { WorkContour.shapes[rawValue] }
+}
+
+/// How an assignment's work is spread over its time: steps of time, each with the share
+/// of the assignment's units at work in it (SPEC 6.14). Project's own contours have ten
+/// equal steps; work spread by hand or by progress has as many as it needs.
+public struct WorkShape: Hashable, Sendable {
+    /// Where each step ends, as a share (0 to 1) of the whole time.
+    public let ends: [Double]
+    /// The share of the units worked in each step.
+    public let shares: [Double]
+    /// The average share over the whole time.
+    public let average: Double
+    /// The steps' lengths added up, in the unit they were given in.
+    public let length: Double
+    /// Share-weighted time up to each step's start, one more than there are steps.
+    private let reached: [Double]
+
+    /// Steps in order, each with its length in any one unit and its share of the units.
+    public init(shares steps: [(length: Double, share: Double)]) {
+        let total = steps.reduce(0) { $0 + $1.length }
+        var ends: [Double] = [], reached = [0.0], time = 0.0
+        for step in steps {
+            time += step.length
+            ends.append(total > 0 ? time / total : 1)
+            reached.append(reached.last! + step.length * step.share)
         }
-        return sum / total
+        self.ends = ends
+        self.shares = steps.map(\.share)
+        self.average = total > 0 ? reached.last! / total : 1
+        self.length = total
+        self.reached = reached
+    }
+
+    /// The step at work just after `x`.
+    private func step(at x: Double) -> Int {
+        var low = 0, high = ends.count - 1
+        while low < high {
+            let middle = (low + high) / 2
+            if ends[middle] <= x + 1e-9 { low = middle + 1 } else { high = middle }
+        }
+        return low
+    }
+
+    /// The share of the work done when `x` (0 to 1) of the time has passed.
+    public func done(at x: Double) -> Double {
+        guard x > 0, let all = reached.last, all > 0 else { return 0 }
+        guard x < 1 else { return 1 }
+        let step = step(at: x)
+        let from = step == 0 ? 0 : ends[step - 1]
+        let part = ends[step] > from ? (x - from) / (ends[step] - from) : 1
+        return (reached[step] + (reached[step + 1] - reached[step]) * min(1, part)) / all
     }
 
     /// The highest share worked between `x0` and `x1` (0 to 1) of the time.
     public func peak(from x0: Double, to x1: Double) -> Double {
-        let shares = tenths
-        let first = min(9, max(0, Int((x0 * 10).rounded(.down))))
-        let last = min(9, max(first, Int((x1 * 10).rounded(.up)) - 1))
-        return shares[first...last].max() ?? 1
+        guard !shares.isEmpty else { return 1 }
+        let first = step(at: x0)
+        var best = shares[first], index = first + 1
+        while index < shares.count, ends[index - 1] < x1 - 1e-9 {
+            best = max(best, shares[index])
+            index += 1
+        }
+        return best
     }
 }
 
@@ -512,6 +562,9 @@ public struct Assignment: Identifiable, Hashable, Sendable {
     /// The cost rate table it is charged at, 0 (A) to 4 (E) (SPEC 5.10).
     public var costRateTable: Int
     public var contour: WorkContour
+    /// How its work is spread when no contour says it: edited by hand, or read from the
+    /// file's timephased data (SPEC 6.14). Nil follows `contour`.
+    public var customShape: WorkShape?
     /// Working minutes, on the assignment's calendar, it starts after its task does: as
     /// entered (Assignment Delay), and as levelling added.
     public var delay: Int
@@ -530,6 +583,11 @@ public struct Assignment: Identifiable, Hashable, Sendable {
 
     public var id: Int { uid }
 
+    /// How the work is spread over the assignment's time.
+    public var shape: WorkShape { customShape ?? contour.shape }
+    /// Whether it works at its full units all the way through.
+    public var isFlat: Bool { customShape == nil && contour == .flat }
+
     public init(uid: Int, taskUID: Int, resourceUID: Int, units: Double = 1, work: Int = 0) {
         self.uid = uid
         self.taskUID = taskUID
@@ -540,6 +598,7 @@ public struct Assignment: Identifiable, Hashable, Sendable {
         self.overtimeWork = 0
         self.costRateTable = 0
         self.contour = .flat
+        self.customShape = nil
         self.delay = 0
         self.levelingDelay = 0
         self.baselines = [:]

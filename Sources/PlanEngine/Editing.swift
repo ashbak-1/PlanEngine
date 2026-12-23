@@ -426,6 +426,7 @@ extension Project {
     public mutating func setWorkContour(_ assignmentUID: Int, _ contour: WorkContour) {
         guard let index = assignments.firstIndex(where: { $0.uid == assignmentUID }) else { return }
         assignments[index].contour = contour
+        assignments[index].customShape = nil
         reschedule()
     }
 

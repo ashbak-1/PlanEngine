@@ -4,7 +4,7 @@
 // Generated from the schema pages; do not edit by hand.
 
 enum MSPDISchema {
-    static let projectOrder: [String] = [
+    static let projectOrder: SchemaSequence = [
         "SaveVersion", "UID", "Name", "Title", "Subject", "Category", "Company", "Manager",
         "Author", "CreationDate", "Revision", "LastSaved", "ScheduleFromStart", "StartDate",
         "FinishDate", "FYStartDate", "CriticalSlackLimit", "CurrencyDigits", "CurrencySymbol",
@@ -22,21 +22,21 @@ enum MSPDISchema {
         "AdminProject", "OutlineCodes", "WBSMasks", "ExtendedAttributes", "Calendars", "Tasks",
         "Resources", "Assignments",
     ]
-    static let calendarOrder: [String] = [
+    static let calendarOrder: SchemaSequence = [
         "UID", "Name", "IsBaseCalendar", "BaseCalendarUID", "WeekDays", "Exceptions", "WorkWeeks",
     ]
-    static let weekDayOrder: [String] = [
+    static let weekDayOrder: SchemaSequence = [
         "DayType", "DayWorking", "TimePeriod", "WorkingTimes",
     ]
-    static let exceptionOrder: [String] = [
+    static let exceptionOrder: SchemaSequence = [
         "EnteredByOccurrences", "TimePeriod", "Occurrences", "Name", "Type", "Period",
         "DaysOfWeek", "MonthItem", "MonthPosition", "Month", "MonthDay", "DayWorking",
         "WorkingTimes",
     ]
-    static let workWeekOrder: [String] = [
+    static let workWeekOrder: SchemaSequence = [
         "TimePeriod", "Name", "WeekDay",
     ]
-    static let taskOrder: [String] = [
+    static let taskOrder: SchemaSequence = [
         "UID", "ID", "Name", "Type", "IsNull", "CreateDate", "Contact", "WBS", "WBSLevel",
         "OutlineNumber", "OutlineLevel", "Priority", "Start", "Finish", "Duration",
         "DurationFormat", "Work", "Stop", "Resume", "ResumeValid", "EffortDriven", "Recurring",
@@ -57,14 +57,14 @@ enum MSPDISchema {
         "IsPublished", "StatusManager", "CommitmentStart", "CommitmentFinish", "CommitmentType",
         "TimephasedData",
     ]
-    static let predecessorLinkOrder: [String] = [
+    static let predecessorLinkOrder: SchemaSequence = [
         "PredecessorUID", "Type", "CrossProject", "CrossProjectName", "LinkLag", "LagFormat",
     ]
-    static let taskBaselineOrder: [String] = [
+    static let taskBaselineOrder: SchemaSequence = [
         "TimephasedData", "Number", "Interim", "Start", "Finish", "Duration", "DurationFormat",
         "EstimatedDuration", "Work", "Cost", "BCWS", "BCWP", "FixedCost",
     ]
-    static let resourceOrder: [String] = [
+    static let resourceOrder: SchemaSequence = [
         "UID", "ID", "Name", "Type", "IsNull", "Initials", "Phonetics", "NTAccount",
         "MaterialLabel", "Code", "Group", "WorkGroup", "EmailAddress", "Hyperlink",
         "HyperlinkAddress", "HyperlinkSubAddress", "MaxUnits", "PeakUnits", "OverAllocated",
@@ -79,7 +79,7 @@ enum MSPDISchema {
         "Baseline", "OutlineCode", "IsCostResource", "AssnOwner", "AssnOwnerGuid", "IsBudget",
         "AvailabilityPeriods", "Rates", "TimephasedData",
     ]
-    static let assignmentOrder: [String] = [
+    static let assignmentOrder: SchemaSequence = [
         "UID", "TaskUID", "ResourceUID", "PercentWorkComplete", "ActualCost", "ActualFinish",
         "ActualOvertimeCost", "ActualOvertimeWork", "ActualStart", "ActualWork", "ACWP",
         "Confirmed", "Cost", "CostRateTable", "CostVariance", "CV", "Delay", "Finish",

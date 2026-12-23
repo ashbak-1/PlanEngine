@@ -12,7 +12,7 @@ public enum Scheduler {
         var run = SchedulingRun(project: project)
         run.run()
         run.apply(to: &project)
-        EarnedValueCalculator.apply(to: &project)
+        EarnedValueCalculator.apply(to: &project, clocks: run.clocks)
         FormulaCalculator.apply(to: &project)
     }
 }
@@ -24,7 +24,10 @@ extension Scheduler {
     static func assignmentSpan(_ assignment: Assignment) -> Int? {
         guard assignment.units > 0 else { return nil }
         let regular = Double(max(0, assignment.work - assignment.overtimeWork))
-        return Int((regular / (assignment.units * assignment.contour.average)).rounded())
+        let span = regular / (assignment.units * assignment.shape.average)
+        // Read from daily work in whole minutes, a shape is only that exact; its own length is (C-015).
+        if let shape = assignment.customShape, abs(span - shape.length) < 0.005 * shape.length { return Int(shape.length.rounded()) }
+        return Int(span.rounded())
     }
 
     /// A task whose work assignments have overtime or a contour lasts as long as the
@@ -39,7 +42,7 @@ extension Scheduler {
         for index in project.tasks.indices {
             let task = project.tasks[index]
             guard !task.isSummary, !task.isManual, task.type != .fixedDuration, !task.duration.isElapsed,
-                  let own = byTask[task.uid], own.contains(where: { $0.contour != .flat || $0.overtimeWork > 0 }),
+                  let own = byTask[task.uid], own.contains(where: { !$0.isFlat || $0.overtimeWork > 0 }),
                   let span = own.compactMap(assignmentSpan).max() else { continue }
             if abs(span - task.duration.minutes) > 1 { project.tasks[index].duration.minutes = span }
         }
@@ -61,11 +64,58 @@ extension Scheduler {
     }
 }
 
+/// What the passes read of a task, over and over: plain values, so that reading them
+/// copies no names, notes or links.
+struct TaskFacts {
+    let duration: PlanDuration
+    let constraint: Constraint
+    let deadline: WallTime?
+    let start: WallTime
+    let manualStart: WallTime?
+    let actualStart: WallTime?
+    let actualFinish: WallTime?
+    let percentComplete: Int
+    let levelingDelay: PlanDuration
+    let isManual: Bool
+    let isFinished: Bool
+    /// The duration plus the stops a split puts inside it (SPEC 6.15).
+    let span: Int
+
+    init(_ task: PlanTask) {
+        duration = task.duration
+        constraint = task.constraint
+        deadline = task.deadline
+        start = task.start
+        manualStart = task.manualStart
+        actualStart = task.actualStart
+        actualFinish = task.actualFinish
+        percentComplete = task.percentComplete
+        levelingDelay = task.levelingDelay
+        isManual = task.isManual
+        isFinished = task.isFinished
+        span = SchedulingRun.span(task)
+    }
+}
+
+/// A link's rule, without what is only kept for the file.
+struct LinkFacts {
+    let type: LinkType
+    let lag: PlanDuration
+    let percentLag: PercentLag?
+
+    init(_ link: Dependency) {
+        type = link.type
+        lag = link.lag
+        percentLag = link.percentLag
+    }
+}
+
 /// One scheduling pass over a plan. Leaf tasks are one node each; a summary is
 /// a gate node (what its links and constraints impose on its children) and a
 /// roll-up node (its children's span) (SPEC 6.2).
 struct SchedulingRun {
     let project: Project
+    let facts: [TaskFacts]
     let count: Int
     let parent: [Int?]
     let children: [[Int]]
@@ -73,7 +123,7 @@ struct SchedulingRun {
     /// Leaf tasks that are inactive, themselves or through a summary (SPEC 6.12).
     let isInactive: [Bool]
     /// Valid links: (predecessor index, successor index, link).
-    var links: [(pred: Int, succ: Int, link: Dependency)] = []
+    var links: [(pred: Int, succ: Int, link: LinkFacts)] = []
     var incoming: [[Int]]
     var outgoing: [[Int]]
     var ignoredLinks = Set<Int>()
@@ -84,6 +134,8 @@ struct SchedulingRun {
     var taskClock: [TaskClock]
     /// Assignment indexes per task index.
     var assignmentsOf: [[Int]]
+    /// Each assignment's resource, as an index; nil when the plan does not have it.
+    let resourceOf: [Int?]
 
     /// Each task's levelling delay; levelling changes them as it goes.
     var delays: [PlanDuration]
@@ -139,6 +191,7 @@ struct SchedulingRun {
 
     init(project: Project) {
         self.project = project
+        facts = project.tasks.map(TaskFacts.init)
         let count = project.tasks.count
         self.count = count
         let parent = project.parentIndices()
@@ -166,11 +219,13 @@ struct SchedulingRun {
             if let task = indexByUID[assignment.taskUID] { assignmentsOf[task].append(index) }
         }
         self.assignmentsOf = assignmentsOf
+        var resourceIndex: [Int: Int] = [:]
+        for (index, resource) in project.resources.enumerated() { resourceIndex[resource.uid] = index }
+        resourceOf = project.assignments.map { resourceIndex[$0.resourceUID] }
         var taskClock: [TaskClock] = []
         taskClock.reserveCapacity(count)
-        for (index, task) in project.tasks.enumerated() {
-            let own = assignmentsOf[index].map { project.assignments[$0] }
-            taskClock.append(factory.taskClock(task, assignments: own))
+        for index in 0..<count {
+            taskClock.append(factory.taskClock(project.tasks[index], assignments: assignmentsOf[index].map { project.assignments[$0] }))
         }
         self.taskClock = taskClock
 
@@ -208,7 +263,7 @@ struct SchedulingRun {
                     continue
                 }
                 let linkIndex = links.count
-                links.append((pred, succ, link))
+                links.append((pred, succ, LinkFacts(link)))
                 incoming[succ].append(linkIndex)
                 outgoing[pred].append(linkIndex)
             }
@@ -287,17 +342,17 @@ struct SchedulingRun {
 
     // MARK: Helpers
 
-    func lagTime(_ link: Dependency, successor: Int) -> WorkingTime {
+    func lagTime(_ link: LinkFacts, successor: Int) -> WorkingTime {
         // An elapsed task has no working calendar of its own, so its lag is counted on the
         // project calendar (X-017 Task 15: 1 day after 3 March 17:00 is 4 March 17:00).
         if link.lag.isElapsed { return clocks.elapsed }
-        return project.tasks[successor].duration.isElapsed ? clocks.projectTime : taskClock[successor].base
+        return facts[successor].duration.isElapsed ? clocks.projectTime : taskClock[successor].base
     }
 
     /// The lag in minutes. A percentage lag is that share of the predecessor's
     /// duration (Project run 2, K-004: SS+25% after a 3-day task is 6 hours); after an
     /// inactive predecessor, which its successors see as zero-length, it is none (K-005).
-    func lagMinutes(_ link: Dependency, predecessor: Int, seenBySuccessor: Bool = true) -> Int {
+    func lagMinutes(_ link: LinkFacts, predecessor: Int, seenBySuccessor: Bool = true) -> Int {
         guard let percent = link.percentLag else { return link.lag.minutes }
         // The inactive task's own late dates keep the lag (K-002, K-005, K-013).
         if seenBySuccessor && isInactive[predecessor] { return 0 }
@@ -325,10 +380,10 @@ struct SchedulingRun {
         return true
     }
 
-    func minutes(_ task: Int) -> Int { project.tasks[task].duration.minutes }
+    func minutes(_ task: Int) -> Int { facts[task].duration.minutes }
 
     /// The duration plus the stops a split puts inside it (SPEC 6.15).
-    func span(_ task: Int) -> Int { SchedulingRun.span(project.tasks[task]) }
+    func span(_ task: Int) -> Int { facts[task].span }
 
     static func span(_ item: PlanTask) -> Int {
         let length = item.duration.minutes
@@ -382,6 +437,18 @@ struct SchedulingRun {
         if waits.count == taskClock[task].parts.count && waits.contains(where: { $0 > 0 }) { taskClock[task].waits = waits }
     }
 
+    /// The dates for a start floor and a finish floor: the later start wins, and a
+    /// finish-driven task keeps the finish asked for, working time or not (S-026).
+    func dates(of task: Int, _ startFloor: WallTime?, _ finishFloor: WallTime?) -> (WallTime, WallTime) {
+        let fromStart = startFloor.map { normalizedStart(of: task, $0) }
+        if let floor = finishFloor {
+            let fromFinish = start(of: task, toFinishAt: floor)
+            if fromStart == nil || fromFinish >= fromStart! { return (fromFinish, floor) }
+        }
+        let start = fromStart ?? normalizedStart(of: task, planStart)
+        return (start, finish(of: task, from: start))
+    }
+
     /// Works out one node's early dates; everything it follows has its own already.
     mutating func place(_ node: Int) {
         if node >= count {
@@ -399,7 +466,7 @@ struct SchedulingRun {
             return
         }
         let task = node
-        let item = project.tasks[task]
+        let item = facts[task]
 
         if !isSummary[task] && item.isManual {
             var es = item.manualStart ?? item.start
@@ -467,24 +534,12 @@ struct SchedulingRun {
         if !linked || finishLinkBeforeStart || !project.scheduleFromStart { startFloor = SchedulingRun.later(startFloor, planStart) }
         if kind == .startNoEarlierThan, let date { startFloor = SchedulingRun.later(startFloor, date) }
 
-        /// The dates for a start floor and a finish floor: the later start wins, and a
-        /// finish-driven task keeps the finish asked for, working time or not (S-026).
-        func place(_ startFloor: WallTime?, _ finishFloor: WallTime?) -> (WallTime, WallTime) {
-            let fromStart = startFloor.map { normalizedStart(of: task, $0) }
-            if let floor = finishFloor {
-                let fromFinish = start(of: task, toFinishAt: floor)
-                if fromStart == nil || fromFinish >= fromStart! { return (fromFinish, floor) }
-            }
-            let start = fromStart ?? normalizedStart(of: task, planStart)
-            return (start, finish(of: task, from: start))
-        }
-
         var es: WallTime
         var ef: WallTime
         linkedStart[task] = nil
         if let date, project.honorConstraints, kind.isHard {
             // The date wins over the links; the slack still counts from where they ask.
-            (es, ef) = place(startFloor, finishFloor)
+            (es, ef) = dates(of: task, startFloor, finishFloor)
             let asked = (es, ef)
             switch kind {
             case .mustStartOn:
@@ -519,16 +574,16 @@ struct SchedulingRun {
                         if asked > es { linkedStart[task] = asked }
                     }
                 } else {
-                    (es, ef) = place(floor, finishFloor)
+                    (es, ef) = dates(of: task, floor, finishFloor)
                 }
             } else {
-                (es, ef) = place(nil, finishFloor)
+                (es, ef) = dates(of: task, nil, finishFloor)
             }
         } else {
             // Must Finish On, like Must Start On, gives way to links that only set the other end
             // (run 1: S-014 Task B).
             if kind == .finishNoEarlierThan || (kind == .mustFinishOn && (finishFloor != nil || !linked)), let date { finishFloor = SchedulingRun.later(finishFloor, date) }
-            (es, ef) = place(startFloor, finishFloor)
+            (es, ef) = dates(of: task, startFloor, finishFloor)
         }
         shownEarlyStart[task] = nil
         shownEarlyFinish[task] = nil
@@ -621,7 +676,7 @@ struct SchedulingRun {
                 continue
             }
             let task = node >= count ? node - count : node
-            let item = project.tasks[task]
+            let item = facts[task]
             var finishCeiling = projectFinish
             var startCeiling: WallTime? = nil
             var limited = false
@@ -648,7 +703,7 @@ struct SchedulingRun {
             for linkIndex in outgoing[task] where !ignoredLinks.contains(linkIndex) {
                 let entry = links[linkIndex]
                 let succ = entry.succ
-                let next = project.tasks[succ]
+                let next = facts[succ]
                 if isInactive[succ] {
                     // An inactive successor counts as zero-length at its late finish, with no lag (K-010, K-016).
                     if entry.link.type == .finishToStart || entry.link.type == .finishToFinish {
@@ -805,7 +860,7 @@ struct SchedulingRun {
     /// an As Soon As Possible one at its early dates or, if they are earlier, its late
     /// ones; any other at its late start (SPEC 6.11: S-006, S-007, S-012, S-013, S-034).
     mutating func placeFromFinish(_ task: Int) {
-        let item = project.tasks[task]
+        let item = facts[task]
         var at = earlyStart[task]
         if item.actualStart == nil && item.actualFinish == nil && !item.isManual && !isInactive[task],
            item.constraint.kind != .asSoonAsPossible || lateStart[task] < at { at = lateStart[task] }
@@ -831,7 +886,7 @@ struct SchedulingRun {
     mutating func pinLateTasks() -> Bool {
         var pinnedAny = false
         for task in 0..<count where !isSummary[task] {
-            let item = project.tasks[task]
+            let item = facts[task]
             if item.constraint.kind == .asLateAsPossible && item.actualStart == nil && !item.isManual
                 && lateStart[task] > earlyStart[task] {
                 pinnedStart[task] = lateStart[task]
@@ -902,7 +957,7 @@ struct SchedulingRun {
         }
         // Leaf slack and the critical path.
         for task in 0..<count where !isSummary[task] {
-            let item = project.tasks[task]
+            let item = facts[task]
             // An elapsed task's slack is elapsed time too (X-001 Task 19: 629 hours).
             let time = item.duration.isElapsed ? clocks.elapsed : taskClock[task].base
             // From the finish, slack counts from the early dates, not where the task was put (S-006 Task B).
@@ -941,16 +996,14 @@ struct SchedulingRun {
         }
 
         // Assignments: dates on their own calendars, work, costs.
-        var resourceByUID: [Int: Resource] = [:]
-        for resource in project.resources { resourceByUID[resource.uid] = resource }
-        for task in 0..<count {
+        for task in 0..<count where !assignmentsOf[task].isEmpty {
             let item = project.tasks[task]
             let length = item.duration.minutes
             let gaps = SchedulingRun.span(item) - length
             var part = -1
             for index in assignmentsOf[task] {
                 let assignment = project.assignments[index]
-                let resource = resourceByUID[assignment.resourceUID]
+                let resource = resourceOf[index].map { project.resources[$0] }
                 let scheduled = !isSummary[task] && length > 0 && clocks.isScheduled(assignment, of: item)
                 let clock = scheduled ? clocks.clock(for: assignment, of: item) : clocks.base(item)
                 if scheduled && item.type == .fixedDuration {
@@ -962,7 +1015,7 @@ struct SchedulingRun {
                     let end = clock.previousWorkingEnd(item.actualFinish ?? earlyFinish[task])
                     project.assignments[index].start = start
                     project.assignments[index].finish = max(start, end)
-                    if assignment.contour == .flat && assignment.overtimeWork == 0 && !item.isManual {
+                    if assignment.isFlat && assignment.overtimeWork == 0 && !item.isManual {
                         let available = clock.workingMinutes(from: earlyStart[task], to: earlyFinish[task])
                         project.assignments[index].work = Int((assignment.units * Double(available)).rounded())
                     }
@@ -972,7 +1025,7 @@ struct SchedulingRun {
                     let wait = assignment.delay + assignment.levelingDelay
                     var start = clock.nextWorkingStart(earlyStart[task])
                     if wait > 0 { start = clock.nextWorkingStart(clock.addWorking(start, wait)) }
-                    let own = taskClock[task].lengths?[part] ?? (assignment.contour != .flat || assignment.overtimeWork > 0
+                    let own = taskClock[task].lengths?[part] ?? (!assignment.isFlat || assignment.overtimeWork > 0
                         ? Scheduler.assignmentSpan(assignment) ?? length : length)
                     project.assignments[index].start = start
                     // Done, an assignment still ends when its own work does (R-002: the
@@ -987,7 +1040,7 @@ struct SchedulingRun {
                 let costs = Costing.costs(of: placed, resource: resource, task: item,
                                           taskStart: earlyStart[task], taskFinish: earlyFinish[task]) {
                     WorkProfile(clock: clock, start: placed.start, finish: placed.finish,
-                                contour: placed.contour, splits: item.splits)
+                                shape: placed.shape, splits: item.splits)
                 } stopTime: {
                     // Where % complete has got to, on the task's own time (R-006).
                     let base = self.taskClock[task].base
@@ -1003,13 +1056,18 @@ struct SchedulingRun {
         for task in 0..<count where !isSummary[task] {
             if let union = unionOfAssignments(task, in: project) { project.tasks[task].duration.minutes = union }
             let item = project.tasks[task]
-            let own = assignmentsOf[task].map { project.assignments[$0] }
-            // A material resource's "work" is its quantity; it is not part of the task's work (Project run 1: R-003).
-            project.tasks[task].work = own.filter { resourceByUID[$0.resourceUID]?.type == .work }.reduce(0) { $0 + $1.work }
-            let assignmentCost = own.reduce(0.0) { $0 + $1.cost }
-            let assignmentActual = own.reduce(0.0) { $0 + $1.actualCost }
-            project.tasks[task].cost = assignmentCost + item.fixedCost
-            project.tasks[task].actualCost = assignmentActual + SchedulingRun.actualFixedCost(item)
+            var work = 0
+            var cost = item.fixedCost
+            var actual = SchedulingRun.actualFixedCost(item)
+            for row in assignmentsOf[task] {
+                // A material resource's "work" is its quantity; it is not part of the task's work (Project run 1: R-003).
+                if let resource = resourceOf[row], project.resources[resource].type == .work { work += project.assignments[row].work }
+                cost += project.assignments[row].cost
+                actual += project.assignments[row].actualCost
+            }
+            project.tasks[task].work = work
+            project.tasks[task].cost = cost
+            project.tasks[task].actualCost = actual
         }
 
         // Summaries, deepest first.
@@ -1116,7 +1174,7 @@ struct SchedulingRun {
         for linkIndex in outgoing[task] where !ignoredLinks.contains(linkIndex) {
             let entry = links[linkIndex]
             let succ = entry.succ
-            let next = project.tasks[succ]
+            let next = facts[succ]
             if !isSummary[succ] && next.actualFinish != nil { continue }
             // Counting free slack, the lag before an elapsed task is elapsed time (X-019 Task 23, X-020 Task 5).
             let lagClock = next.duration.isElapsed && !isSummary[succ] ? clocks.elapsed : lagTime(entry.link, successor: succ)
@@ -1146,34 +1204,33 @@ struct SchedulingRun {
 
     /// Each resource's cost, work, peak units and over-allocation (SPEC 5.6, 5.7).
     func applyResourceTotals(to project: inout Project) {
-        var taskByUID: [Int: PlanTask] = [:]
-        for task in project.tasks { taskByUID[task.uid] = task }
-        var bookings: [Int: [Booking]] = [:]
-        var cost: [Int: Double] = [:]
-        var work: [Int: Int] = [:]
+        var bookings = Array(repeating: [Booking](), count: project.resources.count)
+        var cost = Array(repeating: 0.0, count: project.resources.count)
+        var work = Array(repeating: 0, count: project.resources.count)
         // An inactive task does not use its resources (SPEC 6.12, [verify]).
-        let inactiveUIDs = Set((0..<count).filter { isInactive[$0] }.map { project.tasks[$0].uid })
-        for assignment in project.assignments where !inactiveUIDs.contains(assignment.taskUID) {
-            cost[assignment.resourceUID, default: 0] += assignment.cost
-            work[assignment.resourceUID, default: 0] += assignment.work
-            guard let task = taskByUID[assignment.taskUID], let resource = clocks.resource(assignment.resourceUID),
-                  resource.type == .work else { continue }
-            bookings[assignment.resourceUID, default: []].append(clocks.booking(assignment, of: task))
+        for task in 0..<count where !isInactive[task] {
+            for row in assignmentsOf[task] {
+                guard let index = resourceOf[row] else { continue }
+                cost[index] += project.assignments[row].cost
+                work[index] += project.assignments[row].work
+                if project.resources[index].type == .work {
+                    bookings[index].append(clocks.booking(project.assignments[row], of: project.tasks[task]))
+                }
+            }
         }
         for index in project.resources.indices {
-            let uid = project.resources[index].uid
             // Project gives every material resource a peak of 1 (all 45 in the answer key,
             // with or without assignments), and every cost resource too (run 2f: all 5,
             // finished, started or not; one with no assignment [verify]).
             let resource = project.resources[index]
             var load = ResourceLoad([], calendar: clocks.projectTime) { _ in 1 }
-            if resource.type == .work, let own = bookings[uid] {
-                load = ResourceLoad(own, calendar: clocks.calendar(resource.calendarUID)) { day in
+            if !bookings[index].isEmpty {
+                load = ResourceLoad(bookings[index], calendar: clocks.calendar(resource.calendarUID)) { day in
                     resource.availability.isEmpty ? resource.maxUnits : resource.availableUnits(at: WallTime(day: day))
                 }
             }
-            project.resources[index].cost = cost[uid] ?? 0
-            project.resources[index].work = work[uid] ?? 0
+            project.resources[index].cost = cost[index]
+            project.resources[index].work = work[index]
             project.resources[index].peakUnits = resource.type == .work ? load.peak : 1
             project.resources[index].isOverallocated = load.isOverallocated
         }
