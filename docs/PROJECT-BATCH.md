@@ -50,6 +50,27 @@ minutes the first time, then a few minutes per run.
   type `Y*` in the second box: for each case it shows what to enter, then opens
   the Recurring Task Information dialog. Enter exactly what it showed and OK.
 
+## Run 3: the hold-out plans and the recurring tasks
+
+Run 3 is an unseen test. Family **H** is 100 random plans that PlanEngine's
+rules were never tuned on: 12 to 50 tasks each, with every constraint type,
+several links on one task, plans scheduled from their finish or starting in the
+middle of a day, manual tasks, deadlines, baselines, progress, duration edits
+and levelling. The first comparison is reported as it comes out, before any
+rule is changed, because after that the plans are no longer unseen.
+
+It takes about 15 minutes, 5 of them at the keyboard. The macro is still **2g**,
+so if that version is imported there is nothing to import again.
+
+1. Unzip the pack to `C:\PlanEngine\Conformance\`, replacing the `inputs` folder,
+   and delete the old `project` folder.
+2. Run **RunPlanEngineCases**. The first box's title must say "macro 2g".
+   Second box: type `H-001`. Check that the log says it was saved.
+3. Run it again. Second box: type `H*`. Leave Project alone until it finishes.
+4. Run it again. Second box: type `Y*`, and follow "Run 2g" below (6 cases).
+5. Zip the `project` folder and send it. A case the log says failed is fine:
+   send the log and the other cases.
+
 ## Run 2g: the 6 recurring-task cases (December 2026)
 
 Run 2f's R and E results are in the answer key; its Y results are not
