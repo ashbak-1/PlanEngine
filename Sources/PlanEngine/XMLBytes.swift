@@ -15,6 +15,10 @@ struct XMLBytes {
     }
 
     private static let maxDepth = 200
+    /// Something follows the root element. Foundation's parser on Linux ignores
+    /// that, so `XMLItem.parse` reports it itself.
+    private(set) var hasContentAfterRoot = false
+    var line: Int { 1 + bytes[..<at].lazy.filter { $0 == UInt8(ascii: "\n") }.count }
 
     mutating func document() -> XMLItem? {
         if bytes.count >= 3, bytes[0] == 0xEF, bytes[1] == 0xBB, bytes[2] == 0xBF { at = 3 }
@@ -28,8 +32,9 @@ struct XMLBytes {
             }
         }
         guard isUTF8(), misc(), at < bytes.count, bytes[at] == UInt8(ascii: "<"),
-              let root = element(depth: 0), misc(), at == bytes.count else { return nil }
-        return root
+              let root = element(depth: 0), misc() else { return nil }
+        hasContentAfterRoot = at < bytes.count
+        return hasContentAfterRoot ? nil : root
     }
 
     /// Whether every byte belongs to valid UTF-8, so the pieces can be decoded unchecked.

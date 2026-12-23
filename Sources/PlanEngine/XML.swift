@@ -196,9 +196,13 @@ public struct XMLItem: Hashable, Sendable {
     /// Plain UTF-8 without a document type, which is what Project writes, is read
     /// directly; anything else goes to Foundation's parser.
     public static func parse(_ data: Data) throws -> XMLItem {
-        if let root = data.withUnsafeBytes({ raw -> XMLItem? in
+        if let root = try data.withUnsafeBytes({ raw -> XMLItem? in
             var reader = XMLBytes(raw.bindMemory(to: UInt8.self))
-            return reader.document()
+            let root = reader.document()
+            if reader.hasContentAfterRoot {
+                throw ParseError.notWellFormed(line: reader.line, message: "there is more after the end of the document")
+            }
+            return root
         }) { return root }
         return try parseWithFoundation(data)
     }
