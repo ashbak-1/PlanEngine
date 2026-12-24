@@ -76,6 +76,21 @@ final class Run3ProgressTests: XCTestCase {
         }
     }
 
+    /// G-009, and the plan calculated again: the duration takes in the wait once.
+    func testAFixedDurationTaskUnderWayTakesInTheWait() {
+        var (p, survey, build) = halfBuilt(.fixedDuration)
+        let ann = p.addResource(name: "Ann")
+        p.assign(resource: ann, to: build)
+        setDays(8, survey, &p)
+        for _ in 0..<2 {
+            XCTAssertEqual(p.t(build).finish, at(13, 17))
+            XCTAssertEqual(p.t(build).duration.minutes, 5 * 480)
+            XCTAssertEqual(p.t(build).percentComplete, 40)
+            XCTAssertEqual(p.t(build).work, 4 * 480, "its work stays")
+            p.reschedule()
+        }
+    }
+
     /// H-009 Task 30, H-017 Tasks 6 and 12, H-021 Task 11: moved over someone's leave, a fixed-duration
     /// task keeps the work its people had and lasts until they have done it.
     func testAFixedDurationTaskThatMovesKeepsItsWork() {

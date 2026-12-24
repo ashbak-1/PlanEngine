@@ -457,12 +457,33 @@ struct SchedulingRun: ~Copyable {
         if let finishFloor {
             gap += max(0, clock.workingMinutes(from: finish(of: task, from: start, working: span(task) + gap - had), to: finishFloor))
         }
+        return withinDate(gap, of: task, from: start, length: span(task) - had)
+    }
+
+    /// Where dates win, a task due by its date waits no longer than that lets it (X-023 Task 13, H-006 Task 37).
+    func withinDate(_ wait: Int, of task: Int, from start: WallTime, length: Int) -> Int {
         let limit = facts[task].constraint
-        if gap > 0, project.honorConstraints, limit.kind == .finishNoLaterThan || limit.kind == .mustFinishOn, let date = limit.date {
-            // Where dates win, it waits no longer than its date lets it (X-023 Task 13, H-006 Task 37).
-            gap = min(gap, max(0, clock.workingMinutes(from: finish(of: task, from: start, working: span(task) - had), to: date)))
+        guard wait > 0, project.honorConstraints, limit.kind == .finishNoLaterThan || limit.kind == .mustFinishOn, let date = limit.date else { return wait }
+        return min(wait, max(0, taskClock[task].parts[0].workingMinutes(from: finish(of: task, from: start, working: length), to: date)))
+    }
+
+    /// How much longer a fixed-duration task under way lasts because a predecessor moved: it is not
+    /// split, its duration takes in the wait (G-007, G-009). Only the move counts, by the dates the
+    /// predecessors had before: what they asked for until then is in the duration already.
+    func growth(of task: Int, from start: WallTime, floor: WallTime?, finishFloor: WallTime?) -> Int {
+        let item = facts[task]
+        guard item.isFixedDuration, project.splitsInProgressTasks, project.scheduleFromStart, floor != nil || finishFloor != nil,
+              !item.isFinished, item.percentComplete > 0, minutes(task) > 0, item.splits.isEmpty, datesBefore(task) else { return 0 }
+        let clock = taskClock[task].parts[0]
+        let before = floorsBefore(of: task)
+        var more = 0
+        if let floor {
+            more = max(0, clock.workingMinutes(from: SchedulingRun.later(before.start, finish(of: task, from: start, working: done(task))), to: floor))
         }
-        return gap
+        if let finishFloor, before.finish.map({ finishFloor > $0 }) ?? true {
+            more += max(0, clock.workingMinutes(from: finish(of: task, from: start, working: minutes(task) + more), to: finishFloor))
+        }
+        return withinDate(more, of: task, from: start, length: minutes(task))
     }
 
     /// Whether the plan holds the dates a task had before this run: one read without them has no length.
@@ -745,6 +766,7 @@ struct SchedulingRun: ~Copyable {
         if let actual = item.actualStart {
             if kind == .finishNoEarlierThan, let date { linkFinish = SchedulingRun.later(linkFinish, date) }
             splitInProgress(task, from: actual, floor: linkStart, finishFloor: linkFinish)
+            if item.isFixedDuration { stretched[task] = growth(of: task, from: actual, floor: linkStart, finishFloor: linkFinish) }
             es = actual
             ef = finish(of: task, from: actual)
             // It finishes at the very time asked for when no working time lies in between.
@@ -1122,7 +1144,10 @@ struct SchedulingRun: ~Copyable {
             project.tasks[task].isSummary = isSummary[task]
             if stops[task] != nil { project.tasks[task].splits = splits(of: task) }
             if !isSummary[task] && facts[task].isFixedDuration && stretched[task] > 0 {
-                project.tasks[task].duration.minutes = minutes(task) + stretched[task]
+                let length = minutes(task) + stretched[task]
+                // What is done stays done: it is a smaller share of the longer task (G-007: 50% became 29%).
+                if !facts[task].isFinished { project.tasks[task].percentComplete = Int(rounding: Double(100 * done(task)) / Double(length)) }
+                project.tasks[task].duration.minutes = length
             }
             project.tasks[task].earlyStart = shownEarlyStart[task] ?? earlyStart[task]
             project.tasks[task].earlyFinish = shownEarlyFinish[task] ?? earlyFinish[task]

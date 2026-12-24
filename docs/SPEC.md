@@ -593,8 +593,13 @@ A deadline limits the late finish: LF ≤ deadline. It never moves the task.
   time, it finishes at exactly that time. Where dates win, a task due by its Finish No
   Later Than or Must Finish On date waits no longer than that date lets it (X-023 Task 13, H-006
   Task 37); a start date it has already met does not hold it (H-013 Task 6). An actual
-  start with 0% done doesn't split it, and progress never splits a fixed-duration task (real plans;
-  G-007, G-009). A predecessor's late finish is then where what is left starts. Microsoft
+  start with 0% done doesn't split it.
+- A **fixed-duration** task under way is not split: its duration takes in the wait, and its % complete
+  falls to the share that is done of the longer duration (G-009: 40 hours, 40% became 48, 33%; G-007:
+  32 hours, 50% became 56, 29%; H-015 Task 24, an elapsed one). Its people's work stays (6.13). Only what a
+  predecessor's move adds counts: in a plan opened as Project saved it the duration has it already
+  (real plans). When the predecessor then gets shorter, the duration stays **[verify]**.
+- A predecessor's late finish is then where what is left starts. Microsoft
   describes the option as rescheduling "remaining duration and work when a task slips, or when
   it reports progress ahead of schedule"; the T cases ask Project for the details [verify].
 - Setting % complete above 0 in the app sets actual start to the current
