@@ -262,6 +262,31 @@ final class Run3DatesTests: XCTestCase {
         }
     }
 
+    /// H-056 Task 5, H-094 Task 35: a material on a task that two people work on at different times is there from the
+    /// first one's start to the last one's finish, and the late start leaves it that long. H-014: without one, not.
+    func testAMaterialNeedsItsWholeTimeBeforeTheLateFinish() {
+        for material in [false, true] {
+            var job = 0
+            var p = plan { p in
+                job = p.add("Job", 2)
+                p.add("Long", 20)
+            }
+            let ann = p.addResource(name: "Ann"), ben = p.addResource(name: "Ben")
+            p.addResourceException(ben, CalendarException(name: "Leave", firstDay: at(2, 0).dayIndex, lastDay: at(3, 0).dayIndex))
+            for person in [ann, ben] {
+                p.assignments.append(Assignment(uid: person, taskUID: job, resourceUID: person, units: 1, work: 16 * 60))
+            }
+            if material {
+                let tiles = p.addResource(name: "Tiles", type: .material)
+                p.assignments.append(Assignment(uid: tiles, taskUID: job, resourceUID: tiles, units: 5, work: 300))
+            }
+            p.reschedule()
+            XCTAssertEqual(p.t(job).finish, at(5, 17))
+            XCTAssertEqual(p.t(job).lateFinish, at(27, 17))
+            XCTAssertEqual(p.t(job).lateStart, material ? at(24, 8) : at(26, 8))
+        }
+    }
+
     /// PM-31: from the finish, a summary starts where its late subtask was put, also when that follows nothing
     /// itself. H-069 Task 2 (dates win, so Visit stays): put before the summary's link allows, it counts early.
     func testASummaryFromTheFinishCountsALateSubtaskWhereItWasPut() {

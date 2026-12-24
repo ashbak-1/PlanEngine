@@ -613,6 +613,13 @@ struct SchedulingRun: ~Copyable {
             let kept = taskClock[task].keptWork?.filter { $0.clock === person }.map(\.length).max() ?? .max
             latest = min(latest, person.addWorking(finish, -min(kept, person.workingMinutes(from: earlyStart[task], to: earlyFinish[task]))))
         }
+        if taskClock[task].suppliesSeveral {
+            // A material is there from the first person's start to the last one's finish, and needs as long before
+            // the late finish (H-047 Task 1, H-056 Tasks 5 and 8, H-094 Task 35).
+            let parts = taskClock[task].parts
+            let length = ClockFactory.working(parts.map { ($0, earlyStart[task], earlyFinish[task]) }, from: earlyStart[task], to: earlyFinish[task])
+            latest = min(latest, ClockFactory.start(of: parts, toFinishAt: finish, minutes: length))
+        }
         return latest
     }
 

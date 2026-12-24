@@ -21,6 +21,8 @@ struct TaskClock {
     /// The people on a fixed-duration task whose work was set before, and how long it takes them:
     /// the task lasts at least until they are done when it moves (SPEC 6.13).
     var keptWork: [(clock: WorkingTime, length: Int)]? = nil
+    /// A material is there while several people with their own time work on it.
+    var suppliesSeveral = false
     /// Someone on it has no work: it starts at the very time its links ask for, 17:00 or a
     /// Saturday, as they do (H-056 Task 34, H-062 Task 21, H-093 Task 21).
     var startsAsAsked = false
@@ -258,6 +260,24 @@ final class ClockFactory {
         return at
     }
 
+    /// The latest time from which any of these clocks works for this long until `finish`.
+    static func start(of clocks: [WorkingTime], toFinishAt finish: WallTime, minutes: Int) -> WallTime {
+        guard minutes > 0 else { return finish }
+        var left = minutes, at = finish
+        for back in 0..<WorkingTime.searchLimitDays {
+            let day = finish.dayIndex - back
+            var reached = back == 0 ? finish.minuteOfDay : 1440
+            for interval in clocks.flatMap({ $0.schedule(onDay: day).intervals }).sorted(by: { $0.end > $1.end }) where interval.start < reached {
+                let to = min(reached, interval.end)
+                if to - interval.start >= left { return WallTime(day: day, minuteOfDay: to - left) }
+                left -= to - interval.start
+                reached = interval.start
+                at = WallTime(day: day, minuteOfDay: reached)
+            }
+        }
+        return at
+    }
+
     func taskClock(_ task: PlanTask, assignments: [Assignment]) -> TaskClock {
         let base = self.base(task)
         if task.duration.isElapsed { return TaskClock(parts: [elapsed], base: base) }
@@ -287,6 +307,9 @@ final class ClockFactory {
         var clock = TaskClock(parts: scheduled.map { self.clock(for: $0, of: task) }, base: base)
         if scheduled.contains(where: { $0.delay + $0.levelingDelay > 0 }) { clock.waits = scheduled.map { $0.delay + $0.levelingDelay } }
         clock.lengths = lengths(of: scheduled, task: task, clocks: clock.parts)
+        clock.suppliesSeveral = clock.parts.count > 1 && project.scheduleFromStart
+            && (clock.lengths != nil || clock.parts.contains { $0 !== clock.parts[0] })
+            && assignments.contains { resource($0.resourceUID)?.type == .material }
         clock.nominal = task.duration.minutes
         clock.gaps = SchedulingRun.span(task) - task.duration.minutes
         if task.actualStart != nil, !task.isFinished, task.percentComplete > 0, clock.parts.count > 1, clock.waits == nil,

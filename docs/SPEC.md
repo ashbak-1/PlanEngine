@@ -721,6 +721,10 @@ LF = project finish. In reverse topological order:
   calendar, the working time before LF that they have in the task now (H-002 Task 20, H-005 Tasks 3
   and 24, H-007 Tasks 7 and 27; the earlier of the two in all 16 such tasks). Someone whose own work ends
   before the task needs only the time for that (H-020 Task 45, H-050, H-098).
+- Where people with their own calendars or lengths work on a task (6.16) and it has a material too, the material is
+  there from the first person's start to the last one's finish (6.13), and the task must also start that long before
+  LF, in time in which any of them works (H-047 Task 1, H-056 Tasks 5 and 8, H-094 Task 35: 7 or 8 days instead
+  of the longest person's 5). Without a material, only the people count (H-014 Task 3, H-019 Task 12).
 - A late finish at the start of working time is the end of the previous
   working time on any of the task's calendars (K-006: 4 March 17:00, not 5 March
   08:00; R-004). Milestones and elapsed tasks keep the time itself (X-014, S-011), as do a
