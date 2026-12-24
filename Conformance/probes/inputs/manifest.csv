@@ -391,6 +391,7 @@ DF-37,open,,,,manual tasks put on a day off at several times: where the longer d
 DF-38,open,,,,from the start, dates win; an SS follower on a finish-no-earlier-than task by length, holding links and limit
 DF-39,open,,,,as DF-38 with links winning
 DF-40,open,,,,from the start, dates win; the milestone of the saved plan with everything together
+DF-41,open,,,,from the start, dates win; the same milestone and SS follower with the rows in every order and in phases
 PL-69,level,standard,0,00,PL-68 with a deadline on one task of each clash
 PL-70,level,standard,0,00,PL-68 with a deadline on two tasks of each clash
 PL-71,level,standard,0,00,PL-68 with the plan finish as the deadline of every task: the same slack

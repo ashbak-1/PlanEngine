@@ -588,6 +588,57 @@ Open: a plan scheduled from its finish, which tasks go early; levelling, where a
 ranked below it, and calendars with days of different lengths; one real plan in which a milestone with a
 Finish No Earlier Than date has slack that 73 answers say its start link should take.
 
+### 3.20 Run 3, third round: levelling and plans from their finish (24 December 2026)
+
+H-201 to H-300 (seeds 201 to 300) were run in Project while the third round of rules was being found.
+Nobody working on the rules saw them, and they were scored once, after the rules were merged. H-283 and
+H-293 hung at levelling. All engines start from the plans Project really opened. In ten of the plans the
+macro could not settle the duration of one fixed-duration task; they are scored like the others.
+
+| 98 unseen plans, 3,021 tasks | Before run 3 | Second round | Third round |
+|---|---|---|---|
+| Right start and finish | 77.3% | 87.2% | 89.0% |
+| Right dates and slack | 62.6% | 80.0% | 82.4% |
+| The 60 without levelling: dates | 90.8% | 96.8% | 97.9% |
+| The 60 without levelling: dates and slack | 75.9% | 91.3% | 93.5% |
+| The 38 levelled: dates | 54.6% | 71.1% | 74.0% |
+| The 38 levelled: dates and slack | 40.2% | 61.0% | 63.7% |
+| Plan's finish right | 70 | 81 | 85 |
+| Plans without any difference | 2 | 21 | 21 |
+| Values that differ | 6,986 | 3,721 | 3,247 |
+
+These plans suit the engine better than H-101 to H-200 did (the same second-round engine: 80.0% here,
+75.9% there), so compare columns, not sections.
+
+| Values that differ | Plans | Second round | Third round |
+|---|---|---|---|
+| From the start | 49 | 413 | 413 |
+| From the start, levelled | 33 | 2,298 | 2,181 |
+| From the finish | 11 | 435 | 210 |
+| From the finish, levelled | 5 | 575 | 443 |
+
+The rules for plans from their finish hold on plans nobody had seen: half of the differences went. The
+levelling rules help less there (5% fewer) than in the cases they were found in (15% fewer). Three
+unseen plans went further, by 20 values in all: H-300, H-244 and H-237.
+
+In the 650 older cases 7,948 differences became 5,681. The round asked Project 82 more small questions, of
+which 69 are cases now: PL-69 to PL-110 (levelling; PL-96 hangs Project) and FN-01 to FN-40 (from the finish;
+FN-16 to FN-27 are left out, their outlines have faults). 312 differences are open in six of them. Eleven
+older cases rose, by 122 values in all: H-004 and the probes made from it (PL-28, PL-33 to PL-36, PL-38), H-046,
+H-104, H-134 and H-195.
+
+The real plans of 3.16 come out exactly as before, but none of them is scheduled from its finish or was
+levelled by Project, so they say nothing about this round's rules.
+
+DF-41, left over from the second round, came back too, and shows what frees the milestone of the one real
+plan that 73 answers contradicted. The order of the rows makes no difference (24 orders, all limited). With each
+task in its own phase, a milestone held past its Finish No Earlier Than date is **not** limited by its SS
+follower, and neither is what comes before it. PlanEngine still limits it (54 differences). One plan can't say
+what about the phases does it, so there is no rule yet; this is the first thing to ask Project next.
+
+Open: H-146 and H-152 (levelled by ID); three tasks that meet when one has a short day (PL-98 to PL-100);
+what is left of a started task late in a plan from its finish (H-195, H-112).
+
 ## 4. Fields compared and tolerances
 
 | Item | Fields | Tolerance |
