@@ -755,6 +755,11 @@ given dates as the early and manual ones (Project's own G-001 to G-004). Its lat
 earlier than the start it was given, its late finish no earlier than the finish it was given,
 and its slack is counted from those given dates. It is never critical when its subtasks go
 beyond them (real plans; G-001 to G-004).
+It stays there whatever its own links ask, and so do its subtasks: they start no earlier than the
+start it was given, and don't wait for what it follows (PM-41, PM-42). What follows it follows the
+dates it was given, also when its subtasks run beyond them (PM-30, PM-41); its predecessors' late
+dates come from its subtasks' (PM-42). A summary switched to manual keeps the dates it has (PM-04,
+PM-06), and a duration set on it moves the finish it was given (PM-02, PM-05, PM-10 to PM-12).
 
 A manual task keeps the start it was given (`manualStart`) whatever its links
 and constraints say; its finish is the one it was given with it (`manualFinish`), or that start plus its duration on its calendars (6.6)

@@ -98,7 +98,16 @@ extension Project {
 
     /// Sets a task's duration and keeps its assignments in step (SPEC 5.5).
     public mutating func setDuration(_ uid: Int, _ duration: PlanDuration) {
-        guard let index = taskIndex(uid: uid), !tasks[index].isSummary else { return }
+        guard let index = taskIndex(uid: uid) else { return }
+        if tasks[index].isSummary {
+            // A manually scheduled summary's is the time between the dates it was given (PM-02, PM-05, PM-10
+            // to PM-12); any other's comes from its subtasks.
+            guard tasks[index].isManual, let start = tasks[index].manualStart else { return }
+            let clocks = ClockFactory(project: self)
+            tasks[index].manualFinish = (duration.isElapsed ? clocks.elapsed : clocks.base(tasks[index])).addWorking(start, max(0, duration.minutes))
+            reschedule()
+            return
+        }
         var length = duration
         length.minutes = max(0, length.minutes)
         let previous = tasks[index].duration.minutes
@@ -248,12 +257,12 @@ extension Project {
     // MARK: Manual scheduling (SPEC 6.9)
 
     /// Switches a task between manual and automatic scheduling. A task switched
-    /// to manual keeps its current start.
+    /// to manual keeps its current start, a summary its finish too, whatever its subtasks do then (PM-06).
     public mutating func setManual(_ uid: Int, _ isManual: Bool) {
-        guard let index = taskIndex(uid: uid), !tasks[index].isSummary else { return }
+        guard let index = taskIndex(uid: uid) else { return }
         tasks[index].isManual = isManual
         tasks[index].manualStart = isManual ? tasks[index].start : nil
-        tasks[index].manualFinish = nil
+        tasks[index].manualFinish = isManual && tasks[index].isSummary ? tasks[index].finish : nil
         reschedule()
     }
 

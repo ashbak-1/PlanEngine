@@ -723,8 +723,8 @@ struct SchedulingRun: ~Copyable {
             let entry = links[linkIndex]
             linked = true
             // An inactive predecessor counts as zero-length where its links put it (SPEC 6.12).
-            let predStart = isInactive[entry.pred] ? shadow[entry.pred] : earlyStart[entry.pred]
-            let predFinish = isInactive[entry.pred] ? shadow[entry.pred] : earlyFinish[entry.pred]
+            let predStart = isInactive[entry.pred] ? shadow[entry.pred] : startForLinks(entry.pred)
+            let predFinish = isInactive[entry.pred] ? shadow[entry.pred] : finishForLinks(entry.pred)
             let limit = linkLimit(entry.link, from: entry.pred, to: task, start: predStart, finish: predFinish)
             if entry.link.type.toFinish {
                 finishFloor = SchedulingRun.later(finishFloor, limit)
@@ -738,6 +738,14 @@ struct SchedulingRun: ~Copyable {
         let kind = item.constraint.kind
         let date = item.constraint.date
         if isSummary[task] {
+            if item.isManual && project.scheduleFromStart {
+                // A manually scheduled summary is where it was put, whatever it follows, and its
+                // subtasks start no earlier than that (PM-41, PM-42).
+                startFloor = item.manualStart ?? startFloor
+                finishFloor = nil
+                linkStart = nil
+                linked = item.manualStart != nil || linked
+            }
             if let date {
                 switch kind {
                 case .startNoEarlierThan, .mustStartOn: startFloor = SchedulingRun.later(startFloor, date)
@@ -873,6 +881,16 @@ struct SchedulingRun: ~Copyable {
         earlyFinish[task] = ef
         finishDriven[task] = ef != finish(of: task, from: es)
         if isInactive[task] { shadow[task] = shadowTime(of: task) }
+    }
+
+    /// Where a task's links see it: a manually scheduled summary has the dates it was given, whatever
+    /// its subtasks' (PM-30, PM-41).
+    func startForLinks(_ task: Int) -> WallTime {
+        isSummary[task] && facts[task].isManual && project.scheduleFromStart ? facts[task].manualStart ?? earlyStart[task] : earlyStart[task]
+    }
+
+    func finishForLinks(_ task: Int) -> WallTime {
+        isSummary[task] && facts[task].isManual && project.scheduleFromStart ? facts[task].manualFinish ?? earlyFinish[task] : earlyFinish[task]
     }
 
     /// Where an inactive task's successors see it: zero-length, placed by its links
@@ -1637,7 +1655,7 @@ struct SchedulingRun: ~Copyable {
                 let delayClock = next.levelingDelay.isElapsed ? clocks.elapsed : taskClock[succ].base
                 succStart = delayClock.addWorking(succStart, -next.levelingDelay.minutes)
             }
-            let from = entry.link.type == .finishToStart || entry.link.type == .finishToFinish ? earlyFinish[task] : earlyStart[task]
+            let from = entry.link.type == .finishToStart || entry.link.type == .finishToFinish ? finishForLinks(task) : startForLinks(task)
             let to = lagClock.addWorking(!entry.link.type.toFinish ? succStart
                 : fromFinish ? shownEarlyFinish[succ] ?? earlyFinish[succ] : earlyFinish[succ], -lag)
             let room = clock.workingMinutes(from: from, to: to)
