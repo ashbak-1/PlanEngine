@@ -3,10 +3,10 @@
 	<SaveVersion>14</SaveVersion>
 	<BuildNumber>16.0.20625.20254</BuildNumber>
 	<Name>R-019.xml</Name>
-	<GUID>F1837A76-37FC-F111-895B-000C297E4F8E</GUID>
+	<GUID>BB588600-39FF-F111-895D-000C297E4F8E</GUID>
 	<Title>R-019</Title>
-	<CreationDate>2026-12-20T08:00:00</CreationDate>
-	<LastSaved>2026-12-20T16:37:00</LastSaved>
+	<CreationDate>2026-12-24T08:00:00</CreationDate>
+	<LastSaved>2026-12-24T12:26:00</LastSaved>
 	<ScheduleFromStart>1</ScheduleFromStart>
 	<StartDate>2026-03-02T08:00:00</StartDate>
 	<FinishDate>2026-03-17T17:00:00</FinishDate>
@@ -46,7 +46,7 @@
 	<MoveCompletedEndsForward>0</MoveCompletedEndsForward>
 	<BaselineForEarnedValue>0</BaselineForEarnedValue>
 	<AutoAddNewResourcesAndTasks>1</AutoAddNewResourcesAndTasks>
-	<CurrentDate>2026-12-20T08:00:00</CurrentDate>
+	<CurrentDate>2026-12-24T08:00:00</CurrentDate>
 	<MicrosoftProjectServerURL>1</MicrosoftProjectServerURL>
 	<Autolink>0</Autolink>
 	<NewTaskStartDate>0</NewTaskStartDate>
@@ -93,6 +93,7 @@
 	<Tables>
 		<Table>
 			<Name>&amp;Entry</Name>
+			<IsCustomized>true</IsCustomized>
 		</Table>
 	</Tables>
 	<Maps/>
@@ -106,7 +107,7 @@
 	<Calendars>
 		<Calendar>
 			<UID>1</UID>
-			<GUID>FD837A76-37FC-F111-895B-000C297E4F8E</GUID>
+			<GUID>C7588600-39FF-F111-895D-000C297E4F8E</GUID>
 			<Name>Standard</Name>
 			<IsBaseCalendar>1</IsBaseCalendar>
 			<IsBaselineCalendar>0</IsBaselineCalendar>
@@ -194,7 +195,7 @@
 		</Calendar>
 		<Calendar>
 			<UID>2</UID>
-			<GUID>FE837A76-37FC-F111-895B-000C297E4F8E</GUID>
+			<GUID>C8588600-39FF-F111-895D-000C297E4F8E</GUID>
 			<Name>Pat</Name>
 			<IsBaseCalendar>0</IsBaseCalendar>
 			<IsBaselineCalendar>0</IsBaselineCalendar>
@@ -225,7 +226,7 @@
 		</Calendar>
 		<Calendar>
 			<UID>4</UID>
-			<GUID>FC837A76-37FC-F111-895B-000C297E4F8E</GUID>
+			<GUID>C6588600-39FF-F111-895D-000C297E4F8E</GUID>
 			<Name>Travel</Name>
 			<IsBaseCalendar>0</IsBaseCalendar>
 			<IsBaselineCalendar>0</IsBaselineCalendar>
@@ -235,14 +236,14 @@
 	<Tasks>
 		<Task>
 			<UID>0</UID>
-			<GUID>F3837A76-37FC-F111-895B-000C297E4F8E</GUID>
+			<GUID>BD588600-39FF-F111-895D-000C297E4F8E</GUID>
 			<ID>0</ID>
 			<Name>R-019</Name>
 			<Active>1</Active>
 			<Manual>0</Manual>
 			<Type>1</Type>
 			<IsNull>0</IsNull>
-			<CreateDate>2026-12-20T16:37:00</CreateDate>
+			<CreateDate>2026-12-24T12:26:00</CreateDate>
 			<WBS>0</WBS>
 			<OutlineNumber>0</OutlineNumber>
 			<OutlineLevel>0</OutlineLevel>
@@ -283,7 +284,7 @@
 			<FixedCostAccrual>3</FixedCostAccrual>
 			<PercentComplete>0</PercentComplete>
 			<PercentWorkComplete>0</PercentWorkComplete>
-			<Cost>292789.33</Cost>
+			<Cost>299456</Cost>
 			<OvertimeCost>0</OvertimeCost>
 			<OvertimeWork>PT0H0M0S</OvertimeWork>
 			<ActualDuration>PT0H0M0S</ActualDuration>
@@ -293,7 +294,7 @@
 			<ActualOvertimeWork>PT0H0M0S</ActualOvertimeWork>
 			<RegularWork>PT16H0M0S</RegularWork>
 			<RemainingDuration>PT96H0M0S</RemainingDuration>
-			<RemainingCost>292789.33</RemainingCost>
+			<RemainingCost>299456</RemainingCost>
 			<RemainingWork>PT16H0M0S</RemainingWork>
 			<RemainingOvertimeCost>0</RemainingOvertimeCost>
 			<RemainingOvertimeWork>PT0H0M0S</RemainingOvertimeWork>
@@ -323,14 +324,14 @@
 		</Task>
 		<Task>
 			<UID>1</UID>
-			<GUID>F9837A76-37FC-F111-895B-000C297E4F8E</GUID>
+			<GUID>C3588600-39FF-F111-895D-000C297E4F8E</GUID>
 			<ID>1</ID>
 			<Name>Job</Name>
 			<Active>1</Active>
 			<Manual>0</Manual>
 			<Type>1</Type>
 			<IsNull>0</IsNull>
-			<CreateDate>2026-12-20T08:00:00</CreateDate>
+			<CreateDate>2026-12-24T08:00:00</CreateDate>
 			<WBS>1</WBS>
 			<OutlineNumber>1</OutlineNumber>
 			<OutlineLevel>1</OutlineLevel>
@@ -371,7 +372,7 @@
 			<FixedCostAccrual>1</FixedCostAccrual>
 			<PercentComplete>0</PercentComplete>
 			<PercentWorkComplete>0</PercentWorkComplete>
-			<Cost>156789.33</Cost>
+			<Cost>163456</Cost>
 			<OvertimeCost>0</OvertimeCost>
 			<OvertimeWork>PT0H0M0S</OvertimeWork>
 			<ActualDuration>PT0H0M0S</ActualDuration>
@@ -381,7 +382,7 @@
 			<ActualOvertimeWork>PT0H0M0S</ActualOvertimeWork>
 			<RegularWork>PT0H0M0S</RegularWork>
 			<RemainingDuration>PT96H0M0S</RemainingDuration>
-			<RemainingCost>156789.33</RemainingCost>
+			<RemainingCost>163456</RemainingCost>
 			<RemainingWork>PT0H0M0S</RemainingWork>
 			<RemainingOvertimeCost>0</RemainingOvertimeCost>
 			<RemainingOvertimeWork>PT0H0M0S</RemainingOvertimeWork>
@@ -411,14 +412,14 @@
 		</Task>
 		<Task>
 			<UID>2</UID>
-			<GUID>FA837A76-37FC-F111-895B-000C297E4F8E</GUID>
+			<GUID>C4588600-39FF-F111-895D-000C297E4F8E</GUID>
 			<ID>2</ID>
 			<Name>Other job</Name>
 			<Active>1</Active>
 			<Manual>0</Manual>
 			<Type>0</Type>
 			<IsNull>0</IsNull>
-			<CreateDate>2026-12-20T08:00:00</CreateDate>
+			<CreateDate>2026-12-24T08:00:00</CreateDate>
 			<WBS>2</WBS>
 			<OutlineNumber>2</OutlineNumber>
 			<OutlineLevel>1</OutlineLevel>
@@ -541,13 +542,13 @@
 			<IsInactive>0</IsInactive>
 			<IsEnterprise>0</IsEnterprise>
 			<BookingType>0</BookingType>
-			<CreationDate>2026-12-20T16:37:00</CreationDate>
+			<CreationDate>2026-12-24T12:26:00</CreationDate>
 			<IsCostResource>0</IsCostResource>
 			<IsBudget>0</IsBudget>
 		</Resource>
 		<Resource>
 			<UID>1</UID>
-			<GUID>FE837A76-37FC-F111-895B-000C297E4F8E</GUID>
+			<GUID>C8588600-39FF-F111-895D-000C297E4F8E</GUID>
 			<ID>1</ID>
 			<Name>Pat</Name>
 			<Type>1</Type>
@@ -588,13 +589,13 @@
 			<IsInactive>0</IsInactive>
 			<IsEnterprise>0</IsEnterprise>
 			<BookingType>0</BookingType>
-			<CreationDate>2026-12-20T16:37:00</CreationDate>
+			<CreationDate>2026-12-24T12:26:00</CreationDate>
 			<IsCostResource>0</IsCostResource>
 			<IsBudget>0</IsBudget>
 		</Resource>
 		<Resource>
 			<UID>2</UID>
-			<GUID>FC837A76-37FC-F111-895B-000C297E4F8E</GUID>
+			<GUID>C6588600-39FF-F111-895D-000C297E4F8E</GUID>
 			<ID>2</ID>
 			<Name>Travel</Name>
 			<Type>0</Type>
@@ -608,12 +609,12 @@
 			<RemainingOvertimeWork>PT0H0M0S</RemainingOvertimeWork>
 			<PercentWorkComplete>0</PercentWorkComplete>
 			<StandardRateFormat>2</StandardRateFormat>
-			<Cost>33333.33</Cost>
+			<Cost>40000</Cost>
 			<OvertimeRateFormat>2</OvertimeRateFormat>
 			<ActualCost>0</ActualCost>
-			<RemainingCost>33333.33</RemainingCost>
+			<RemainingCost>40000</RemainingCost>
 			<WorkVariance>0.00</WorkVariance>
-			<CostVariance>33333.33</CostVariance>
+			<CostVariance>40000</CostVariance>
 			<SV>0.00</SV>
 			<CV>0.00</CV>
 			<ACWP>0.00</ACWP>
@@ -624,7 +625,7 @@
 			<IsInactive>0</IsInactive>
 			<IsEnterprise>0</IsEnterprise>
 			<BookingType>0</BookingType>
-			<CreationDate>2026-12-20T16:37:00</CreationDate>
+			<CreationDate>2026-12-24T12:26:00</CreationDate>
 			<IsCostResource>1</IsCostResource>
 			<IsBudget>0</IsBudget>
 		</Resource>
@@ -632,7 +633,7 @@
 	<Assignments>
 		<Assignment>
 			<UID>1</UID>
-			<GUID>FF837A76-37FC-F111-895B-000C297E4F8E</GUID>
+			<GUID>C9588600-39FF-F111-895D-000C297E4F8E</GUID>
 			<TaskUID>2</TaskUID>
 			<ResourceUID>1</ResourceUID>
 			<PercentWorkComplete>0</PercentWorkComplete>
@@ -676,7 +677,7 @@
 			<BCWS>0.00</BCWS>
 			<BCWP>0.00</BCWP>
 			<BookingType>0</BookingType>
-			<CreationDate>2026-12-20T16:37:00</CreationDate>
+			<CreationDate>2026-12-24T12:26:00</CreationDate>
 			<BudgetCost>0</BudgetCost>
 			<BudgetWork>PT0H0M0S</BudgetWork>
 			<TimephasedData>
@@ -698,7 +699,7 @@
 		</Assignment>
 		<Assignment>
 			<UID>4</UID>
-			<GUID>12847A76-37FC-F111-895B-000C297E4F8E</GUID>
+			<GUID>DC588600-39FF-F111-895D-000C297E4F8E</GUID>
 			<TaskUID>1</TaskUID>
 			<ResourceUID>2</ResourceUID>
 			<PercentWorkComplete>0</PercentWorkComplete>
@@ -708,10 +709,10 @@
 			<ActualWork>PT0H0M0S</ActualWork>
 			<ACWP>0.00</ACWP>
 			<Confirmed>0</Confirmed>
-			<Cost>33333.33</Cost>
+			<Cost>40000</Cost>
 			<CostRateTable>0</CostRateTable>
 			<RateScale>0</RateScale>
-			<CostVariance>33333.33</CostVariance>
+			<CostVariance>40000</CostVariance>
 			<CV>0.00</CV>
 			<Finish>2026-03-17T17:00:00</Finish>
 			<FinishVariance>0</FinishVariance>
@@ -725,7 +726,7 @@
 			<Overallocated>0</Overallocated>
 			<OvertimeWork>PT0H0M0S</OvertimeWork>
 			<RegularWork>PT0H2M24S</RegularWork>
-			<RemainingCost>33333.33</RemainingCost>
+			<RemainingCost>40000</RemainingCost>
 			<RemainingOvertimeCost>0</RemainingOvertimeCost>
 			<RemainingOvertimeWork>PT0H0M0S</RemainingOvertimeWork>
 			<RemainingWork>PT0H2M24S</RemainingWork>
@@ -739,7 +740,7 @@
 			<BCWS>0.00</BCWS>
 			<BCWP>0.00</BCWP>
 			<BookingType>0</BookingType>
-			<CreationDate>2026-12-20T16:37:00</CreationDate>
+			<CreationDate>2026-12-24T12:26:00</CreationDate>
 			<BudgetCost>0</BudgetCost>
 			<BudgetWork>PT0H0M0S</BudgetWork>
 			<TimephasedData>
@@ -859,25 +860,25 @@
 	<BoardColumns>
 		<BoardColumn>
 			<UID>1</UID>
-			<GUID>02847A76-37FC-F111-895B-000C297E4F8E</GUID>
+			<GUID>CC588600-39FF-F111-895D-000C297E4F8E</GUID>
 			<ID>0</ID>
 			<Name>Not Started</Name>
 		</BoardColumn>
 		<BoardColumn>
 			<UID>2</UID>
-			<GUID>03847A76-37FC-F111-895B-000C297E4F8E</GUID>
+			<GUID>CD588600-39FF-F111-895D-000C297E4F8E</GUID>
 			<ID>1</ID>
 			<Name>Next up</Name>
 		</BoardColumn>
 		<BoardColumn>
 			<UID>3</UID>
-			<GUID>04847A76-37FC-F111-895B-000C297E4F8E</GUID>
+			<GUID>CE588600-39FF-F111-895D-000C297E4F8E</GUID>
 			<ID>2</ID>
 			<Name>In progress</Name>
 		</BoardColumn>
 		<BoardColumn>
 			<UID>4</UID>
-			<GUID>05847A76-37FC-F111-895B-000C297E4F8E</GUID>
+			<GUID>CF588600-39FF-F111-895D-000C297E4F8E</GUID>
 			<ID>3</ID>
 			<Name>Done</Name>
 		</BoardColumn>
@@ -885,7 +886,7 @@
 	<Sprints>
 		<Sprint>
 			<UID>1</UID>
-			<GUID>06847A76-37FC-F111-895B-000C297E4F8E</GUID>
+			<GUID>D0588600-39FF-F111-895D-000C297E4F8E</GUID>
 			<ID>0</ID>
 			<Name>No Sprint</Name>
 			<DurationUnits>39</DurationUnits>
@@ -893,7 +894,7 @@
 		</Sprint>
 		<Sprint>
 			<UID>2</UID>
-			<GUID>07847A76-37FC-F111-895B-000C297E4F8E</GUID>
+			<GUID>D1588600-39FF-F111-895D-000C297E4F8E</GUID>
 			<ID>1</ID>
 			<Name>Sprint 1</Name>
 			<Start>2026-03-02T08:00:00</Start>
