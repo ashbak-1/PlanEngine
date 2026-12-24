@@ -166,6 +166,8 @@ struct SchedulingRun: ~Copyable {
     /// The start the links alone ask for, where a date constraint holds the task before it;
     /// it has no more slack than that (X-002 Task 30: 33 hours late).
     var linkedStart: [WallTime?]
+    /// The finish they ask for, where it is a finish they set.
+    var linkedFinish: [WallTime?]
     var gateStart: [WallTime?]
     var gateFinish: [WallTime?]
     /// Whether a start-to-something link reaches the task's gate, so the project start does not hold it.
@@ -255,6 +257,7 @@ struct SchedulingRun: ~Copyable {
         shownEarlyStart = Array(repeating: nil, count: count)
         shownEarlyFinish = Array(repeating: nil, count: count)
         linkedStart = Array(repeating: nil, count: count)
+        linkedFinish = Array(repeating: nil, count: count)
         gateLinked = Array(repeating: false, count: count)
         gateStart = Array(repeating: nil, count: count)
         gateFinish = Array(repeating: nil, count: count)
@@ -626,6 +629,7 @@ struct SchedulingRun: ~Copyable {
         var es: WallTime
         var ef: WallTime
         linkedStart[task] = nil
+        linkedFinish[task] = nil
         if let date, project.honorConstraints, kind.isHard {
             // The date wins over the links; the slack still counts from where they ask.
             (es, ef) = dates(of: task, startFloor, finishFloor)
@@ -638,6 +642,9 @@ struct SchedulingRun: ~Copyable {
                 es = start(of: task, toFinishAt: date)
                 ef = date
             case .startNoLaterThan:
+                // Links that only set its finish don't move its start; the slack still counts what
+                // they ask for (H-017 Task 23, H-015 Tasks 11 and 13).
+                if project.scheduleFromStart { (es, ef) = dates(of: task, startFloor, nil) }
                 let limit = normalizedStart(of: task, date)
                 if es > limit { es = limit; ef = finish(of: task, from: limit) }
             default: // finish no later than
@@ -647,7 +654,8 @@ struct SchedulingRun: ~Copyable {
             if linked && asked.0 > es {
                 // Counted on the task's calendar, whatever its resources' (X-023 Task 23).
                 let floor = startFloor.map { minutes(task) > 0 && !item.duration.isElapsed ? taskClock[task].base.nextWorkingStart($0) : $0 }
-                linkedStart[task] = finishDrivenBy(asked, floor: finishFloor) ? asked.0 : floor.map { max(es, min($0, asked.0)) } ?? asked.0
+                linkedFinish[task] = finishDrivenBy(asked, floor: finishFloor) ? asked.1 : nil
+                linkedStart[task] = linkedFinish[task] != nil ? asked.0 : floor.map { max(es, min($0, asked.0)) } ?? asked.0
             }
         } else if kind == .mustStartOn, let date {
             // The links win over the date, which then works like Start No Earlier Than,
@@ -874,7 +882,10 @@ struct SchedulingRun: ~Copyable {
                 }
             }
             if isInactive[task] { shadowLate[task] = startCeiling.map { SchedulingRun.earlier(passedOn, $0) } ?? passedOn }
-            if multiple && node < count && !isInactive[task] && (endsChain(task) || (!limited && startCeiling == nil && started)) {
+            // The date of a task that starts without its finish-driven links is its late start
+            // (H-017 Task 23, H-015 Tasks 11 and 13).
+            let heldByDate = project.honorConstraints && item.constraint.kind == .startNoLaterThan && linkedFinish[task] != nil
+            if multiple && node < count && !isInactive[task] && !heldByDate && (endsChain(task) || (!limited && startCeiling == nil && started)) {
                 // Multiple critical paths: a chain's last task finishes late when it finishes
                 // early (K-020), and so does a started one whose successors no longer hold it (K-004).
                 limitFinish(earlyFinish[task])
@@ -1109,7 +1120,8 @@ struct SchedulingRun: ~Copyable {
             if !atFinish && project.scheduleFromStart, let asked = linkedStart[task] {
                 // Held by its date before its links allow: it is at least that late (H-018 Task 7,
                 // H-014 Task 15).
-                total = min(total, time.workingMinutes(from: asked, to: earlyStart[task]))
+                total = min(total, linkedFinish[task].map { time.workingMinutes(from: $0, to: earlyFinish[task]) }
+                    ?? time.workingMinutes(from: asked, to: earlyStart[task]))
             }
             if started {
                 // Shown no earlier than the actual start plus the duration (K-010: −6 hours of

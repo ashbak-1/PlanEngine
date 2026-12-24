@@ -560,6 +560,11 @@ SNET and FNET are floors either way. **Dates win** (on, the default):
 | MSO, MFO | on the date as typed, links ignored | late dates are its own (S-002, S-010, S-018) |
 | SNLT, FNLT | no later than the date, links ignored beyond it | LS or LF ≤ date |
 
+An SNLT task does not wait for a finish its FF or SF links ask for: it starts where its other
+links let it, or with the plan (H-017 Task 23, H-015 Tasks 11 and 13). Its slack counts from the
+finish they ask for (H-015 Task 11: −122 hours), and where it ends a chain with multiple critical
+paths its date is its late start, though it finishes long before.
+
 A task its date holds before the start its links ask for has no more slack than that time, a
 negative one (X-002 Task 30: −33 hours), on the task's own calendar (X-023 Task 23). It is late
 for its successors as well when its late dates are before its own: the total slack is then the

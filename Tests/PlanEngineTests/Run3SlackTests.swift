@@ -119,4 +119,27 @@ final class Run3SlackTests: XCTestCase {
         XCTAssertEqual(slack(at(9, 17)), -3 * 480, "a day late for the deadline as well")
         XCTAssertEqual(slack(at(3, 17)), -5 * 480, "five days late for the deadline")
     }
+
+    /// H-017 Task 23: a finish-to-finish link does not move a Start No Later Than task where dates win,
+    /// but its slack says how far it is from the finish the link asks for.
+    func testAFinishLinkDoesNotMoveAStartNoLaterThanTask() {
+        var job = 0
+        var p = plan { p in
+            let first = p.add("First", 8)
+            job = p.add("Job", 2, after: [first], type: .finishToFinish)
+            p.add("End", 20)
+            p.edit(job) { $0.constraint = Constraint(.startNoLaterThan, date: at(16, 8)) }
+            p.honorConstraints = false
+        }
+        XCTAssertEqual(p.t(job).finish, at(11, 17), "links win")
+        p.honorConstraints = true
+        p.multipleCriticalPaths = true
+        p.reschedule()
+        XCTAssertEqual(p.t(job).start, at(2, 8))
+        XCTAssertEqual(p.t(job).finish, at(3, 17))
+        XCTAssertEqual(p.t(job).lateStart, at(16, 8))
+        XCTAssertEqual(p.t(job).lateFinish, at(17, 17))
+        XCTAssertEqual(p.t(job).totalSlack, -6 * 480)
+        XCTAssertTrue(p.t(job).isCritical)
+    }
 }
