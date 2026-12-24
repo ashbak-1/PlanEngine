@@ -203,7 +203,9 @@ struct LevellingRun: ~Copyable {
             }
             // With splitting off, what is left of a task under way holds its place (PL-08, PL-18).
             let underWay = item.actualStart != nil && !options.splitsTasks
-            return [priorityFirst ? -item.priority : 0, -rowsOf[task].count, item.isManual ? 0 : 1, underWay ? 0 : 1,
+            // Levelled by priority, one with a date of any kind goes first (H-027 Task 14, H-046 Task 32, H-082 Task 5).
+            let isDated = item.constraint.kind != .asSoonAsPossible && item.constraint.kind != .asLateAsPossible
+            return [priorityFirst ? -item.priority : 0, -rowsOf[task].count, item.isManual ? 0 : 1, underWay ? 0 : 1, priorityFirst && isDated ? 0 : 1,
                     item.lateFinish.minutes, item.start.minutes, item.lateStart.minutes, -item.priority]
         }
         let keys = tasks.indices.map(key)
