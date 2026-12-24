@@ -216,6 +216,11 @@ struct LevellingRun: ~Copyable {
                 taskOf[row] = task
                 bookings[row] = booking
                 lengths[row] = booking.finish > booking.start ? booking.clock.workingMinutes(from: booking.start, to: booking.finish) : 0
+                let assignment = project.assignments[row]
+                if item.isManual, assignment.isFlat, item.splits.isEmpty, !booking.clock.isWorkingDay(booking.start.dayIndex) {
+                    // Its work on a day off is done on a working day once it has moved (PL-91 to PL-93).
+                    lengths[row] = max(lengths[row], Int((Double(assignment.work) / assignment.units).rounded()))
+                }
             }
         }
         rankTasks()

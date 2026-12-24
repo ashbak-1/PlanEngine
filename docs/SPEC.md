@@ -1096,7 +1096,8 @@ those that give Project's results in the L, V and PL families and the random pla
    goes on later (PL-24).
 7. Manually scheduled tasks move too (PL-17 Ann and Cai, PL-19 Ann); their own start changes,
    and clearing puts it back **[verify]**: no probe can clear levelling yet. One that starts on a day off of its people goes to their
-   next working day even with nothing to give way to (H-002 Task 9, H-009 Task 11).
+   next working day even with nothing to give way to (H-002 Task 9, H-009 Task 11), and there does all its
+   work, what it did on the day off too (PL-91 to PL-93).
 8. Where dates win, a delay takes a task no further than its latest date. For Start No Later
    Than a first step past the date is not taken at all (PL-11, PL-22 Cai and Dee); after a
    step that was, the delay goes on growing by each day it clashes on while the start stays

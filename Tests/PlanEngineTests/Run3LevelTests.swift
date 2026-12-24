@@ -284,4 +284,19 @@ final class Run3LevelTests: XCTestCase {
             XCTAssertEqual(p.t(b).finish, at(3, 17))
         }
     }
+
+    /// PL-91 Mon 1d high: a manual task that starts on a Sunday moves to Monday with all its work, and the next one waits for that.
+    func testAManualTaskLeavesADayOffWithAllItsWork() {
+        var a = 0, b = 0
+        var p = pats { p in
+            a = p.add("A", 3); b = p.add("B", 1)
+            p.edit(a) { $0.isManual = true; $0.manualStart = at(8, 8) }
+            p.edit(b) { $0.constraint = Constraint(.startNoEarlierThan, date: at(9, 8)) }
+            return [a, b]
+        }
+        p.levelResources(LevelingOptions(order: .idOnly))
+        XCTAssertEqual(p.t(a).start, at(9, 8))
+        XCTAssertEqual(p.t(a).finish, at(11, 17))
+        XCTAssertEqual(p.t(b).start, at(12, 8))
+    }
 }
