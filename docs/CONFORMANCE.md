@@ -428,11 +428,10 @@ saved, Y 2 saved and 4 failed.
   - The internal `Work` of a cost assignment is 0.6 minutes per $100 of the
     amount first entered (R-001 $100: `PT0H0M36S`), and it stays at that value
     after the amount changes.
-  - A **duration edit scales a cost resource's amount by old duration / new
-    duration**: R-005 (fixed units) went from $1,200 at 1 day to $400 at 3 days,
-    R-019 (fixed duration) from $400 at 10 days to $333.33 at 12 days.
-    PlanEngine's `setDuration` does the same (SPEC 5.6); `check_results.py`
-    accepts both.
+  - R-005 went from $1,200 at 1 day to $400 at 3 days, and R-019 from $400 at 10
+    days to $333.33 at 12 days. This was read as a rule (a duration edit scales
+    the amount) and PlanEngine did the same until 24 December 2026: it was wrong,
+    see 3.17.
   - A cost resource peaks at 1.00 (like a material resource), and its actual
     cost is not in ACWP (SPEC 5.7, 5.9). The internal `Work` is not compared:
     `known-differences.txt` lists it for approval.
@@ -501,6 +500,28 @@ there in plans with manual summaries.
 
 This comparison found the rules marked *real plans* in SPEC 6.3 to 6.9. Family **G** (10
 small made-up plans) asks Project the same questions in run 3.
+
+### 3.17 A cost resource's amount does not follow the duration (24 December 2026)
+
+Run 2f's R-005 and R-019 are the only results in which Project changed a cost
+resource's amount after a duration edit (3.14). `run_project.ps1` makes the same
+two plans in the same order and both keep their amount, so 13 plans asked Project
+directly. All 13 kept the amount: $1,200 on a fixed-units task, $400 on a
+fixed-duration one.
+
+| Plans | What was done before the duration edit |
+|---|---|
+| PC-01, PC-02, PC-08 | nothing; one edit, or two in a row |
+| PC-03, PC-04, PC-06, PC-07 | the amount typed again, with and without calculating |
+| PC-05, PC-11 | the plan saved as `.mpp` and opened again |
+| PC-09, PC-10, PC-12, PC-13 | the assignment added and its amount typed, with and without calculating |
+
+Microsoft says the same of work: "The currency value of cost resources doesn't
+depend on the amount of work done on the task that they are assigned to"
+([Enter costs for resources](https://support.microsoft.com/en-us/office/enter-costs-for-resources-b4ced847-2655-4fa4-a621-3fc26fc81c88)).
+Why the macro's two results differ is not known. The new results replace them in
+the answer key; nothing but the amounts and the totals that include them changed.
+`setDuration` leaves the amount alone (SPEC 5.6).
 
 ## 4. Fields compared and tolerances
 

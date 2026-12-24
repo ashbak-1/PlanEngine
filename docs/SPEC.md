@@ -410,9 +410,7 @@ as that share of the predecessor's duration: in K-001 an FF+100% link from a
 - Material resource assignment: units × standard rate (per unit) + cost per use,
   charged once.
 - Cost resource assignment: the amount entered on the assignment. A duration
-  edit scales it by old duration / new duration, whatever the task type
-  (Project run 2f: R-005 $1,200 at 1 day became $400 at 3 days; R-019 $400 at
-  10 days became $333.33 at 12 days).
+  edit does not change it, whatever the task type (CONFORMANCE 3.17).
 - Task cost = its assignments' costs + its fixed cost. A summary adds its
   subtasks' costs to its own fixed cost. The project's cost is the sum of the
   top-level tasks.

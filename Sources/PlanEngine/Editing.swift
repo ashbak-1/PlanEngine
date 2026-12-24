@@ -116,15 +116,8 @@ extension Project {
             tasks[index].isMilestone = false
         }
         for row in assignments.indices where assignments[row].taskUID == uid {
-            if resource(uid: assignments[row].resourceUID)?.type == .cost {
-                // Project scales a cost resource's amount by old / new duration
-                // (run 2f: R-005 $1,200 to $400 at 1d to 3d; R-019 $400 to $333.33 at
-                // 10d to 12d), for fixed-units and fixed-duration tasks alike (SPEC 5.6).
-                if previous > 0 && length.minutes > 0 {
-                    assignments[row].costAmount *= Double(previous) / Double(length.minutes)
-                }
-                continue
-            }
+            // A material's units and a cost resource's amount do not follow the duration
+            // (SPEC 5.6).
             guard resource(uid: assignments[row].resourceUID)?.type == .work else { continue }
             if tasks[index].type == .fixedWork {
                 if length.minutes > 0 {
