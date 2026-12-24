@@ -1100,8 +1100,14 @@ struct SchedulingRun: ~Copyable {
                 lateFinish[node] = spanFinish
                 if hasInactive { shadowLate[node] = children[node].compactMap { shadowLate[$0] }.min() }
                 if fromFinish {
-                    scheduledStart[node] = kids.map { scheduledStart[$0] }.min() ?? spanStart
-                    scheduledFinish[node] = kids.map { scheduledFinish[$0] }.max() ?? spanFinish
+                    var start: WallTime? = nil, finish: WallTime? = nil
+                    for kid in kids {
+                        let early = !isSummary[kid] && staysEarly(kid)
+                        start = SchedulingRun.earlier(start, early ? earlyStart[kid] : scheduledStart[kid])
+                        finish = SchedulingRun.later(finish, early ? earlyFinish[kid] : scheduledFinish[kid])
+                    }
+                    scheduledStart[node] = start ?? spanStart
+                    scheduledFinish[node] = finish ?? spanFinish
                 }
                 continue
             }
@@ -1618,7 +1624,7 @@ struct SchedulingRun: ~Copyable {
     private func countsEarly(_ task: Int, _ early: [Bool]) -> Bool {
         guard !isSummary[task], facts[task].constraint.kind == .asSoonAsPossible, facts[task].actualStart == nil,
               !facts[task].isManual, !isInactive[task], scheduledStart[task] < earlyStart[task] else { return false }
-        if leadsToRoom(task) || parent[task].map({ hasRoom[$0] }) ?? false { return true }
+        if staysEarly(task) { return true }
         var above: Int? = task
         while let row = above {
             for index in incoming[row] where !ignoredLinks.contains(index) {
@@ -1634,13 +1640,10 @@ struct SchedulingRun: ~Copyable {
         return false
     }
 
-    /// Whether a task that follows this one has its early dates no later than its late ones.
-    private func followerFits(_ task: Int) -> Bool {
-        outgoing[task].contains { index in
-            let next = links[index].succ
-            return !ignoredLinks.contains(index) && next < count && !isSummary[next] && !isInactive[next]
-                && lateStart[next] >= earlyStart[next]
-        }
+    /// Whether a late As Soon As Possible task could stay early for one of its followers, or for a subtask beside it, and so
+    /// counts by its early dates for its summary and what comes before that (SPEC 6.11).
+    private func staysEarly(_ task: Int) -> Bool {
+        isOpen(task) && scheduledStart[task] < earlyStart[task] && (leadsToRoom(task) || parent[task].map { hasRoom[$0] } ?? false)
     }
 
     /// Whether a task still to start was held to its early dates (`followHeldTasks`).
