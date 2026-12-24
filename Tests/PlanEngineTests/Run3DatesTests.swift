@@ -499,4 +499,40 @@ final class Run3DatesTests: XCTestCase {
             }
         }
     }
+
+    /// DF-26, DF-09, DF-24, H-024: from the finish where links win, what follows a started task that its own links hold
+    /// back goes to its early dates, and what follows that; its people stay at its late ones.
+    func testWhatFollowsAStartedTaskGoesToItsEarlyDates() {
+        for honour in [false, true] {
+            var visit = 0, begun = 0, plain = 0, next = 0, limited = 0
+            var p = plan { p in
+                p.scheduleFromStart = false
+                p.honorConstraints = honour
+                p.finishDate = at(27, 17)
+                visit = p.add("Visit", 2)
+                p.edit(visit) { $0.constraint = Constraint(.mustStartOn, date: at(23, 8)) }
+                begun = p.add("Begun", 5)
+                p.edit(begun) { $0.predecessors = [Dependency(predecessorUID: visit, lag: PlanDuration(minutes: 960))] }
+                plain = p.add("Plain", 2, after: [begun])
+                next = p.add("Next", 1, after: [plain])
+                limited = p.add("Limited", 3, after: [begun])
+                p.edit(limited) { $0.constraint = Constraint(.finishNoLaterThan, date: at(27, 17)) }
+            }
+            p.assign(resource: p.addResource(name: "Ann"), to: plain)
+            XCTAssertEqual(p.t(plain).start, at(25, 8))
+            p.setPercentComplete(begun, 10)
+            if honour {
+                XCTAssertEqual(p.t(plain).start, at(25, 8))
+                continue
+            }
+            XCTAssertEqual(p.t(begun).finish, at(24, 17))
+            XCTAssertEqual(p.t(begun).earlyFinish, at(26, 17))
+            XCTAssertEqual(p.t(begun).totalSlack, -16 * 60)
+            XCTAssertEqual(p.t(plain).start, at(27, 8))
+            XCTAssertEqual(p.t(plain).lateStart, at(25, 8))
+            XCTAssertEqual(p.assignments[0].start, at(25, 8))
+            XCTAssertEqual(p.t(next).start, at(31, 8))
+            XCTAssertEqual(p.t(limited).start, at(27, 8))
+        }
+    }
 }

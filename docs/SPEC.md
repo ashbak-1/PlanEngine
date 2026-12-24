@@ -827,7 +827,16 @@ assignments) are working minutes after the task's start on the assignment's cale
    as its successors allow *where they are scheduled* (S-016 Task B, S-020, S-035).
 4. FNLT and MFO decide where a task goes, not its shown late finish (S-020, S-035); where
    dates win, an FNET date raises its late finish over an earlier deadline (S-003 Task B).
-5. A started task's late dates are its own (S-020, S-028 Task A).
+5. A started task's late dates are its own (S-020, S-028 Task A). Its early finish is no earlier than its links
+   ask, though it finishes when its duration says, so its slack is negative (all 8: H-022 Task 19, H-024 Task 8, H-034
+   Tasks 22 and 37, H-069 Task 19, H-096 Task 3, H-100 Task 17, DF-26 Begun).
+   Where links win, a task whose own link from a started task doesn't allow its late dates, counted from that early
+   finish, goes to its early dates whatever its constraint, and so does what follows it for the same reason (DF-09,
+   DF-10, DF-17, DF-18, DF-24, DF-26: 32 tasks; H-024, H-034, H-100: 27 of 28, not H-096 Task 4). A Must Start On or Must
+   Finish On task then gives way to it (H-024 Tasks 16 and 24, H-034 Task 44, H-096 Task 10). A summary's link
+   doesn't do it (DF-09 Inside, H-024 Tasks 43 and 44), nor do dates that win (DF-11, DF-12).
+   The people and materials of a late task put at its early dates stay at its late ones (H-024 Tasks 15, 33
+   and 45, H-034 Task 29, PM-24 Tied).
 6. Slack counts from the early dates (S-006 Task B); free slack is no more than the room to
    the task's own late finish (S-013 Task B).
    Where links win, a task with a date (MSO, MFO, SNET, FNET) that has not started goes to where its
