@@ -188,6 +188,8 @@ struct SchedulingRun: ~Copyable {
     /// dates: a task moved by levelling or As Late As Possible keeps the start (and for the
     /// latter the finish) it had before the move (L-001, X-012 Task 35).
     var shownEarlyStart: [WallTime?]
+    /// What a levelling delay counts from: where a task starts by what sets its start, whatever finish its links ask for.
+    private(set) var delayBase: [WallTime]
     var shownEarlyFinish: [WallTime?]
     /// The start the links alone ask for, where a date constraint holds the task before it;
     /// it has no more slack than that (X-002 Task 30: 33 hours late).
@@ -311,6 +313,7 @@ struct SchedulingRun: ~Copyable {
         earlyStart = Array(repeating: start, count: count)
         earlyFinish = Array(repeating: start, count: count)
         shownEarlyStart = Array(repeating: nil, count: count)
+        delayBase = Array(repeating: project.startDate, count: count)
         shownEarlyFinish = Array(repeating: nil, count: count)
         linkedStart = Array(repeating: nil, count: count)
         linkedFinish = Array(repeating: nil, count: count)
@@ -720,6 +723,21 @@ struct SchedulingRun: ~Copyable {
         return (start, finish(of: task, from: start))
     }
 
+    /// Where a task's levelling delay takes it from a start.
+    private func delayed(_ task: Int, _ start: WallTime) -> WallTime {
+        let delay = delays[task], clock = delay.isElapsed ? clocks.elapsed : taskClock[task].base
+        return workStart(of: task, normalizedStart(of: task, clock.addWorking(start, delay.minutes)))
+    }
+
+    /// When the first person gets to work on a task that starts at `start`. A fixed duration starts by the task's own
+    /// calendar, but its delay counts from there (H-015 Task 23, H-134 Task 18, H-136 Task 15, H-177 Task 25).
+    private func workStart(of task: Int, _ start: WallTime) -> WallTime {
+        guard facts[task].isFixedDuration, !facts[task].isManual else { return start }
+        return assignmentsOf[task].compactMap { row in
+            clocks.isScheduled(project.assignments[row], of: project.tasks[task]) ? clocks.clock(for: project.assignments[row], of: project.tasks[task]).nextWorkingStart(start) : nil
+        }.min() ?? start
+    }
+
     /// Works out one node's early dates; everything it follows has its own already.
     mutating func place(_ node: Int) {
         if node >= count {
@@ -823,6 +841,7 @@ struct SchedulingRun: ~Copyable {
         // From the finish, nothing starts before the plan (S-020, S-022 Task B).
         // A task of its own with an earliest date is placed by the date, even before the project starts.
         let placedByDate = !linked && date != nil && (kind == .startNoEarlierThan || kind == .finishNoEarlierThan)
+        let isStartAsked = startFloor != nil || kind == .startNoEarlierThan
         if (!linked && !placedByDate) || finishLinkBeforeStart || !project.scheduleFromStart { startFloor = SchedulingRun.later(startFloor, planStart) }
         if kind == .startNoEarlierThan, let date { startFloor = SchedulingRun.later(startFloor, date) }
         if !linked && !openGroupStart.isEmpty && (kind == .asLateAsPossible || kind == .startNoLaterThan || kind == .finishNoLaterThan || kind == .startNoEarlierThan) {
@@ -832,6 +851,8 @@ struct SchedulingRun: ~Copyable {
 
         var es: WallTime
         var ef: WallTime
+        // Whether its links have it finish later than its levelling delay does, and what the delay counts from if not `es`.
+        var isPastDelay = false, countsFrom: WallTime? = nil
         linkedStart[task] = nil
         linkedFinish[task] = nil
         // From the finish, a Must Start On or Must Finish On task is on its date even where links win
@@ -893,15 +914,41 @@ struct SchedulingRun: ~Copyable {
                 }
             } else {
                 (es, ef) = dates(of: task, nil, finishFloor)
+                if project.scheduleFromStart, let asked = finishFloor {
+                    // The date counts once a delay has it finish late enough (H-248 Task 9, H-269 Task 3).
+                    let start = workStart(of: task, normalizedStart(of: task, date))
+                    countsFrom = start
+                    if delays[task].minutes > 0 {
+                        if finish(of: task, from: delayed(task, start)) >= asked { (es, ef) = (start, finish(of: task, from: start)) } else { isPastDelay = true }
+                    }
+                }
             }
         } else {
             // Must Finish On gives way to a link that sets its start, also when that has it finish
             // earlier (S-014 Task B, H-005 Task 5, H-008 Tasks 11 and 38), not to finish links alone (PS-08).
+            let linkedFloor = finishFloor
             if kind == .finishNoEarlierThan || (kind == .mustFinishOn && !startLinked), let date { finishFloor = SchedulingRun.later(finishFloor, date) }
             // From the finish, one with a Start No Later Than date doesn't wait for a finish its links ask for, even
             // where links win (H-034 Task 11, H-100 Task 34, H-145 Task 28, H-147 Task 16, H-164 Task 12, H-178 Task 8, S-038).
             if free && kind == .startNoLaterThan { finishFloor = nil }
             (es, ef) = dates(of: task, startFloor, finishFloor)
+            if isStartAsked, project.scheduleFromStart, linkedFloor != nil || kind == .mustFinishOn {
+                // A delay counts from where what sets its start puts the task, or its own earliest finish date, as long
+                // as it then finishes late enough for its links (H-192 Tasks 31 and 41, H-224 Task 29, H-238 Task 6).
+                let base = workStart(of: task, dates(of: task, startFloor, kind == .finishNoEarlierThan ? date : nil).0)
+                countsFrom = base
+                if delays[task].minutes > 0 {
+                    es = base
+                    // One that Must Finish On a date counts from there while its delay is shorter (H-119 Task 22).
+                    if kind == .mustFinishOn, let date, finish(of: task, from: delayed(task, base)) < date {
+                        es = workStart(of: task, dates(of: task, startFloor, date).0)
+                    }
+                    if let linkedFloor, finish(of: task, from: delayed(task, es)) < linkedFloor {
+                        (es, ef) = dates(of: task, startFloor, linkedFloor)
+                        isPastDelay = true
+                    }
+                }
+            }
             if kind == .mustFinishOn && project.scheduleFromStart && ef == date && es < ef {
                 // The date only says when it starts; it finishes when its work does (H-028 Task 1, H-045 Task 47
                 // and H-074 Task 1: a date at the weekend; H-064 Task 10 and H-081 Task 9: before days off).
@@ -910,12 +957,17 @@ struct SchedulingRun: ~Copyable {
         }
         shownEarlyStart[task] = nil
         shownEarlyFinish[task] = nil
+        delayBase[task] = countsFrom ?? workStart(of: task, normalizedStart(of: task, es))
         let delay = delays[task]
-        if delay.minutes > 0 {
-            let delayClock = delay.isElapsed ? clocks.elapsed : taskClock[task].base
+        if isPastDelay {
+            // Its links have it finish later than its delay does: it goes where they ask, and is shown early its
+            // delay before that, working time or not (H-163 Task 22, PL-33 Task 21).
+            shownEarlyStart[task] = delay.isElapsed ? es.adding(minutes: -delay.minutes) : taskClock[task].base.addWorking(es, -delay.minutes)
+        } else if delay.minutes > 0 {
+            if countsFrom == nil { es = delayBase[task] }
             shownEarlyStart[task] = es
             let first = es
-            es = normalizedStart(of: task, delayClock.addWorking(es, delay.minutes))
+            es = delayed(task, es)
             // Where dates win, its delay takes it no further than its latest date (PL-22, PL-23, H-015 Task 9).
             if project.honorConstraints, let date, kind == .startNoLaterThan || kind == .finishNoLaterThan {
                 es = max(first, min(es, kind == .startNoLaterThan ? normalizedStart(of: task, date) : start(of: task, toFinishAt: date)))
