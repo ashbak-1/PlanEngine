@@ -804,9 +804,16 @@ assignments) are working minutes after the task's start on the assignment's cale
 5. A started task's late dates are its own (S-020, S-028 Task A).
 6. Slack counts from the early dates (S-006 Task B); free slack is no more than the room to
    the task's own late finish (S-013 Task B).
-7. A summary spans its subtasks where they are put (all 23 summaries in such plans), but an ASAP
-   subtask that follows nothing counts with its early dates even when it was put earlier (S-007
-   Task B, H-021 Tasks 26 and 27). Its late dates are its own dates, and its total slack is how
+7. A summary spans its subtasks where they are put, whether or not they follow anything (PM-22,
+   PM-24, PM-31 to PM-35). An ASAP subtask counts with its early dates instead when it was put
+   before the start that an FS or SS link, its own or on a summary above it, allows from where the
+   other task was put (24 of the 24 subtasks that decide it, whether links or dates win: S-007
+   Task B, PM-36 Overdue, H-069 Task 8, H-079 Task 12; by its own link alone H-024 Tasks 37 and 41,
+   H-069 Tasks 4 and 25, H-096 Task 4). SNLT subtasks count where they were put
+   (H-021 Task 15, H-079 Task 14, H-096 Task 15). Where the links do allow the place, 34 deciding
+   subtasks count where they were put; 10 count early all the same, not explained (H-021 Tasks 26
+   and 27, H-024 Tasks 4, 43 and 44, H-034 Task 13, H-052 Task 18, H-069 Task 18, H-077 Task 6,
+   H-092 Task 31). Its late dates are its own dates, and its total slack is how
    much earlier than its early dates it was put, at its start or its finish, whichever is more;
    0 when it wasn't (H-021 Tasks 8, 13 and 20, H-022 Tasks 4, 8 and 16: up to 382 hours late).
 8. S-038 is not explained: an FF link with a lag out of a finished elapsed task does not

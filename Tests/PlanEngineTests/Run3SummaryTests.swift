@@ -48,12 +48,13 @@ final class Run3SummaryTests: XCTestCase {
         XCTAssertTrue(saved.contains("<ManualDuration>PT64H0M0S</ManualDuration>"), "8 days, as given")
     }
 
-    /// H-021 Tasks 8 and 13, H-022 Tasks 4, 8 and 16 (S-007: a subtask that follows nothing is
-    /// counted with its early dates instead).
+    /// PM-21, H-021 Tasks 8 and 13, H-022 Tasks 4, 8 and 16. Links win, so Visit moves too. Where dates win
+    /// it would stay, and Build, put before its own link allows, would count with its early dates (H-069 Task 2).
     func testFromTheFinishASummaryIsWhereItsSubtasksWerePut() {
         var phase = 0, build = 0
         let p = plan { p in
             p.scheduleFromStart = false
+            p.honorConstraints = false
             p.finishDate = at(27, 17)
             let visit = p.add("Visit", 2)
             p.edit(visit) { $0.constraint = Constraint(.mustStartOn, date: at(16, 8)) }

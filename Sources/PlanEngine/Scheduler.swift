@@ -1239,29 +1239,47 @@ struct SchedulingRun: ~Copyable {
     /// Moves every task to where a plan scheduled from its finish has it; Early Start and
     /// Early Finish go on showing the early dates.
     mutating func scheduleFromFinish() {
-        // From the bottom up: a summary spans its subtasks where they are put. One that is As Soon As
-        // Possible and follows nothing counts with its early dates, wherever it was put (S-007 Task B,
-        // H-021 Tasks 26 and 27).
-        for task in (0..<count).reversed() {
-            if isSummary[task] {
-                var first: WallTime? = nil, last: WallTime? = nil
-                for kid in rollupChildren(task) {
-                    let staysEarly = !isSummary[kid] && facts[kid].constraint.kind == .asSoonAsPossible && incoming[kid].isEmpty
-                    first = SchedulingRun.earlier(first, staysEarly ? shownEarlyStart[kid] ?? earlyStart[kid] : earlyStart[kid])
-                    last = SchedulingRun.later(last, staysEarly ? shownEarlyFinish[kid] ?? earlyFinish[kid] : earlyFinish[kid])
-                    if isSummary[kid], facts[kid].isManual {
-                        if let own = facts[kid].manualStart { first = SchedulingRun.earlier(first, own) }
-                        if let own = facts[kid].manualFinish { last = SchedulingRun.later(last, own) }
-                    }
+        // In dependency order, so that whatever a subtask or its summaries follow has its dates already.
+        for node in order where node >= count {
+            let task = node - count
+            var first: WallTime? = nil, last: WallTime? = nil
+            for kid in rollupChildren(task) {
+                let early = countsEarly(kid)
+                first = SchedulingRun.earlier(first, early ? earlyStart[kid] : scheduledStart[kid])
+                last = SchedulingRun.later(last, early ? earlyFinish[kid] : scheduledFinish[kid])
+                if isSummary[kid], facts[kid].isManual {
+                    if let own = facts[kid].manualStart { first = SchedulingRun.earlier(first, own) }
+                    if let own = facts[kid].manualFinish { last = SchedulingRun.later(last, own) }
                 }
-                scheduledStart[task] = first ?? earlyStart[task]
-                scheduledFinish[task] = last ?? earlyFinish[task]
             }
+            scheduledStart[task] = first ?? earlyStart[task]
+            scheduledFinish[task] = last ?? earlyFinish[task]
+        }
+        for task in 0..<count {
             shownEarlyStart[task] = earlyStart[task]
             shownEarlyFinish[task] = earlyFinish[task]
             earlyStart[task] = scheduledStart[task]
             earlyFinish[task] = scheduledFinish[task]
         }
+    }
+
+    /// Whether a summary counts this subtask with its early dates: it is As Soon As Possible and was put
+    /// before the start that an FS or SS link, its own or on a summary above it, allows from where the
+    /// other task was put (SPEC 6.11).
+    private func countsEarly(_ task: Int) -> Bool {
+        guard !isSummary[task], facts[task].constraint.kind == .asSoonAsPossible, facts[task].actualStart == nil,
+              !facts[task].isManual, !isInactive[task], scheduledStart[task] < earlyStart[task] else { return false }
+        var above: Int? = task
+        while let row = above {
+            for index in incoming[row] where !ignoredLinks.contains(index) {
+                let entry = links[index]
+                if entry.link.type.toFinish || isInactive[entry.pred] { continue }
+                let limit = linkLimit(entry.link, from: entry.pred, to: row, start: scheduledStart[entry.pred], finish: scheduledFinish[entry.pred])
+                if scheduledStart[task] < limit { return true }
+            }
+            above = parent[row]
+        }
+        return false
     }
 
     // MARK: Whole run
