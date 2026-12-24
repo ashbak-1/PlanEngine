@@ -893,13 +893,25 @@ struct SchedulingRun: ~Copyable {
                 }
             }
             if isInactive[task] { shadowLate[task] = startCeiling.map { SchedulingRun.earlier(passedOn, $0) } ?? passedOn }
-            // The date of a task that starts without its finish-driven links is its late start
-            // (H-017 Task 23, H-015 Tasks 11 and 13).
-            let heldByDate = project.honorConstraints && item.constraint.kind == .startNoLaterThan && linkedFinish[task] != nil
-            if multiple && node < count && !isInactive[task] && !heldByDate && (endsChain(task) || (!limited && startCeiling == nil && started)) {
-                // Multiple critical paths: a chain's last task finishes late when it finishes
-                // early (K-020), and so does a started one whose successors no longer hold it (K-004).
-                limitFinish(earlyFinish[task])
+            // Multiple critical paths: a chain's last task finishes late when it finishes early
+            // (K-020), and so does a started one whose successors no longer hold it (K-004).
+            // Not one with a limit of its own: a No Later Than date (PS-04, PS-05, PS-07), or
+            // As Late As Possible, which goes to the plan's finish (PS-03, H-007 Task 33, H-015 Task 29).
+            var deadlineAtStart: WallTime? = nil
+            if multiple && node < count && !isInactive[task] {
+                if started ? endsChain(task) || !limited && startCeiling == nil : endsChain(task) {
+                    let kind = item.constraint.kind
+                    if started || kind != .asLateAsPossible && kind != .startNoLaterThan && kind != .finishNoLaterThan {
+                        if !started, let deadline = item.deadline {
+                            // A deadline takes the early finish's place when it is later (PS-02); an earlier
+                            // one only holds the late start (PS-01, H-015 Tasks 34 and 36, H-004 Task 36).
+                            limitFinish(max(deadline, earlyFinish[task]))
+                            deadlineAtStart = deadline
+                        } else {
+                            limitFinish(earlyFinish[task])
+                        }
+                    }
+                }
             }
             if let date = item.constraint.date {
                 switch item.constraint.kind {
@@ -917,7 +929,7 @@ struct SchedulingRun: ~Copyable {
                 }
             }
             if let deadline = item.deadline {
-                limitFinish(deadline)
+                if deadlineAtStart == nil { limitFinish(deadline) }
                 dateCeiling = min(dateCeiling, deadline)
             }
             // A subtask of a manually scheduled summary that nothing follows is due by the
@@ -1006,6 +1018,7 @@ struct SchedulingRun: ~Copyable {
                 lateBegin = ceiling
                 if finishDate.map({ start(of: task, toFinishAt: $0) }) != ceiling { lateEnd = finish(of: task, from: ceiling) }
             }
+            if let deadline = deadlineAtStart, deadline < lateBegin { lateBegin = deadline }
             if item.isManual && project.scheduleFromStart {
                 // It stays where it was put, so it is never late (real plans).
                 if lateEnd < earlyFinish[task] { lateEnd = earlyFinish[task] }

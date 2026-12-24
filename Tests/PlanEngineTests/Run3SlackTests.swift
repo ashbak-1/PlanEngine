@@ -190,4 +190,31 @@ final class Run3SlackTests: XCTestCase {
         XCTAssertEqual(p.t(job).lateStart, at(9, 8))
         XCTAssertEqual(p.t(job).totalSlack, 0)
     }
+
+    /// PS-01 to PS-05: with multiple critical paths a chain's last task has no slack, unless a deadline or
+    /// date of its own gives it another limit.
+    func testALastTasksOwnLimitReplacesItsFinish() {
+        func last(_ change: @escaping (inout PlanTask) -> Void) -> PlanTask {
+            var job = 0
+            var p = plan { p in
+                let first = p.add("First", 5)
+                job = p.add("Job", 3, after: [first])
+                p.add("Long", 20)
+                p.edit(job, change)
+            }
+            p.multipleCriticalPaths = true
+            p.reschedule()
+            return p.t(job)
+        }
+        func slack(_ change: @escaping (inout PlanTask) -> Void) -> Int { last(change).totalSlack / 60 }
+        XCTAssertEqual(slack { _ in }, 0)
+        XCTAssertEqual(slack { $0.deadline = at(18, 17) }, 40)
+        XCTAssertEqual(slack { $0.deadline = at(10, 17) }, 0, "inside the task")
+        let missed = last { $0.deadline = at(5, 17) }
+        XCTAssertEqual([missed.lateStart, missed.lateFinish], [at(5, 17), at(11, 17)])
+        XCTAssertEqual(missed.totalSlack, -480)
+        XCTAssertEqual(slack { $0.constraint = Constraint(.startNoLaterThan, date: at(16, 8)) }, 40)
+        XCTAssertEqual(slack { $0.constraint = Constraint(.finishNoLaterThan, date: at(18, 17)) }, 40)
+        XCTAssertEqual(last { $0.constraint = Constraint(.asLateAsPossible) }.finish, at(27, 17))
+    }
 }

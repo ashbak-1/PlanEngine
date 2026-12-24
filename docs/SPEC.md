@@ -562,8 +562,8 @@ SNET and FNET are floors either way. **Dates win** (on, the default):
 
 An SNLT task does not wait for a finish its FF or SF links ask for: it starts where its other
 links let it, or with the plan (H-017 Task 23, H-015 Tasks 11 and 13). Its slack counts from the
-finish they ask for (H-015 Task 11: −122 hours), and where it ends a chain with multiple critical
-paths its date is its late start, though it finishes long before.
+finish they ask for (H-015 Task 11: −122 hours; PS-06 and PS-07, with one critical path or
+several).
 
 A task its date holds before the start its links ask for has no more slack than that time, a
 negative one (X-002 Task 30: −33 hours), on the task's own calendar (X-023 Task 23). It is late
@@ -659,7 +659,12 @@ LF = project finish. In reverse topological order:
   November 2016 show no such limit, so Project changed; G-001 to G-004).
 - **Multiple critical paths** (`MultipleCriticalPaths` 1): a task that ends a
   chain (no successors, nor any on a summary above it) has LF = its EF (K-004,
-  K-020), so every chain's last task is critical. A task with successors of its own answers to
+  K-020), so every chain's last task is critical. One with a limit of its own answers to that
+  instead: a Start or Finish No Later Than date, earlier or later than its own dates (PS-04, PS-05,
+  PS-07), and an As Late As Possible one goes to the project finish or its deadline (PS-03, H-007
+  Task 33, H-015 Task 29). With a deadline LF is the later of EF and the deadline (PS-02), and LS no
+  later than the deadline itself, 17:00 included (PS-01: before the task −8 hours of slack, inside
+  it 0; H-015 Tasks 34 and 36, H-004 Task 36). A task with successors of its own answers to
   them alone, not to what follows the summaries above it (H-017 Tasks 10 and 11, H-004 Tasks 13,
   14 and 17, H-007 Tasks 5 to 7 and 13, H-015 Tasks 16 and 17); one without does answer to that
   (H-007 Tasks 10, 14, 27 and 28, H-004 Task 32, H-015 Task 19). Plans scheduled from their finish ignore the setting.
