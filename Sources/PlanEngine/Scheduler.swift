@@ -90,8 +90,8 @@ struct TaskFacts {
     let constraint: Constraint
     let deadline: WallTime?
     let start: WallTime
-    let manualStart: WallTime?
-    let manualFinish: WallTime?
+    var manualStart: WallTime?
+    var manualFinish: WallTime?
     let actualStart: WallTime?
     let actualFinish: WallTime?
     let percentComplete: Int
@@ -101,8 +101,8 @@ struct TaskFacts {
     let isFixedDuration: Bool
     let isFinished: Bool
     /// The duration plus the stops a split puts inside it (SPEC 6.15).
-    let span: Int
-    let splits: [TaskSplit]
+    var span: Int
+    var splits: [TaskSplit]
 
     init(_ task: PlanTask) {
         duration = task.duration
@@ -144,7 +144,8 @@ struct LinkFacts {
 // it; when it did, rescheduling took 40% longer.
 struct SchedulingRun: ~Copyable {
     let project: Project
-    let facts: [TaskFacts]
+    /// Levelling changes the stops and the manual dates in them as it goes.
+    var facts: [TaskFacts]
     let count: Int
     let parent: [Int?]
     let children: [[Int]]
@@ -828,7 +829,12 @@ struct SchedulingRun: ~Copyable {
         if delay.minutes > 0 {
             let delayClock = delay.isElapsed ? clocks.elapsed : taskClock[task].base
             shownEarlyStart[task] = es
+            let first = es
             es = normalizedStart(of: task, delayClock.addWorking(es, delay.minutes))
+            // Where dates win, its delay takes it no further than its latest date (PL-22, PL-23, H-015 Task 9).
+            if project.honorConstraints, let date, kind == .startNoLaterThan || kind == .finishNoLaterThan {
+                es = max(first, min(es, kind == .startNoLaterThan ? normalizedStart(of: task, date) : start(of: task, toFinishAt: date)))
+            }
             ef = finish(of: task, from: es)
         }
         if let pinned = pinnedStart[task] {
