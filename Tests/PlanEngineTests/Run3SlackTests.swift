@@ -177,4 +177,17 @@ final class Run3SlackTests: XCTestCase {
         p.reschedule()
         XCTAssertEqual(tasks.map { p.t($0).finish }, [at(13, 17), at(3, 17), at(6, 17), at(13, 17)])
     }
+
+    /// PS-10: a lead whose limit is exactly the task's start leaves it no slack, and none to lose either.
+    func testALeadsLimitOnTheStartItself() {
+        var job = 0
+        let p = plan { p in
+            let first = p.add("First", 5)
+            job = p.add("Job", 3, after: [first])
+            let next = p.add("Next", 2, after: [job], type: .startToStart, lag: .days(-0.5, sizes: p.unitSizes))
+            p.edit(next) { $0.deadline = at(10, 12) }
+        }
+        XCTAssertEqual(p.t(job).lateStart, at(9, 8))
+        XCTAssertEqual(p.t(job).totalSlack, 0)
+    }
 }

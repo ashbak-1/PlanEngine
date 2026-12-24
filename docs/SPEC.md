@@ -636,10 +636,10 @@ LF = project finish. In reverse topological order:
   FS: LF ≤ succ.LS − L; SS: LS ≤ succ.LS − L;
   FF: LF ≤ succ.LF − L; SF: LS ≤ succ.LF − L. Taking a lead off counts
   forwards and the limit is the next working start (S-011).
-- An SS or SF link with a lead limits the late start only when that limit is earlier than the
-  task's own start, so that the link makes the task late (H-002 Task 19, H-006 Task 3, H-009
+- An SS or SF link with a lead limits the late start only when that limit is no later than the
+  task's own start (PS-10: exactly on it, slack 0), so that the link holds the task (H-002 Task 19, H-006 Task 3, H-009
   Task 1, H-016 Task 6, H-019 Task 2, H-020 Task 1). The limit is then the next working start
-  for SS (H-002, H-009) and the time itself for SF (H-006: 12:00 [verify]). Otherwise the link
+  for SS (H-002, H-009, PS-09: 13:00) and the time itself for SF (H-006, PS-09: 12:00). Otherwise the link
   limits only the late finish, to the successor's (X-009 Task 5, S-021 Task A, H-018 Task 26,
   X-012 Task 24, X-007 Task 18). A started task is not limited by SS
   or SF links, nor is one with a Finish No Earlier Than date (real plans; G-010), and a

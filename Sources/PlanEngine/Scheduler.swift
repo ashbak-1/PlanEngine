@@ -881,8 +881,8 @@ struct SchedulingRun: ~Copyable {
                     var limit = time.addWorking(entry.link.type == .startToStart ? succStart : succFinish, -lag)
                     if lag < 0 && project.scheduleFromStart {
                         if entry.link.type == .startToStart { limit = time.nextWorkingStart(limit) }
-                        if limit >= earlyStart[task] {
-                            // After a lead that asks for no earlier a start than the task has, only the
+                        if limit > earlyStart[task] {
+                            // After a lead that lets the task start later than it does, only the
                             // successor's late finish counts (X-009 Task 5, X-012 Task 24, X-007 Task 18).
                             limitFinish(succFinish)
                             continue
