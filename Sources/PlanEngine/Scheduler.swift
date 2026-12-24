@@ -465,6 +465,17 @@ struct SchedulingRun: ~Copyable {
         taskClock[task].latestStart(finishingBy: finish, duration: span(task))
     }
 
+    /// The latest start that lets a task finish by `finish`. A fixed-duration task keeps its own
+    /// calendar, but it must also leave each person the working time they have in it now
+    /// (H-005 Tasks 3 and 24, H-020 Task 45, H-002 Task 20, H-007 Task 27).
+    func latestStart(of task: Int, toFinishAt finish: WallTime) -> WallTime {
+        var latest = start(of: task, toFinishAt: finish)
+        for person in taskClock[task].people {
+            latest = min(latest, person.addWorking(finish, -person.workingMinutes(from: earlyStart[task], to: earlyFinish[task])))
+        }
+        return latest
+    }
+
     func normalizedStart(of task: Int, _ t: WallTime) -> WallTime {
         taskClock[task].start(from: t, duration: span(task))
     }
@@ -958,7 +969,7 @@ struct SchedulingRun: ~Copyable {
                 // The end of the last working time on any of its resources' calendars (R-004).
                 lateEnd = taskClock[task].previousWorkingEnd(finishCeiling)
             }
-            var lateBegin = start(of: task, toFinishAt: lateEnd)
+            var lateBegin = latestStart(of: task, toFinishAt: lateEnd)
             if let ceiling = startCeiling, ceiling < lateBegin {
                 lateBegin = ceiling
                 if finishDate.map({ start(of: task, toFinishAt: $0) }) != ceiling { lateEnd = finish(of: task, from: ceiling) }

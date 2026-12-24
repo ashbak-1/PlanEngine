@@ -654,6 +654,9 @@ LF = project finish. In reverse topological order:
 - Constraints and deadlines (6.4).
 - LS = the earlier of (LF − d) and the start ceiling, with
   LF recomputed as LS + d.
+- A fixed-duration task also starts early enough for every person on it to have, on their own
+  calendar, the working time before LF that they have in the task now (H-002 Task 20, H-005 Tasks 3
+  and 24, H-007 Tasks 7 and 27, H-020 Task 45; the earlier of the two in all 16 such tasks).
 - A late finish at the start of working time is the end of the previous
   working time on any of the task's calendars (K-006: 4 March 17:00, not 5 March
   08:00; R-004). Milestones and elapsed tasks keep the time itself (X-014, S-011), as do a

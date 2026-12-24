@@ -14,6 +14,8 @@ struct TaskClock {
     /// The task's duration, and with its splits, that `lengths` stand for.
     var nominal = 0
     var gaps = 0
+    /// On a fixed-duration task, the calendars of the people on it that are not its own.
+    var people: [WorkingTime] = []
     /// How long each assignment waits after the task starts, when any does.
     var waits: [Int]? = nil
 
@@ -134,8 +136,15 @@ final class ClockFactory {
         if task.duration.isElapsed { return TaskClock(parts: [elapsed], base: base) }
         // A fixed-duration task's dates are on its own calendar; its assignments fit
         // inside them (R-004, R-011).
-        if task.type == .fixedDuration { return TaskClock(parts: [base], base: base) }
         let scheduled = assignments.filter { isScheduled($0, of: task) }
+        if task.type == .fixedDuration {
+            var clock = TaskClock(parts: [base], base: base)
+            for assignment in scheduled {
+                let own = self.clock(for: assignment, of: task)
+                if own !== base && !clock.people.contains(where: { $0 === own }) { clock.people.append(own) }
+            }
+            return clock
+        }
         if scheduled.isEmpty { return TaskClock(parts: [base], base: base) }
         var clock = TaskClock(parts: scheduled.map { self.clock(for: $0, of: task) }, base: base)
         if scheduled.contains(where: { $0.delay + $0.levelingDelay > 0 }) { clock.waits = scheduled.map { $0.delay + $0.levelingDelay } }

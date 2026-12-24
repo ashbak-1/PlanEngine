@@ -32,4 +32,19 @@ final class Run3SlackTests: XCTestCase {
         XCTAssertEqual(p.assignments.first { $0.uid == supply }?.start, at(3, 8))
         XCTAssertEqual(p.assignments.first { $0.uid == supply }?.finish, at(5, 17))
     }
+
+    /// H-020 Task 45, H-005 Task 24: three days of fixed duration, for someone who is there Monday to
+    /// Wednesday, can't start as late as Wednesday to finish by Friday: they would have one day, not three.
+    func testALateFixedDurationTaskLeavesItsPeopleTheirTime() {
+        var p = Project(name: "Test", startDate: at(2, 8))
+        let job = p.add("Job", 3)
+        p.add("End", 10)
+        p.edit(job) { $0.type = .fixedDuration }
+        let pat = person("Pat", [.monday, .tuesday, .wednesday], in: &p)
+        p.assign(resource: pat, to: job)
+        p.reschedule()
+        XCTAssertEqual(p.t(job).lateFinish, at(13, 17))
+        XCTAssertEqual(p.t(job).lateStart, at(9, 8))
+        XCTAssertEqual(p.t(job).totalSlack, 5 * 480)
+    }
 }
