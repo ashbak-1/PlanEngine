@@ -499,8 +499,14 @@ struct LevellingRun: ~Copyable {
         }
         guard let free, !onlyStops[task] else { return nil }
         if free > from { return Move(from: from, to: free, splits: false) }
-        let later = mine.clock.addWorking(from, max(1, Int((over / own - 0.01).rounded(.up))))
-        return firstRoom(row, person, from: later, beside: on, own: own, units: units).map { Move(from: from, to: $0, splits: splits(task) && begins < from) }
+        var clash = from
+        if splits(task), let end = mine.span(onDay: day)?.to {
+            // One that can be split works on until the work that cannot move begins (PL-108).
+            let starts = on.filter { $0 != row && own + bookings[$0]!.units > units + 0.000_5 }.flatMap { bookings[$0]!.parts(onDay: day) }.filter { $0.to > from && $0.from < end }
+            clash = max(from, starts.map(\.from).min() ?? from)
+        }
+        let later = mine.clock.addWorking(clash, max(1, Int((over / own - 0.01).rounded(.up))))
+        return firstRoom(row, person, from: later, beside: on, own: own, units: units).map { Move(from: clash, to: $0, splits: splits(task) && begins < clash) }
     }
 
     /// Whether levelling may stop a task part way. A fixed duration is never split (H-046 Task 27, H-057 Task 19).

@@ -337,4 +337,24 @@ final class Run3LevelTests: XCTestCase {
             XCTAssertEqual(p.t(b).start, at(2, 15))
         }
     }
+
+    /// PL-108 0.5 3d +0.5: a task that can be split works until a finished one begins, and then waits as long as the day has too much work.
+    func testATaskStopsForFinishedWork() {
+        for splits in [false, true] {
+            var a = 0, b = 0
+            var p = pats { p in
+                a = p.add("A", 1); b = p.add("B", 1)
+                p.edit(a) { $0.constraint = Constraint(.startNoEarlierThan, date: at(2, 13)) }
+                return [a, b]
+            }
+            p.assignments[0].units = 0.5
+            p.reschedule()
+            p.edit(a) { $0.actualStart = $0.start; $0.actualFinish = $0.finish; $0.percentComplete = 100 }
+            p.reschedule()
+            p.levelResources(LevelingOptions(order: .standard, splitsTasks: splits))
+            XCTAssertEqual(p.t(b).start, at(2, splits ? 8 : 10))
+            // Monday 13:00 to 15:00.
+            if splits { XCTAssertEqual(p.t(b).finish, at(3, 10)) }
+        }
+    }
 }

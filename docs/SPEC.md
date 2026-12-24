@@ -1143,7 +1143,8 @@ those that give Project's results in the L, V and PL families and the random pla
     cannot move do not (H-007 Task 37).
 14. With room there at once, because what fills the day is work that cannot move, it waits as
     long as the day's work above what it holds takes at its units (PL-16 Eve, H-006 Task 10,
-    H-027 Task 24).
+    H-027 Task 24, H-163 Task 17; PL-106 and PL-107 for finished tasks, 32 pairs). One that can be split
+    waits that long from where the other's work begins, and works until then (PL-108).
 15. With *Leveling can create splits*, a task that has work before the clash stops there and
     goes on at that moment (PL-12 Ann and Ben, H-009 Task 13, H-046 Task 16), also what is left of a
     task under way and a manually scheduled one (PL-25). It also stops for what is done of a task that
