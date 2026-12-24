@@ -419,3 +419,24 @@ FN-26,open,,,,H-052: without the fixed follower
 FN-27,open,,,,H-052: without the group that follows
 FN-28,open,,,,H-077: the counted subtask and its three followers
 FN-29,open,,,,H-077: only the dated follower
+FN-30,percent,Begun,10,,followers held by a started task: how late do the tasks before them go
+FN-31,percent,Begun,10,,as FN-30 through groups
+FN-32,percent,Begun,10,,as FN-31 with a started subtask in each group
+FN-32,percent,ASAP started,50,,
+FN-32,percent,SNET started,50,,
+FN-32,percent,FNLT started,50,,
+FN-32,percent,MSO started,50,,
+FN-33,percent,ALAP begun,50,,started tasks that only an SS follower held early, with a later FS follower
+FN-33,percent,ASAP begun,50,,
+FN-33,percent,SNET begun,50,,
+FN-33,percent,SNLT begun,50,,
+FN-33,percent,FNLT begun,50,,
+FN-33,percent,FNET begun,50,,
+FN-34,percent,ALAP begun,50,,started tasks that only an SS follower held early
+FN-34,percent,ASAP begun,50,,
+FN-34,percent,SNET begun,50,,
+FN-34,percent,SNLT begun,50,,
+FN-34,percent,FNLT begun,50,,
+FN-34,percent,FNET begun,50,,
+FN-35,open,,,,deadlines before, on and after the plan's finish on late tasks
+FN-36,open,,,,as FN-35; dates win
