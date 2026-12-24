@@ -1312,7 +1312,7 @@ struct SchedulingRun: ~Copyable {
                item.constraint.kind == .mustStartOn || item.constraint.kind == .mustFinishOn, let date = item.constraint.date {
                 // From the finish, where links win, such a task is on its date unless its
                 // successors need it sooner (PS-29, PS-30, H-022 Task 13).
-                let onDate = item.constraint.kind == .mustStartOn ? normalizedStart(of: task, date) : start(of: task, toFinishAt: date)
+                let onDate = item.constraint.kind == .mustStartOn ? date : start(of: task, toFinishAt: date)
                 let ceiling = SchedulingRun.earlier(startCeiling, latestStart(of: task, toFinishAt: successorsFinish))
                 lateStart[task] = min(onDate, ceiling)
                 lateFinish[task] = item.constraint.kind == .mustFinishOn && onDate <= ceiling ? date : finish(of: task, from: lateStart[task])
