@@ -231,6 +231,8 @@ struct SchedulingRun: ~Copyable {
     var openLateStart: [WallTime] = []
     /// From the finish, the latest start the successors of a task on its own date allow.
     var askedLateStart: [Int: WallTime] = [:]
+    /// The same for what followers that could stay early ask by their late dates.
+    var askedByLateDates: [Int: WallTime] = [:]
     /// From the finish, when a task with a later deadline has to finish for its start to be in time for what follows it.
     var neededFinish: [Int: WallTime] = [:]
     /// From the finish where links win: As Soon As Possible tasks that aren't late, or lead to one through such tasks.
@@ -1200,6 +1202,17 @@ struct SchedulingRun: ~Copyable {
                 let succFinish = asked && staysPut ? earlyFinish[succ] : fixed ? min(scheduledFinish[succ], lateFinish[succ]) : givesWay ? (worksLate.contains(succ) ? lateFinish[succ] : scheduledFinish[succ]) : open ? openLateFinish[succ] : late ? max(lateFinish[succ], earlyFinish[succ])
                     // A started one's as it is shown, when it is already late (H-029 Task 12, H-053 Task 1, H-061 Task 1, H-065 Task 3).
                     : neededFinish.isEmpty ? shownLateFinish(succ) : neededFinish[succ] ?? shownLateFinish(succ)
+                if asked && staysPut && project.honorConstraints {
+                    // It doesn't move for them, but its slack counts what they ask (DF-14, DF-23, H-079 Task 20).
+                    let limit: WallTime
+                    switch entry.link.type {
+                    case .finishToStart: limit = latestStart(of: task, toFinishAt: time.addWorking(lateStart[succ], -lag))
+                    case .finishToFinish: limit = latestStart(of: task, toFinishAt: time.addWorking(lateFinish[succ], -lag))
+                    case .startToStart: limit = time.addWorking(lateStart[succ], -lag)
+                    case .startToFinish: limit = time.addWorking(lateFinish[succ], -lag)
+                    }
+                    askedByLateDates[task] = SchedulingRun.earlier(askedByLateDates[task], limit)
+                }
                 if fromFinish && node >= count {
                     switch entry.link.type {
                     case .finishToStart:
@@ -1792,6 +1805,7 @@ struct SchedulingRun: ~Copyable {
             }
             // One kept on its date is as late as its successors make it (DF-14, DF-23, H-079 Task 1).
             if let asked = askedLateStart[task] { total = min(total, time.workingMinutes(from: earlyStart[task], to: asked)) }
+            if let asked = askedByLateDates[task], asked < slackStart { total = min(total, time.workingMinutes(from: slackStart, to: asked)) }
             var free = freeRoom(task, on: time)
             if !project.scheduleFromStart {
                 // Nor can it move past its own late finish (S-013 Task B).
