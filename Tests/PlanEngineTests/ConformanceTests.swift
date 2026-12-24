@@ -187,12 +187,33 @@ enum Conformance {
         return out
     }
 
+    /// Manual tasks Project opened at the plan's start, by case (Conformance/import-changes.csv).
+    static func importChanges() throws -> [String: [String]] {
+        let url = inputs.deletingLastPathComponent().appendingPathComponent("import-changes.csv")
+        var out: [String: [String]] = [:]
+        for line in try String(contentsOf: url, encoding: .utf8).split(separator: "\n").dropFirst() where !line.hasPrefix("#") {
+            let fields = line.split(separator: ",").map(String.init)
+            if fields.count >= 2 { out[fields[0], default: []].append(fields[1]) }
+        }
+        return out
+    }
+
     /// PlanEngine's result for a case: open the input, apply the edits.
     /// `currentDate`: Project replaces the plan's current date with the day it ran
     /// (runs 1 and 2); earned value without a status date is measured at it (SPEC 5.9).
     static func run(_ item: Case, currentDate: WallTime? = nil) throws -> Project {
         var project = try MSPDIReader.read(contentsOf: inputs.appendingPathComponent(item.name + ".xml")).project
         if let currentDate { project.currentDate = currentDate }
+        // Project calculated these from a changed plan (Conformance/import-changes.csv).
+        if currentDate != nil {
+            for name in try importChanges()[item.name] ?? [] {
+                guard let index = project.tasks.firstIndex(where: { $0.name == name && $0.isManual }) else {
+                    throw Failure("\(item.name): no manual task named \(name)")
+                }
+                project.tasks[index].manualStart = project.startDate
+                project.tasks[index].manualFinish = nil
+            }
+        }
         project.reschedule()
         // A phase not built yet can leave an action with nothing to act on (P-002 links
         // to a task the inserted plan would bring); those actions are skipped until the
