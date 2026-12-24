@@ -579,3 +579,17 @@ FN-40,percent,Fixed duration,50,,what is left of started tasks: fixed duration, 
 FN-40,percent,Elapsed,50,,
 FN-40,percent,Two people,50,,
 FN-40,percent,Fixed with one,50,,
+DF-42,open,,,,from the start, dates win; an SS follower of a finish-no-earlier-than task past its date: which of the chain's tasks is in which phase
+DF-43,open,,,,from the start, dates win; an SS follower of a finish-no-earlier-than task past its date: what else is in the phases
+DF-44,open,,,,from the start, dates win; an SS follower of a finish-no-earlier-than task past its date: the held task and its links
+DF-45,open,,,,as DF-42 with links winning
+DF-46,open,,,,as DF-43 with links winning
+DF-47,open,,,,as DF-44 with links winning
+DF-48,open,,,,from the start, dates win; a finish-no-earlier-than task at the top and in phases with SS and SF followers that have a lead
+DF-49,open,,,,as DF-48 with links winning
+DF-50,open,,,,from the start, dates win; a finish-no-earlier-than task at the top and in phases with other followers, deadlines and phases
+DF-51,open,,,,as DF-50 with links winning
+DF-52,open,,,,as DF-50 with several critical paths
+DF-53,open,,,,as DF-52 with links winning
+DF-54,open,,,,from the finish, dates win; a finish-no-earlier-than task at the top and in phases with SS and SF followers
+DF-55,open,,,,as DF-54 with links winning

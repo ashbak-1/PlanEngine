@@ -634,10 +634,30 @@ DF-41, left over from the second round, came back too, and shows what frees the 
 plan that 73 answers contradicted. The order of the rows makes no difference (24 orders, all limited). With each
 task in its own phase, a milestone held past its Finish No Earlier Than date is **not** limited by its SS
 follower, and neither is what comes before it. PlanEngine still limits it (54 differences). One plan can't say
-what about the phases does it, so there is no rule yet; this is the first thing to ask Project next.
+what about the phases does it, so there is no rule yet; this is the first thing to ask Project next (3.21).
 
 Open: H-146 and H-152 (levelled by ID); three tasks that meet when one has a short day (PL-98 to PL-100);
 what is left of a started task late in a plan from its finish (H-195, H-112).
+
+### 3.21 A Finish No Earlier Than task inside a summary (24 December 2026)
+
+Fourteen more small questions, DF-42 to DF-55, settle what 3.20 left open. It isn't about milestones, nor about being in
+different phases: directly inside an **automatic** summary, an SS or SF follower never limits a task with a Finish No Earlier
+Than date, even when both share the summary. At the top level, or inside a manual summary, it limits one that has a link
+of its own, on its date as well as past it (6.7). An older test expected a linked task on its date to be free; Project
+says otherwise (DF-50, DF-51, H-036 Task 7), so the test was corrected.
+
+The answers also gave the rules for leads (DF-48, DF-49) and for early and late deadlines with several critical paths (DF-52,
+DF-53). For plans from their finish they showed that a phase can have slack, though never free slack (DF-54, DF-55; 6.11).
+
+| Values that differ | Before | After |
+|---|---|---|
+| The 720 older cases | 6,047 | 5,957 |
+| The 14 new ones | 842 in the first six | 0 |
+| H-201 to H-300 (now a regression check, no longer unseen) | 3,247 | 3,231 |
+| Real plans of 3.16 | 1,330 | 1,261 |
+
+DF-41 to DF-55 have no difference left, and no older case got worse.
 
 ## 4. Fields compared and tolerances
 

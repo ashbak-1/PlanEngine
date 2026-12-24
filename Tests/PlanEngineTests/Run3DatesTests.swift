@@ -156,14 +156,14 @@ final class Run3DatesTests: XCTestCase {
         XCTAssertEqual(p.t(job).finish, at(10, 17))
     }
 
-    /// H-031 Task 34, H-084 Task 24: a "finish no earlier than" task that its links hold past the date has no more
-    /// slack than an SS follower leaves it. G-010: on its date the follower doesn't count.
+    /// H-031 Task 34, H-084 Task 24: a "finish no earlier than" task with a link of its own has no more slack than an SS
+    /// follower leaves it, past its date or on it (DF-50, DF-51 B on flat; H-036 Task 7). Without one it is free (DF-30, G-010).
     func testAStartFollowerLimitsATaskHeldPastItsFinishNoEarlierThanDate() {
-        for (first, slack) in [(5.0, 0), (1.0, 13 * 480)] {
+        for (first, linked, slack) in [(5.0, true, 0), (1.0, true, 0), (1.0, false, 13 * 480)] {
             var job = 0
             let p = plan { p in
                 let before = p.add("Before", first)
-                job = p.add("Job", 2, after: [before])
+                job = p.add("Job", 2, after: linked ? [before] : [])
                 p.edit(job) { $0.constraint = Constraint(.finishNoEarlierThan, date: at(5, 17)) }
                 let beside = p.add("Beside", 15)
                 p.edit(beside) { $0.predecessors = [Dependency(predecessorUID: job, type: .startToStart)] }
@@ -652,6 +652,96 @@ final class Run3DatesTests: XCTestCase {
                     XCTAssertEqual(p.t(job).totalSlack, slack)
                 }
             }
+        }
+    }
+
+    /// DF-41 to DF-47, DF-50, DF-51: which "finish no earlier than" tasks an SS follower limits.
+    func testAnAutomaticSummaryFreesATaskFromItsSSFollower() {
+        for honour in [false, true] {
+            var jobs: [String: Int] = [:]
+            let p = plan { p in
+                p.honorConstraints = honour
+                p.add("Long", 40)
+                let before = p.add("Before", 8)
+                for (name, level, kind, manual) in [
+                    ("Top", 1, ConstraintKind.finishNoEarlierThan, false), ("Phase", 2, .finishNoEarlierThan, false),
+                    ("Manual", 2, .finishNoEarlierThan, true), ("SNET", 2, .startNoEarlierThan, false),
+                ] {
+                    if level == 2 {
+                        let phase = p.add("In \(name)", 1)
+                        if manual { p.edit(phase) { $0.isManual = true; $0.manualStart = at(2, 8); $0.manualFinish = at(13, 17) } }
+                    }
+                    let job = p.add(name, 2, level: level, after: [before])
+                    p.edit(job) { $0.constraint = Constraint(kind, date: kind == .startNoEarlierThan ? at(4, 8) : at(5, 17)) }
+                    let next = p.add("After \(name)", 10)
+                    p.edit(next) { $0.predecessors = [Dependency(predecessorUID: job, type: .startToStart)]; $0.outlineLevel = 1 }
+                    jobs[name] = job
+                }
+            }
+            XCTAssertEqual(jobs.mapValues { p.t($0).totalSlack / 60 }, ["Top": 176, "Phase": 240, "Manual": 176, "SNET": 176])
+        }
+    }
+
+    /// DF-48, DF-49, H-044 Task 26: a lead that doesn't hold the task limits its late finish, in a phase too.
+    func testALeadLimitsTheLateFinishInAPhaseToo() {
+        for level in [1, 2] {
+            var job = 0
+            let p = plan { p in
+                p.add("Long", 40)
+                let before = p.add("Before", 8)
+                p.add("Phase", 1)
+                job = p.add("Job", 2, level: level, after: [before])
+                p.edit(job) { $0.constraint = Constraint(.finishNoEarlierThan, date: at(5, 17)) }
+                let next = p.add("Next", 10)
+                p.edit(next) {
+                    $0.predecessors = [Dependency(predecessorUID: job, type: .startToStart, lag: PlanDuration(minutes: -480))]
+                    $0.outlineLevel = 1
+                }
+                p.add("Last", 5, after: [next])
+            }
+            XCTAssertEqual(p.t(job).lateFinish, p.t(p.tasks.first { $0.name == "Next" }!.uid).lateFinish)
+        }
+    }
+
+    /// DF-52, DF-53: with several critical paths a task nothing limits finishes late when it finishes early.
+    func testAFreedTaskEndsItsPathWhereItFinishes() {
+        var late = 0, early = 0
+        let p = plan { p in
+            p.multipleCriticalPaths = true
+            p.add("Long", 40)
+            let before = p.add("Before", 8)
+            func job(_ name: String, _ deadline: WallTime) -> Int {
+                p.add("Phase \(name)", 1)
+                let job = p.add(name, 2, level: 2, after: [before])
+                p.edit(job) { $0.constraint = Constraint(.finishNoEarlierThan, date: at(5, 17)); $0.deadline = deadline }
+                let next = p.add("After \(name)", 10)
+                p.edit(next) { $0.predecessors = [Dependency(predecessorUID: job, type: .startToStart)]; $0.outlineLevel = 1 }
+                return job
+            }
+            late = job("Late", at(20, 17))
+            early = job("Early", at(6, 17))
+        }
+        XCTAssertEqual(p.t(late).totalSlack, 0)
+        XCTAssertEqual(p.t(late).lateFinish, p.t(late).earlyFinish)
+        XCTAssertEqual(p.t(early).lateStart, at(6, 17))
+        XCTAssertEqual(p.t(early).totalSlack, -3 * 480)
+    }
+
+    /// DF-54, DF-55, H-164: a phase put later than its early dates has slack, none of it free, but not with several critical paths.
+    func testAPhaseFromTheFinishHasNoFreeSlack() {
+        for multiple in [false, true] {
+            var phase = 0
+            let p = plan { p in
+                p.scheduleFromStart = false
+                p.multipleCriticalPaths = multiple
+                p.finishDate = at(27, 17)
+                p.add("Long", 15)
+                phase = p.add("Phase", 1)
+                let job = p.add("Job", 2, level: 2)
+                p.edit(job) { $0.constraint = Constraint(.asLateAsPossible) }
+            }
+            XCTAssertEqual(p.t(phase).freeSlack, 0)
+            XCTAssertEqual(p.t(phase).totalSlack > 0, !multiple)
         }
     }
 }
