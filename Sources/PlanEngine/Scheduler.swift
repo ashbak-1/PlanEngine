@@ -95,6 +95,7 @@ struct TaskFacts {
     let actualStart: WallTime?
     let actualFinish: WallTime?
     let percentComplete: Int
+    let actualDuration: Int?
     let levelingDelay: PlanDuration
     let isManual: Bool
     let isFixedDuration: Bool
@@ -113,6 +114,7 @@ struct TaskFacts {
         actualStart = task.actualStart
         actualFinish = task.actualFinish
         percentComplete = task.percentComplete
+        actualDuration = task.actualDuration
         levelingDelay = task.levelingDelay
         isManual = task.isManual
         isFixedDuration = task.type == .fixedDuration
@@ -430,8 +432,10 @@ struct SchedulingRun: ~Copyable {
     /// The duration plus the stops a split puts inside it (SPEC 6.15).
     func span(_ task: Int) -> Int { facts[task].span + stretched[task] }
 
-    /// The minutes of a started task its % complete says are done.
-    func done(_ task: Int) -> Int { Int(rounding: Double(minutes(task)) * Double(facts[task].percentComplete) / 100) }
+    /// The minutes of a started task that are done.
+    func done(_ task: Int) -> Int {
+        facts[task].actualDuration ?? Int(rounding: Double(minutes(task)) * Double(facts[task].percentComplete) / 100)
+    }
 
     /// Working minutes from a started task's start to where what is left of it starts, stops counted.
     /// `own` leaves out the stop at that very point.
@@ -1171,8 +1175,10 @@ struct SchedulingRun: ~Copyable {
             if !isSummary[task] && facts[task].isFixedDuration && stretched[task] > 0 {
                 let length = minutes(task) + stretched[task]
                 // What is done stays done: it is a smaller share of the longer task (G-007: 50% became 29%).
-                if !facts[task].isFinished { project.tasks[task].percentComplete = Int(rounding: Double(100 * done(task)) / Double(length)) }
+                let done = done(task)
+                if !facts[task].isFinished { project.tasks[task].percentComplete = Int(rounding: Double(100 * done) / Double(length)) }
                 project.tasks[task].duration.minutes = length
+                if !facts[task].isFinished && facts[task].percentComplete > 0 { project.tasks[task].actualDuration = done }
             }
             project.tasks[task].earlyStart = shownEarlyStart[task] ?? earlyStart[task]
             project.tasks[task].earlyFinish = shownEarlyFinish[task] ?? earlyFinish[task]
@@ -1343,7 +1349,7 @@ struct SchedulingRun: ~Copyable {
             var total = 0.0
             for leaf in leaves {
                 let weight = Double(max(project.tasks[leaf].duration.minutes, 0))
-                weighted += weight * Double(project.tasks[leaf].percentComplete)
+                weighted += weight * 100 * project.tasks[leaf].doneShare
                 total += weight
             }
             var startedDates: [WallTime] = []

@@ -70,7 +70,7 @@ enum Costing {
                         shape: assignment.shape, splits: task.splits)
         } stopTime: {
             // Where % complete has got to, on the task's own time (R-006).
-            base.addWorking(start, Int(rounding: Double(task.percentComplete) / 100 * Double(SchedulingRun.span(task))))
+            base.addWorking(start, Int(rounding: task.doneShare * Double(SchedulingRun.span(task))))
         }
         switch resource?.accrual ?? .prorated {
         case .prorated: return costs
@@ -82,7 +82,7 @@ enum Costing {
     private static func prorated(_ assignment: Assignment, resource: Resource?, task: PlanTask,
                       taskStart: WallTime, taskFinish: WallTime,
                       profile: () -> WorkProfile?, stopTime: () -> WallTime) -> (cost: Double, actual: Double) {
-        let percent = Double(task.percentComplete) / 100
+        let percent = task.doneShare
         let started = task.actualStart != nil || task.percentComplete > 0
         guard let resource, resource.type != .cost else {
             let cost = resource?.type == .cost ? assignment.costAmount : 0

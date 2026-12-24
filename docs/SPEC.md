@@ -592,6 +592,9 @@ A deadline limits the late finish: LF ≤ deadline. It never moves the task.
 - Actual finish set (or 100%): ES = actual start (or ES as calculated),
   EF = actual finish (or ES + d). Links and constraints do not move it.
 - Actual start set and less than 100%: ES = actual start, EF = ES + d.
+- **How much is done** is a time, the actual duration. % complete is a whole number, so once a task's
+  duration has changed (a fixed-duration task that waited, a file Project wrote) the time is kept
+  beside it: 16 of 56 hours are done, not 29% of 56 (G-007 Permit's late dates, PP-01).
 - **Split in-progress tasks** (`splitsInProgressTasks`, on by default): once some of a started
   task is done (more than 0%), what is left of it waits for its finish-to-start and
   start-to-start links, those of the summaries above it too (T-008). When they let it go on later than its progress has reached, the task gets
@@ -610,7 +613,7 @@ A deadline limits the late finish: LF ≤ deadline. It never moves the task.
   falls to the share that is done of the longer duration (G-009: 40 hours, 40% became 48, 33%; G-007:
   32 hours, 50% became 56, 29%; H-015 Task 24, an elapsed one). Its people's work stays (6.13). Only what a
   predecessor's move adds counts: in a plan opened as Project saved it the duration has it already
-  (real plans). When the predecessor then gets shorter, the duration stays **[verify]**.
+  (real plans). When the predecessor then gets shorter, the duration stays (PP-01).
 - A predecessor's late finish is then where what is left starts. Microsoft
   describes the option as rescheduling "remaining duration and work when a task slips, or when
   it reports progress ahead of schedule"; the T cases ask Project for the details [verify].

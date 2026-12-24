@@ -407,6 +407,11 @@ private struct Reading {
                 task.finish = task.manualFinish ?? task.finish
             }
         }
+        if (1..<100).contains(task.percentComplete), task.duration.minutes > 0,
+           let done = node.string("ActualDuration").flatMap(XSDDuration.minutes),
+           abs(Double(100 * done) / Double(task.duration.minutes) - Double(task.percentComplete)) <= 1 {
+            task.actualDuration = done
+        }
         task.isActive = node.bool("Active") ?? true
         task.ignoresResourceCalendars = node.bool("IgnoreResourceCalendar") ?? false
         if let delay = node.int("LevelingDelay"), delay > 0 {

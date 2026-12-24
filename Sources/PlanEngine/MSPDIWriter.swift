@@ -214,7 +214,7 @@ public enum MSPDIWriter {
 
     static func task(_ task: PlanTask, id: Int, outlineNumber: String, sizes: UnitSizes) -> XMLItem {
         let duration = task.duration
-        let actual = Int(rounding: Double(duration.minutes) * Double(task.percentComplete) / 100)
+        let actual = Int(rounding: Double(duration.minutes) * task.doneShare)
         var owned: [XMLItem] = [
             XMLItem.leaf("UID", task.uid),
             XMLItem.leaf("ID", id),

@@ -239,4 +239,18 @@ final class Run3ProgressTests: XCTestCase {
         XCTAssertEqual([p.t(early).start, p.t(late).start], [at(2, 8), at(2, 8)])
         XCTAssertEqual([p.t(early).totalSlack, p.t(late).totalSlack], [-3 * 480, -3 * 480], "as late as the link says it should start")
     }
+
+    /// G-007 and PP-01: what is done is kept to the minute when the duration takes in a wait.
+    func testWhatIsDoneStaysExactWhenTheDurationChanges() throws {
+        var (p, survey, build) = halfBuilt(.fixedDuration)
+        setDays(10, survey, &p)
+        XCTAssertEqual(p.t(build).duration.minutes, 7 * 480)
+        XCTAssertEqual(p.t(build).percentComplete, 29)
+        XCTAssertEqual(p.t(build).actualDuration, 2 * 480)
+        XCTAssertEqual(try MSPDIReader.read(MSPDIWriter.data(p)).project.t(build).actualDuration, 2 * 480)
+        setDays(6, survey, &p)
+        XCTAssertEqual(p.t(build).duration.minutes, 7 * 480, "it stays as long when the wait goes (PP-01)")
+        p.setPercentComplete(build, 50)
+        XCTAssertNil(p.t(build).actualDuration)
+    }
 }
