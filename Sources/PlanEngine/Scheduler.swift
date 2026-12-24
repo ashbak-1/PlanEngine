@@ -170,6 +170,9 @@ struct SchedulingRun: ~Copyable {
     var gateFinish: [WallTime?]
     /// Whether a start-to-something link reaches the task's gate, so the project start does not hold it.
     var gateLinked: [Bool]
+    /// The latest start that links on the summary, and on those above it, ask for: what is left
+    /// of a started subtask waits for it (T-008).
+    var gateWait: [WallTime?]
     // Backward pass
     var lateStart: [WallTime]
     var lateFinish: [WallTime]
@@ -256,6 +259,7 @@ struct SchedulingRun: ~Copyable {
         shownEarlyFinish = Array(repeating: nil, count: count)
         linkedStart = Array(repeating: nil, count: count)
         gateLinked = Array(repeating: false, count: count)
+        gateWait = Array(repeating: nil, count: count)
         gateStart = Array(repeating: nil, count: count)
         gateFinish = Array(repeating: nil, count: count)
         lateStart = Array(repeating: start, count: count)
@@ -453,22 +457,31 @@ struct SchedulingRun: ~Copyable {
         if let finishFloor {
             gap += max(0, clock.workingMinutes(from: finish(of: task, from: start, working: span(task) + gap - had), to: finishFloor))
         }
+        let limit = facts[task].constraint
+        if gap > 0, project.honorConstraints, limit.kind == .finishNoLaterThan || limit.kind == .mustFinishOn, let date = limit.date {
+            // Where dates win, it waits no longer than its date lets it (X-023 Task 13, H-006 Task 37).
+            gap = min(gap, max(0, clock.workingMinutes(from: finish(of: task, from: start, working: span(task) - had), to: date)))
+        }
         return gap
     }
 
     /// Whether the plan holds the dates a task had before this run: one read without them has no length.
     func datesBefore(_ task: Int) -> Bool { project.tasks[task].finish > project.tasks[task].start }
 
-    /// The limits a started task's own links and date put on what is left of it, by the dates its
-    /// predecessors had before this run.
+    /// The limits a started task's links, those of the summaries above it and its date put on what
+    /// is left of it, by the dates its predecessors had before this run.
     func floorsBefore(of task: Int) -> (start: WallTime?, finish: WallTime?) {
         var start: WallTime? = nil
         var finish = facts[task].constraint.kind == .finishNoEarlierThan ? facts[task].constraint.date : nil
-        for index in incoming[task] where !ignoredLinks.contains(index) {
-            let entry = links[index]
-            let before = project.tasks[entry.pred]
-            let limit = linkLimit(entry.link, from: entry.pred, to: task, start: before.start, finish: before.finish)
-            if entry.link.type.toFinish { finish = SchedulingRun.later(finish, limit) } else { start = SchedulingRun.later(start, limit) }
+        var holder: Int? = task
+        while let row = holder {
+            for index in incoming[row] where !ignoredLinks.contains(index) {
+                let entry = links[index]
+                let before = project.tasks[entry.pred]
+                let limit = linkLimit(entry.link, from: entry.pred, to: row, start: before.start, finish: before.finish)
+                if entry.link.type.toFinish { finish = SchedulingRun.later(finish, limit) } else { start = SchedulingRun.later(start, limit) }
+            }
+            holder = parent[row]
         }
         return (start, finish)
     }
@@ -607,8 +620,9 @@ struct SchedulingRun: ~Copyable {
             linked = gateLinked[p]
         }
         var finishLinkBeforeStart = false
-        /// The floors of the task's own links, not of a summary above it (X-023 Task 13).
-        var ownFloor: WallTime? = nil, ownFinish: WallTime? = nil
+        /// What the links alone ask for, without the dates of the summaries above.
+        var linkStart = parent[task].flatMap { gateWait[$0] }
+        var linkFinish: WallTime? = nil
         for linkIndex in incoming[task] where !ignoredLinks.contains(linkIndex) {
             let entry = links[linkIndex]
             linked = true
@@ -618,11 +632,11 @@ struct SchedulingRun: ~Copyable {
             let limit = linkLimit(entry.link, from: entry.pred, to: task, start: predStart, finish: predFinish)
             if entry.link.type.toFinish {
                 finishFloor = SchedulingRun.later(finishFloor, limit)
-                ownFinish = SchedulingRun.later(ownFinish, limit)
+                linkFinish = SchedulingRun.later(linkFinish, limit)
                 if entry.link.type == .finishToFinish && !isSummary[task] && start(of: task, toFinishAt: limit) < planStart { finishLinkBeforeStart = true }
             } else {
                 startFloor = SchedulingRun.later(startFloor, limit)
-                ownFloor = SchedulingRun.later(ownFloor, limit)
+                linkStart = SchedulingRun.later(linkStart, limit)
             }
         }
         let kind = item.constraint.kind
@@ -638,6 +652,7 @@ struct SchedulingRun: ~Copyable {
             gateStart[task] = startFloor
             gateFinish[task] = finishFloor
             gateLinked[task] = linked
+            gateWait[task] = linkStart
             if hasInactive { shadow[task] = shadowTime(of: task) }
             return
         }
@@ -727,12 +742,12 @@ struct SchedulingRun: ~Copyable {
             es = lateStart[task]
         }
         if let actual = item.actualStart {
-            if kind == .finishNoEarlierThan, let date { ownFinish = SchedulingRun.later(ownFinish, date) }
-            splitInProgress(task, from: actual, floor: ownFloor, finishFloor: ownFinish)
+            if kind == .finishNoEarlierThan, let date { linkFinish = SchedulingRun.later(linkFinish, date) }
+            splitInProgress(task, from: actual, floor: linkStart, finishFloor: linkFinish)
             es = actual
             ef = finish(of: task, from: actual)
             // It finishes at the very time asked for when no working time lies in between.
-            if let ownFinish, ownFinish > ef, taskClock[task].base.workingMinutes(from: ef, to: ownFinish) == 0 { ef = ownFinish }
+            if let linkFinish, linkFinish > ef, taskClock[task].base.workingMinutes(from: ef, to: linkFinish) == 0 { ef = linkFinish }
         }
         if let actual = item.actualFinish {
             ef = actual

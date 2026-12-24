@@ -44,4 +44,35 @@ final class Run3ProgressTests: XCTestCase {
         setDays(10, survey, &p)
         XCTAssertEqual(p.t(build).finish, at(17, 17))
     }
+
+    /// T-008: the link is on the summary above.
+    func testATaskUnderWayWaitsForALinkOnItsSummary() {
+        var survey = 0, stage = 0, build = 0, handover = 0
+        var p = plan { p in
+            survey = p.add("Survey", 5)
+            stage = p.add("Stage", 1, after: [survey])
+            build = p.add("Build", 4, level: 2)
+            handover = p.add("Handover", 1, after: [build])
+        }
+        p.setPercentComplete(build, 50)
+        setDays(8, survey, &p)
+        XCTAssertEqual(p.t(build).finish, at(13, 17))
+        XCTAssertEqual(p.t(stage).duration.minutes, 5 * 480)
+        XCTAssertEqual(p.t(handover).start, at(16, 8))
+        setDays(5, survey, &p)
+        XCTAssertEqual(p.t(build).finish, at(12, 17))
+    }
+
+    /// X-023 Task 13 and H-006 Task 37: where dates win, the date also ends the wait.
+    func testAWinningFinishDateEndsTheWait() {
+        for kind in [ConstraintKind.finishNoLaterThan, .mustFinishOn] {
+            var (p, survey, build) = halfBuilt()
+            p.edit(build) { $0.constraint = Constraint(kind, date: at(12, 17)) }
+            setDays(8, survey, &p)
+            XCTAssertEqual(p.t(build).finish, at(12, 17), "\(kind)")
+            p.honorConstraints = false
+            p.reschedule()
+            XCTAssertEqual(p.t(build).finish, at(13, 17), "\(kind), where links win")
+        }
+    }
 }

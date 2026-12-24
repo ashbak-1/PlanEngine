@@ -581,8 +581,8 @@ A deadline limits the late finish: LF ≤ deadline. It never moves the task.
   EF = actual finish (or ES + d). Links and constraints do not move it.
 - Actual start set and less than 100%: ES = actual start, EF = ES + d.
 - **Split in-progress tasks** (`splitsInProgressTasks`, on by default): once some of a started
-  task is done (more than 0%), what is left of it waits for its own finish-to-start and
-  start-to-start links. When they let it go on later than its progress has reached, the task gets
+  task is done (more than 0%), what is left of it waits for its finish-to-start and
+  start-to-start links, those of the summaries above it too (T-008). When they let it go on later than its progress has reached, the task gets
   a split there, as long as the wait; the split follows the predecessor when that moves again, and
   goes when nothing is left to wait for (T-002: the predecessor longer, then shorter). A stop at that
   point which is not the wait the links asked for by the predecessors' dates before the edit is
@@ -590,8 +590,10 @@ A deadline limits the late finish: LF ≤ deadline. It never moves the task.
   apart, so its stop stays once the links ask for none.
   What is left also waits until the task finishes no earlier than its own FF and SF links and its
   FNET date ask (real plans; G-006, G-008). When no working time lies between its finish and that
-  time, it finishes at exactly that time. A link on a summary above (X-023 Task 13) and an actual
-  start with 0% done don't split it, and progress never splits a fixed-duration task (real plans;
+  time, it finishes at exactly that time. Where dates win, a task due by its Finish No
+  Later Than or Must Finish On date waits no longer than that date lets it (X-023 Task 13, H-006
+  Task 37); a start date it has already met does not hold it (H-013 Task 6). An actual
+  start with 0% done doesn't split it, and progress never splits a fixed-duration task (real plans;
   G-007, G-009). A predecessor's late finish is then where what is left starts. Microsoft
   describes the option as rescheduling "remaining duration and work when a task slips, or when
   it reports progress ahead of schedule"; the T cases ask Project for the details [verify].
