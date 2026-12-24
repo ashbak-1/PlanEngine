@@ -624,4 +624,33 @@ final class Run3DatesTests: XCTestCase {
             XCTAssertEqual(p.t(next).start, at(20, 8))
         }
     }
+
+    /// DF-38 to DF-40: neither having no duration, nor the kind of link that holds it, nor a limit exactly at its early
+    /// start frees a "finish no earlier than" task held past its date from its SS follower.
+    func testAnSSFollowerLimitsAMilestoneHeldPastItsDate() {
+        for honour in [false, true] {
+            for days in [0.0, 2] {
+                for (length, slack) in [(32.0, 0), (31, 480), (10, 176 * 60)] {
+                    var job = 0
+                    let p = plan { p in
+                        p.honorConstraints = honour
+                        p.add("Long", 40)
+                        let before = p.add("Before", 8)
+                        let x = p.add("X", 5, after: [before])
+                        let y = p.add("Y", 0, after: [before])
+                        p.edit(y) { $0.constraint = Constraint(.finishNoEarlierThan, date: at(4, 17)) }
+                        job = p.add("B", days)
+                        p.edit(job) {
+                            $0.constraint = Constraint(.finishNoEarlierThan, date: at(5, 17))
+                            $0.predecessors = [Dependency(predecessorUID: x, type: .startToStart), Dependency(predecessorUID: y)]
+                        }
+                        let c = p.add("C", length)
+                        p.edit(c) { $0.predecessors = [Dependency(predecessorUID: job, type: .startToStart)] }
+                    }
+                    XCTAssertEqual(p.t(job).earlyStart, at(12, 8))
+                    XCTAssertEqual(p.t(job).totalSlack, slack)
+                }
+            }
+        }
+    }
 }
