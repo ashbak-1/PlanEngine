@@ -1432,11 +1432,28 @@ struct SchedulingRun: ~Copyable {
                 // An SS link from a summary doesn't (DF-07).
                 if entry.link.type == .startToStart && isSummary[entry.pred] { continue }
                 let limit = linkLimit(entry.link, from: entry.pred, to: row, start: scheduledStart[entry.pred], finish: startedFinish[entry.pred] == nil ? scheduledFinish[entry.pred] : earlyFinish[entry.pred])
-                if scheduledStart[task] < limit { return true }
+                if scheduledStart[task] >= limit { continue }
+                // A summary's link counts only when the task's follower still fits, or when the other task was itself
+                // put early (DF-27 to DF-29, H-024 Tasks 43 and 44).
+                if row == task || followerFits(task) || wasPutEarly(entry.pred) { return true }
             }
             above = parent[row]
         }
         return false
+    }
+
+    /// Whether a task that follows this one has its early dates no later than its late ones.
+    private func followerFits(_ task: Int) -> Bool {
+        outgoing[task].contains { index in
+            let next = links[index].succ
+            return !ignoredLinks.contains(index) && next < count && !isSummary[next] && !isInactive[next]
+                && lateStart[next] >= earlyStart[next]
+        }
+    }
+
+    /// Whether a task still to start was held to its early dates (`followHeldTasks`).
+    private func wasPutEarly(_ task: Int) -> Bool {
+        !heldLate.isEmpty && heldLate[task] && facts[task].actualStart == nil
     }
 
     // MARK: Whole run

@@ -350,11 +350,11 @@ final class Run3DatesTests: XCTestCase {
         XCTAssertEqual(p.t(next).finish, at(27, 17))
     }
 
-    /// PM-31: from the finish, a summary starts where its late subtask was put, also when that follows nothing
-    /// itself. H-069 Task 2 (dates win, so Visit stays): put before the summary's link allows, it counts early.
+    /// PM-31, DF-27: from the finish, a summary starts where its late subtask was put, whether links or dates win.
+    /// Only when what follows the subtask still fits does the summary's own broken link make it count early.
     func testASummaryFromTheFinishCountsALateSubtaskWhereItWasPut() {
-        for (honour, start, finish) in [(false, at(16, 8), at(27, 17)), (true, at(18, 8), at(31, 17))] {
-            var phase = 0, long = 0
+        for honour in [false, true] {
+            var phase = 0, long = 0, stage = 0, dated = 0
             let p = plan { p in
                 p.scheduleFromStart = false
                 p.honorConstraints = honour
@@ -363,11 +363,19 @@ final class Run3DatesTests: XCTestCase {
                 p.edit(visit) { $0.constraint = Constraint(.mustStartOn, date: at(16, 8)) }
                 phase = p.add("Phase", 1, after: [visit])
                 long = p.add("Long", 10, level: 2)
+                guard honour else { return }
+                stage = p.add("Stage", 1, after: [visit])
+                dated = p.add("Dated", 2, level: 2)
+                p.edit(dated) { $0.deadline = at(12, 17) }
+                p.add("Next", 1, after: [dated])
             }
             XCTAssertEqual(p.t(long).start, at(16, 8))
-            XCTAssertEqual(p.t(long).finish, at(27, 17))
-            XCTAssertEqual(p.t(phase).start, start)
-            XCTAssertEqual(p.t(phase).finish, finish)
+            XCTAssertEqual(p.t(phase).start, at(16, 8))
+            XCTAssertEqual(p.t(phase).finish, at(27, 17))
+            guard honour else { continue }
+            XCTAssertEqual(p.t(dated).start, at(11, 8))
+            XCTAssertEqual(p.t(stage).start, at(18, 8))
+            XCTAssertEqual(p.t(stage).finish, at(19, 17))
         }
     }
 
