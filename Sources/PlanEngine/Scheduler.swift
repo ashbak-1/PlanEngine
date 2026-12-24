@@ -1245,6 +1245,9 @@ struct SchedulingRun: ~Copyable {
                         heldStart = SchedulingRun.earlier(heldStart, limit)
                         continue
                     }
+                    // From the finish, a task put where its successors allow starts in working time for an SS one, and at the very
+                    // time for an SF one (H-024 Task 11, H-158 Tasks 2 and 5; H-022 Task 7).
+                    if fromFinish && item.constraint.kind != .asSoonAsPossible && entry.link.type == .startToStart { limit = normalizedStart(of: task, limit) }
                     startCeiling = SchedulingRun.earlier(startCeiling, limit)
                 }
             }
