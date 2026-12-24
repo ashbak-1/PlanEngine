@@ -620,6 +620,8 @@ struct SchedulingRun: ~Copyable {
             if hasInactive { shadow[task] = shadowTime(of: task) }
             return
         }
+        // An FS or SS link of its own or of a summary above it.
+        let startLinked = linked && startFloor != nil
         // The project start holds a task without links, and one a finish-to-finish link
         // would start before it; other links may start a task before the project does
         // (X-010 Task 19, S-021 Task C, against X-012 Task 17).
@@ -680,9 +682,9 @@ struct SchedulingRun: ~Copyable {
                 (es, ef) = dates(of: task, nil, finishFloor)
             }
         } else {
-            // Must Finish On gives way to any link, also to an earlier one (S-014 Task B, H-005 Task 5,
-            // H-008 Tasks 11 and 38).
-            if kind == .finishNoEarlierThan || (kind == .mustFinishOn && !linked), let date { finishFloor = SchedulingRun.later(finishFloor, date) }
+            // Must Finish On gives way to a link that sets its start, also when that has it finish
+            // earlier (S-014 Task B, H-005 Task 5, H-008 Tasks 11 and 38), not to finish links alone (PS-08).
+            if kind == .finishNoEarlierThan || (kind == .mustFinishOn && !startLinked), let date { finishFloor = SchedulingRun.later(finishFloor, date) }
             (es, ef) = dates(of: task, startFloor, finishFloor)
         }
         shownEarlyStart[task] = nil
