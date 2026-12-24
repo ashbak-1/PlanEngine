@@ -405,3 +405,17 @@ FN-11,open,,,,tasks with a ceiling and a deadline before or after it
 FN-12,open,,,,must start on a Saturday; links win
 FN-13,open,,,,as FN-12; dates win
 FN-14,open,,,,people who work all or part of a fixed-duration task
+FN-15,open,,,,late subtasks with a dated or ALAP or ASAP follower that a fixed task limits
+FN-16,open,,,,H-021: only the two groups
+FN-17,open,,,,H-021: the second group after one early subtask
+FN-18,open,,,,H-021: one long subtask
+FN-19,open,,,,H-021: a long subtask beside a dated one
+FN-20,open,,,,H-021: two long subtasks
+FN-22,open,,,,H-124: the late subtask and all it waits for
+FN-23,open,,,,H-124: without the group its summary follows
+FN-24,open,,,,H-124: without the finish link
+FN-25,open,,,,H-052: the counted subtask and its followers
+FN-26,open,,,,H-052: without the fixed follower
+FN-27,open,,,,H-052: without the group that follows
+FN-28,open,,,,H-077: the counted subtask and its three followers
+FN-29,open,,,,H-077: only the dated follower

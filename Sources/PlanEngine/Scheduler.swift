@@ -1428,6 +1428,11 @@ struct SchedulingRun: ~Copyable {
                 // Even after the plan's finish (PS-15, PS-24, PS-25).
                 lateBegin = date
                 lateEnd = finish(of: task, from: date)
+                if fromFinish, let deadline = item.deadline {
+                    // A later deadline is the late finish shown; an earlier one makes it late by as much (FN-11, H-100 Task 36).
+                    if deadline > lateEnd { neededFinish[task] = lateEnd; lateEnd = deadline }
+                    else { askedLateStart[task] = latestStart(of: task, toFinishAt: deadline) }
+                }
             }
             if item.isManual && project.scheduleFromStart {
                 // It stays where it was put, so it is never late (real plans).
@@ -1765,7 +1770,7 @@ struct SchedulingRun: ~Copyable {
                 }
             }
             // One kept on its date is as late as its successors make it (DF-14, DF-23, H-079 Task 1).
-            if let asked = askedLateStart[task] { total = min(total, time.workingMinutes(from: slackStart, to: asked)) }
+            if let asked = askedLateStart[task] { total = min(total, time.workingMinutes(from: earlyStart[task], to: asked)) }
             var free = freeRoom(task, on: time)
             if !project.scheduleFromStart {
                 // Nor can it move past its own late finish (S-013 Task B).
