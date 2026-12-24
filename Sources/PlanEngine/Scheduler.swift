@@ -912,18 +912,33 @@ struct SchedulingRun: ~Copyable {
     }
 
     mutating func backwardPass() {
-        for task in 0..<count {
-            rollupFinishCeiling[task] = projectFinish
-            rollupScheduledCeiling[task] = projectFinish
-            rollupDateCeiling[task] = projectFinish
-            lateStart[task] = earlyStart[task]
-            lateFinish[task] = projectFinish
+        var all: [Bool] = []
+        backwardPass(over: &all, sources: [])
+    }
+
+    /// With `stale`, only over the nodes marked in it and what they change; it comes back with every node gone over.
+    mutating func backwardPass(over stale: inout [Bool], sources: [[Int]]) {
+        let isPartial = !stale.isEmpty
+        if !isPartial {
+            for task in 0..<count {
+                rollupFinishCeiling[task] = projectFinish
+                rollupScheduledCeiling[task] = projectFinish
+                rollupDateCeiling[task] = projectFinish
+                lateStart[task] = earlyStart[task]
+                lateFinish[task] = projectFinish
+            }
         }
         let multiple = project.multipleCriticalPaths && project.scheduleFromStart
         let fromFinish = !project.scheduleFromStart && !placingFromFinish
         for node in order.reversed() {
+            if isPartial && !stale[node] { continue }
+            let isTask = node < count && !isSummary[node]
+            let was = isPartial && isTask ? (scheduledStart[node], scheduledFinish[node], lateStart[node], lateFinish[node]) : nil
             defer {
-                if fromFinish && node < count && !isSummary[node] { placeFromFinish(node) }
+                if fromFinish && isTask { placeFromFinish(node) }
+                if isPartial, was == nil || was! != (scheduledStart[node], scheduledFinish[node], lateStart[node], lateFinish[node]) {
+                    for source in sources[node] { stale[source] = true }
+                }
             }
             if node < count && isSummary[node] {
                 let kids = rollupChildren(node)

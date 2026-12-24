@@ -22,6 +22,8 @@ struct FinishLevellingRun: ~Copyable {
     private var bookings: [Booking?]
     private var lengths: [Int]
     private var moves: [Int]
+    /// What each node of the order graph waits for.
+    private var sources: [[Int]]
 
     init(project: Project, options: LevelingOptions) {
         self.project = project
@@ -38,6 +40,10 @@ struct FinishLevellingRun: ~Copyable {
         bookings = Array(repeating: nil, count: project.assignments.count)
         lengths = Array(repeating: 0, count: project.assignments.count)
         moves = Array(repeating: 0, count: count)
+        sources = Array(repeating: [], count: count * 2)
+        for (node, followers) in schedule.followers.enumerated() {
+            for next in followers { sources[next].append(node) }
+        }
         for task in 0..<count where !schedule.isSummary[task] && !schedule.isInactive[task] {
             let item = project.tasks[task]
             // One that is As Soon As Possible is not where the finish puts it, and one under way stays (PL-40 Fay, PL-57 Hal).
@@ -143,7 +149,7 @@ struct FinishLevellingRun: ~Copyable {
         let others = beside.map { taskOf[$0] }.filter { $0 != task && rank[$0] < rank[task] }
         let had = others.map { schedule.scheduledStart[$0] }
         schedule.delays[task] = PlanDuration(minutes: delay.minutes + end.minutes - finish.minutes, unit: .days, isElapsed: true)
-        schedule.backwardPass()
+        let gone = replace(task)
         let first = schedule.scheduledStart[task], last = schedule.scheduledFinish[task]
         var allowed = first < start
         if let date = item.constraint.date {
@@ -157,13 +163,21 @@ struct FinishLevellingRun: ~Copyable {
         for (other, was) in zip(others, had) where schedule.scheduledStart[other] < was { allowed = false }
         guard allowed else {
             schedule.delays[task] = delay
-            schedule.backwardPass()
+            _ = replace(task)
             return false
         }
         if moves[task] == 0 { report.delayedTasks.append(item.uid) }
         moves[task] += 1
-        for other in 0..<schedule.count where !rowsOf[other].isEmpty { book(other) }
+        for other in 0..<schedule.count where gone[other] && !rowsOf[other].isEmpty { book(other) }
         return true
+    }
+
+    /// Works out a task's place again, and that of what it moves. Returns the nodes gone over.
+    private mutating func replace(_ task: Int) -> [Bool] {
+        var stale = Array(repeating: false, count: schedule.count * 2)
+        stale[task] = true
+        schedule.backwardPass(over: &stale, sources: sources)
+        return stale
     }
 
     /// Works out when a task's people work from its dates.
