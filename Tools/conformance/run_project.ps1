@@ -34,7 +34,7 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
-$RunnerVersion = '3e'
+$RunnerVersion = '3f'
 $Invariant = [Globalization.CultureInfo]::InvariantCulture
 $Log = Join-Path $Results 'run-log.txt'
 $Queue = Join-Path $Results '_queue.txt'
@@ -463,6 +463,8 @@ function Invoke-Action($f, [ref]$notes) {
         'manual' { $t = Find-Task $f[2]; $t.Manual = ($f[3] -eq '1') }
         'start' { $t = Find-Task $f[2]; $t.Start = ConvertTo-Date $f[3] }
         'add' { $t = $app.ActiveProject.Tasks.Add($f[2]); $t.OutlineLevel = [int]$f[3]; $t.Manual = ($f[4] -eq '1') }
+        'cost' { $a = Find-Assignment $f[2] $f[3]; $a.Cost = ConvertTo-Number $f[4] }
+        'calculate' { [void]$app.CalculateProject() }
         'reopen' {
             # Save as .mpp, close, open that file again. The final result still goes to <case>.mpp.
             $file = Join-Path $Results "$($script:case)-reopened.mpp"
