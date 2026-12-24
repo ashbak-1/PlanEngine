@@ -603,4 +603,25 @@ final class Run3DatesTests: XCTestCase {
             XCTAssertEqual(p.t(inside).totalSlack, 240 * 60)
         }
     }
+
+    /// DF-23, H-069 Tasks 17 and 38: from the finish a "no later than" date moves the task, not its early dates.
+    func testFromTheFinishANoLaterThanDateLeavesTheEarlyDates() {
+        for kind in [ConstraintKind.finishNoLaterThan, .startNoLaterThan] {
+            var limited = 0, next = 0
+            let p = plan { p in
+                p.scheduleFromStart = false
+                p.honorConstraints = true
+                p.finishDate = at(27, 17)
+                let visit = p.add("Visit", 2)
+                p.edit(visit) { $0.constraint = Constraint(.mustStartOn, date: at(16, 8)) }
+                limited = p.add("Limited", 2, after: [visit])
+                p.edit(limited) { $0.constraint = Constraint(kind, date: kind == .startNoLaterThan ? at(11, 8) : at(12, 17)) }
+                next = p.add("Next", 1, after: [limited])
+            }
+            XCTAssertEqual(p.t(limited).start, at(11, 8))
+            XCTAssertEqual(p.t(limited).earlyStart, at(18, 8))
+            XCTAssertEqual(p.t(limited).totalSlack, -5 * 480)
+            XCTAssertEqual(p.t(next).start, at(20, 8))
+        }
+    }
 }

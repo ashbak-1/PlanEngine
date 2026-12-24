@@ -817,7 +817,9 @@ struct SchedulingRun: ~Copyable {
         // From the finish, a Must Start On or Must Finish On task is on its date even where links win
         // (H-001 Tasks 3, 6 and 15, H-010 Task 10, H-021 Task 3, H-022 Task 6, PS-20, PS-21).
         let fixed = !project.scheduleFromStart && (kind == .mustStartOn || kind == .mustFinishOn)
-        if let date, project.honorConstraints || fixed, kind.isHard {
+        // There a No Later Than date is met by going to the late dates; the early ones follow the links (DF-23 Limited 7).
+        let free = !project.scheduleFromStart && (kind == .startNoLaterThan || kind == .finishNoLaterThan)
+        if let date, project.honorConstraints || fixed, kind.isHard, !free {
             // The date wins over the links; the slack still counts from where they ask.
             (es, ef) = dates(of: task, startFloor, finishFloor)
             let asked = (es, ef)
@@ -831,7 +833,7 @@ struct SchedulingRun: ~Copyable {
             case .startNoLaterThan:
                 // Links that only set its finish don't move its start; the slack still counts what
                 // they ask for (H-017 Task 23, H-015 Tasks 11 and 13).
-                if project.scheduleFromStart { (es, ef) = dates(of: task, startFloor, nil) }
+                (es, ef) = dates(of: task, startFloor, nil)
                 // The date is kept as typed, also outside working time (H-007 Task 15, H-032 Tasks 31 and 40).
                 if es > date { es = date; ef = finish(of: task, from: date) }
             default: // finish no later than

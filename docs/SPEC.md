@@ -857,6 +857,9 @@ assignments) are working minutes after the task's start on the assignment's cale
    whether links or dates win (PM-21 to PM-24, PM-39, PM-40, DF-01 to DF-04, DF-13, DF-14, DF-22, DF-23, DF-25
    Last 13: 20 tasks); with a successor, or with only its summary's link, it goes to its late ones (DF-01 Date,
    DF-13 Followed, H-021 Task 2, H-096 Task 4, H-100 Task 13). Its summary and what it follows go by its late dates.
+   A Start or Finish No Later Than date never holds a task's early dates, also where dates win: they are where its
+   links allow, its followers go by them, and the task itself goes to its late dates for the date (DF-23 Limited 7, H-069
+   Tasks 17 and 38, H-079 Tasks 14 and 28).
 7. A summary spans its subtasks where they are put, whether or not they follow anything (PM-22,
    PM-24, PM-31 to PM-35). An ASAP subtask counts with its early dates instead when it was put
    before the start that an FS or SS link, its own or on a summary above it, allows from where the
