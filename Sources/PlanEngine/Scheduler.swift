@@ -1600,6 +1600,11 @@ struct SchedulingRun: ~Copyable {
         }
         for task in 0..<count {
             shownEarlyStart[task] = earlyStart[task]
+            if !isSummary[task] && scheduledStart[task] < earlyStart[task] && facts[task].actualStart == nil
+                && taskClock[task].base.workingMinutes(from: scheduledStart[task], to: earlyStart[task]) == 0 {
+                // One put earlier by no working time shows that start as its early one too (FN-28 Task 3).
+                shownEarlyStart[task] = scheduledStart[task]
+            }
             shownEarlyFinish[task] = earlyFinish[task]
             earlyStart[task] = scheduledStart[task]
             earlyFinish[task] = scheduledFinish[task]
