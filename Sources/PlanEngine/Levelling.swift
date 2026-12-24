@@ -358,7 +358,12 @@ struct LevellingRun: ~Copyable {
             guard let rest = restStart(task) else { return true }
             return bookings[row]!.finish > rest && rest < WallTime(day: day + 1)
         }
-        while let row = left.max(by: { goesFirst(taskOf[$0], taskOf[$1], onDay: day) }) {
+        left.sort { goesFirst(taskOf[$0], taskOf[$1], onDay: day) }
+        // The best stay as long as the day has room; the next one moves.
+        var held = total - left.reduce(0) { $0 + bookings[$1]!.work(onDay: day) }
+        let next = left.firstIndex { held += bookings[$0]!.work(onDay: day); return held > room + 0.5 } ?? 0
+        left = Array(left[..<next] + left[next...].reversed())
+        while let row = left.last {
             let task = taskOf[row]
             if let move = move(row, person, day, units: units, over: total - room),
                let from = place(task, row, move, beside: on, day) {
