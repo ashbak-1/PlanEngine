@@ -567,7 +567,7 @@ hours late), on the task's own calendar (X-023 Task 23).
 | Constraint | Forward pass | Backward pass |
 |---|---|---|
 | MSO | with a start floor (FS or SS link, or no links): that floor, or the date if later, kept as typed (X-010 Task 35); placed only by FF or SF links it ignores the date (S-040, X-005 Task 5) | LS = date whatever its successors need (X-003 Task 13, X-024 Task 2) |
-| MFO | a finish floor, unless only FS or SS links place it (run 1: S-014 Task B) | LF = date likewise |
+| MFO | without links, a finish floor; with a link of any type it ignores the date (S-014 Task B, H-005 Task 5, H-008 Tasks 11 and 38) | LF = date likewise |
 | SNLT, FNLT | none | LS or LF ≤ date |
 
 ALAP: after the first forward and backward pass, each ALAP leaf task is pinned at its

@@ -132,4 +132,28 @@ final class Run3ProgressTests: XCTestCase {
         XCTAssertEqual(p.t(stage).actualCost, 360, accuracy: 0.001)
         XCTAssertEqual(p.t(stage).earnedValue.acwp, 0, accuracy: 0.001)
     }
+
+    /// H-008: where links win, a link of any type puts a Must Finish On task where it asks.
+    func testALinkedTaskIgnoresItsMustFinishDateWhereLinksWin() {
+        for (type, finish) in [(LinkType.finishToStart, at(6, 17)), (.startToStart, at(3, 17)), (.finishToFinish, at(4, 17))] {
+            var task = 0
+            let p = plan { p in
+                p.honorConstraints = false
+                let before = p.add("Before", 3)
+                task = p.add("Task", 2, after: [before])
+                p.edit(task) {
+                    $0.predecessors[0].type = type
+                    $0.constraint = Constraint(.mustFinishOn, date: at(12, 17))
+                }
+            }
+            XCTAssertEqual(p.t(task).finish, finish, "\(type)")
+        }
+        var alone = 0
+        let p = plan { p in
+            p.honorConstraints = false
+            alone = p.add("Alone", 2)
+            p.edit(alone) { $0.constraint = Constraint(.mustFinishOn, date: at(12, 17)) }
+        }
+        XCTAssertEqual(p.t(alone).finish, at(12, 17))
+    }
 }
