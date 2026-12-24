@@ -47,4 +47,26 @@ final class Run3SummaryTests: XCTestCase {
         let saved = String(decoding: MSPDIWriter.data(p), as: UTF8.self)
         XCTAssertTrue(saved.contains("<ManualDuration>PT64H0M0S</ManualDuration>"), "8 days, as given")
     }
+
+    /// H-021 Tasks 8 and 13, H-022 Tasks 4, 8 and 16 (S-007: a subtask that follows nothing is
+    /// counted with its early dates instead).
+    func testFromTheFinishASummaryIsWhereItsSubtasksWerePut() {
+        var phase = 0, build = 0
+        let p = plan { p in
+            p.scheduleFromStart = false
+            p.finishDate = at(27, 17)
+            let visit = p.add("Visit", 2)
+            p.edit(visit) { $0.constraint = Constraint(.mustStartOn, date: at(16, 8)) }
+            phase = p.add("Phase", 1)
+            build = p.add("Build", 2, level: 2, after: [visit])
+            p.edit(build) { $0.deadline = at(12, 17) }
+        }
+        XCTAssertEqual(p.t(build).start, at(11, 8), "late against its deadline, so put before Visit")
+        XCTAssertEqual(p.t(phase).start, at(11, 8))
+        XCTAssertEqual(p.t(phase).finish, at(12, 17))
+        XCTAssertEqual(p.t(phase).earlyStart, at(18, 8))
+        XCTAssertEqual(p.t(phase).lateStart, at(11, 8))
+        XCTAssertEqual(p.t(phase).totalSlack, -5 * 480)
+        XCTAssertTrue(p.t(phase).isCritical)
+    }
 }

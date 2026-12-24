@@ -734,9 +734,13 @@ assignments) are working minutes after the task's start on the assignment's cale
    dates win, an FNET date raises its late finish over an earlier deadline (S-003 Task B).
 5. A started task's late dates are its own (S-020, S-028 Task A).
 6. Slack counts from the early dates (S-006 Task B); free slack is no more than the room to
-   the task's own late finish (S-013 Task B). A summary's late dates are its own dates and
-   its slack 0 (all 12 summaries in such plans).
-7. S-038 is not explained: an FF link with a lag out of a finished elapsed task does not
+   the task's own late finish (S-013 Task B).
+7. A summary spans its subtasks where they are put (all 23 summaries in such plans), but an ASAP
+   subtask that follows nothing counts with its early dates even when it was put earlier (S-007
+   Task B, H-021 Tasks 26 and 27). Its late dates are its own dates, and its total slack is how
+   much earlier than its early dates it was put, at its start or its finish, whichever is more;
+   0 when it wasn't (H-021 Tasks 8, 13 and 20, H-022 Tasks 4, 8 and 16: up to 382 hours late).
+8. S-038 is not explained: an FF link with a lag out of a finished elapsed task does not
    hold its successor (`known-differences.txt`). The hold-out batch has more such cases.
 
 ### 6.12 Inactive tasks (phase 2)

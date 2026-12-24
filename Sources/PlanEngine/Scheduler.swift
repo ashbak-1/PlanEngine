@@ -987,12 +987,28 @@ struct SchedulingRun: ~Copyable {
     /// Moves every task to where a plan scheduled from its finish has it; Early Start and
     /// Early Finish go on showing the early dates.
     mutating func scheduleFromFinish() {
-        for task in 0..<count {
+        // From the bottom up: a summary spans its subtasks where they are put. One that is As Soon As
+        // Possible and follows nothing counts with its early dates, wherever it was put (S-007 Task B,
+        // H-021 Tasks 26 and 27).
+        for task in (0..<count).reversed() {
+            if isSummary[task] {
+                var first: WallTime? = nil, last: WallTime? = nil
+                for kid in rollupChildren(task) {
+                    let staysEarly = !isSummary[kid] && facts[kid].constraint.kind == .asSoonAsPossible && incoming[kid].isEmpty
+                    first = SchedulingRun.earlier(first, staysEarly ? shownEarlyStart[kid] ?? earlyStart[kid] : earlyStart[kid])
+                    last = SchedulingRun.later(last, staysEarly ? shownEarlyFinish[kid] ?? earlyFinish[kid] : earlyFinish[kid])
+                    if isSummary[kid], facts[kid].isManual {
+                        if let own = facts[kid].manualStart { first = SchedulingRun.earlier(first, own) }
+                        if let own = facts[kid].manualFinish { last = SchedulingRun.later(last, own) }
+                    }
+                }
+                scheduledStart[task] = first ?? earlyStart[task]
+                scheduledFinish[task] = last ?? earlyFinish[task]
+            }
             shownEarlyStart[task] = earlyStart[task]
             shownEarlyFinish[task] = earlyFinish[task]
-            // A summary does not start before, or finish before, its early dates (S-007).
-            earlyStart[task] = isSummary[task] ? max(earlyStart[task], scheduledStart[task]) : scheduledStart[task]
-            earlyFinish[task] = isSummary[task] ? max(earlyFinish[task], scheduledFinish[task]) : scheduledFinish[task]
+            earlyStart[task] = scheduledStart[task]
+            earlyFinish[task] = scheduledFinish[task]
         }
     }
 
@@ -1192,9 +1208,11 @@ struct SchedulingRun: ~Copyable {
             let summaryTime = taskClock[task].base
             // A manually scheduled summary's is measured on the dates it was given.
             let own = facts[task].isManual && project.scheduleFromStart ? facts[task] : nil
-            let ownStart = own?.manualStart ?? earlyStart[task]
-            let ownFinish = own?.manualFinish ?? earlyFinish[task]
-            var ownLateStart = lateStart[task], ownLateFinish = lateFinish[task]
+            // From the finish it is how much earlier than its early dates it was put.
+            let fromFinish = !project.scheduleFromStart
+            let ownStart = own?.manualStart ?? (fromFinish ? shownEarlyStart[task] : nil) ?? earlyStart[task]
+            let ownFinish = own?.manualFinish ?? (fromFinish ? shownEarlyFinish[task] : nil) ?? earlyFinish[task]
+            var ownLateStart = fromFinish ? earlyStart[task] : lateStart[task], ownLateFinish = fromFinish ? earlyFinish[task] : lateFinish[task]
             if let given = own?.manualStart { ownLateStart = max(ownLateStart, given) }
             if let given = own?.manualFinish { ownLateFinish = max(ownLateFinish, given) }
             if own != nil {
@@ -1203,8 +1221,9 @@ struct SchedulingRun: ~Copyable {
             }
             let finishRoom = summaryTime.workingMinutes(from: ownFinish, to: ownLateFinish)
             // Once a subtask has started, only its finish counts, as for a task (X-005 Task 8).
-            let summarySlack = !project.scheduleFromStart || own != nil && kids.allSatisfy({ project.tasks[$0].actualFinish != nil }) ? 0 : kids.contains { project.tasks[$0].actualStart != nil } ? finishRoom
+            var summarySlack = own != nil && kids.allSatisfy({ project.tasks[$0].actualFinish != nil }) ? 0 : kids.contains { project.tasks[$0].actualStart != nil } ? finishRoom
                 : min(summaryTime.workingMinutes(from: ownStart, to: ownLateStart), finishRoom)
+            if fromFinish { summarySlack = min(0, summarySlack) }
             let summaryFree = freeRoom(task, on: summaryTime)
             project.tasks[task].totalSlack = summarySlack
             project.tasks[task].freeSlack = max(0, min(summaryFree ?? summarySlack, summarySlack))
