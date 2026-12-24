@@ -391,3 +391,18 @@ DF-37,open,,,,manual tasks put on a day off at several times: where the longer d
 DF-38,open,,,,from the start, dates win; an SS follower on a finish-no-earlier-than task by length, holding links and limit
 DF-39,open,,,,as DF-38 with links winning
 DF-40,open,,,,from the start, dates win; the milestone of the saved plan with everything together
+PL-69,level,standard,0,00,PL-68 with a deadline on one task of each clash
+PL-70,level,standard,0,00,PL-68 with a deadline on two tasks of each clash
+PL-71,level,standard,0,00,PL-68 with the plan finish as the deadline of every task: the same slack
+PL-72,level,standard,0,00,PL-68 with a deadline on all three tasks
+PL-73,level,standard,0,00,"PL-59 with its slack from tails, not deadlines"
+PL-74,level,standard,0,00,"a mover lands where another task starts: by lag, link or date, with and without deadlines"
+PL-75,level,priority,0,00,"PL-74 in Priority order, the task that stays at priority 600"
+PL-76,level,priority,0,00,"PL-74 in Priority order, the task that stays at priority 1000"
+PL-77,level,standard,0,00,"the same with parts of days, and with X starting a little after the landing"
+PL-78,level,standard,0,00,who goes first where two moved tasks wait for the same finish
+PL-79,level,standard,0,00,PL-74 with tasks that something follows
+PL-80,level,standard,0,00,PL-78 with tasks that something follows
+PL-81,level,standard,0,00,PL-77 with tasks that something follows
+PL-82,level,standard,0,00,16 random clashes of four tasks that nothing follows
+PL-83,level,standard,0,00,"16 random clashes of four tasks, each with a task after it"
