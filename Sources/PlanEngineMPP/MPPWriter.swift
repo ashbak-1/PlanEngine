@@ -381,7 +381,8 @@ private struct Writing {
         out.set(1250, driver.kind)
         out.set(387, driver.unleveled)
         out.set(1255, driver.moment)
-        let done = Int(rounding: Double(minutes) * Double(percent) / 10)
+        // The time done, where % complete only says so roughly (SPEC 6.5).
+        let done = task.actualDuration.map { $0 * 10 } ?? Int(rounding: Double(minutes) * Double(percent) / 10)
         out.set(TaskField.duration, minutes * 10)
         out.set(TaskField.actualDuration, done)
         out.set(TaskField.remainingDuration, max(0, minutes * 10 - done))
@@ -494,7 +495,7 @@ private struct Writing {
         let mine = taskAssignments[task.uid]?.compactMap { progress.assignments[$0] } ?? []
         // The assignment that has got furthest says where the task is.
         if let last = mine.max(by: { $0.stop < $1.stop }) { return (last.stop, last.resume) }
-        let stop = clock.addWorking(task.start, Int(rounding: Double(task.percentComplete) / 100 * Double(clock.workingMinutes(from: task.start, to: task.finish))))
+        let stop = clock.addWorking(task.start, Int(rounding: task.doneShare * Double(clock.workingMinutes(from: task.start, to: task.finish))))
         return (stop, clock.nextWorkingStart(stop))
     }
 

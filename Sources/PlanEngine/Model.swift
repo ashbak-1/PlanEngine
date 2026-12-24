@@ -238,7 +238,7 @@ public struct PlanTask: Identifiable, Hashable, Sendable {
     public var id: Int { uid }
 
     /// The share of its duration a task has done, 0 to 1.
-    var doneShare: Double {
+    public var doneShare: Double {
         if let actualDuration, duration.minutes > 0 { return min(1, Double(actualDuration) / Double(duration.minutes)) }
         return Double(percentComplete) / 100
     }

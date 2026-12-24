@@ -409,7 +409,9 @@ private struct Reading {
         }
         if (1..<100).contains(task.percentComplete), task.duration.minutes > 0,
            let done = node.string("ActualDuration").flatMap(XSDDuration.minutes),
-           abs(Double(100 * done) / Double(task.duration.minutes) - Double(task.percentComplete)) <= 1 {
+           abs(Double(100 * done) / Double(task.duration.minutes) - Double(task.percentComplete)) <= 1,
+           // Kept only where % complete does not already say it.
+           done != Int(rounding: Double(task.duration.minutes) * Double(task.percentComplete) / 100) {
             task.actualDuration = done
         }
         task.isActive = node.bool("Active") ?? true

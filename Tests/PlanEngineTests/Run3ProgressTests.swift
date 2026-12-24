@@ -274,13 +274,13 @@ final class Run3ProgressTests: XCTestCase {
         var (p, survey, build) = builtByTwo()
         XCTAssertEqual(p.t(build).duration.minutes, 7 * 480)
         XCTAssertEqual(p.t(survey).lateFinish, at(5, 15), "where Ben has got to")
-        setDays(6, survey, &p)
+        setDays(8, survey, &p)
         for _ in 0..<2 {
             XCTAssertEqual(p.t(build).duration.minutes, 54 * 60)
             XCTAssertEqual(p.t(build).percentComplete, 26)
             XCTAssertEqual(p.t(build).finish, at(18, 17))
-            XCTAssertEqual(p.assignments.map(\.start), [at(4, 8), at(10, 8)])
-            XCTAssertEqual(p.assignments.map(\.finish), [at(13, 10), at(16, 17)])
+            XCTAssertEqual(p.assignments.map(\.start), [at(4, 8), at(12, 8)])
+            XCTAssertEqual(p.assignments.map(\.finish), [at(17, 10), at(18, 17)])
             p.reschedule()
         }
     }
