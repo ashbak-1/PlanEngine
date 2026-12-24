@@ -299,4 +299,20 @@ final class Run3LevelTests: XCTestCase {
         XCTAssertEqual(p.t(a).finish, at(11, 17))
         XCTAssertEqual(p.t(b).start, at(12, 8))
     }
+
+    /// PL-89: in ID order what is left of a task under way gives way on the day its progress has got to, not after it.
+    func testIDOrderHoldsATaskUnderWayFromTheNextDay() {
+        for (percent, start, finish) in [(10, at(4, 15, 24), at(4, 15, 24)), (50, at(3, 8), at(6, 17))] {
+            var a = 0, b = 0
+            var p = pats { p in
+                a = p.add("A", 3); b = p.add("B", 2)
+                return [a, b]
+            }
+            p.edit(b) { $0.actualStart = $0.start; $0.percentComplete = percent }
+            p.reschedule()
+            p.levelResources(LevelingOptions(order: .idOnly))
+            XCTAssertEqual(p.t(a).start, start)
+            XCTAssertEqual(p.t(b).finish, finish)
+        }
+    }
 }

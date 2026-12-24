@@ -1127,8 +1127,8 @@ those that give Project's results in the L, V and PL families and the random pla
 11. *Priority, standard*: priority first (PL-19), then the same (PL-31, PL-32, PL-64, PL-65).
     A constraint does not go first by itself: No Earlier Than and No Later Than tasks lose
     where their sum is larger (PL-31, PL-32).
-12. *ID only*: with splitting off, a task under way since an earlier day (PL-17 Ben, Dee and Eve: on
-    its first day it gives way; PL-88: with splitting on it doesn't count); one with a latest date (Start or Finish No Later Than, Must Start or Finish
+12. *ID only*: with splitting off, a task under way whose progress got to an earlier day (PL-17 Ben, Dee
+    and Eve, PL-89: on the day it has got to it gives way, and what is left only goes to the next day; PL-88: with splitting on it doesn't count); one with a latest date (Start or Finish No Later Than, Must Start or Finish
     On) (PL-01); the higher row (V-011).
 
 **Where it goes**

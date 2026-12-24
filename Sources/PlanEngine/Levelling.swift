@@ -289,7 +289,21 @@ struct LevellingRun: ~Copyable {
     }
 
     private func holdsPlace(_ task: Int, _ day: Int) -> Bool {
-        schedule.facts[task].actualStart.map { $0.dayIndex < day } ?? false
+        guard let actual = schedule.facts[task].actualStart, actual.dayIndex < day else { return false }
+        // Not on the day its progress has got to (PL-89).
+        return doneEnd(task, next: true).map { $0.dayIndex < day } ?? true
+    }
+
+    /// Where the done part of a task under way ends, or with `next` where work can go on from there.
+    private func doneEnd(_ task: Int, next: Bool = false) -> WallTime? {
+        guard let actual = schedule.facts[task].actualStart, let row = rowsOf[task].first else { return nil }
+        let clock = schedule.taskClock[task], own = pace(row)
+        if let underWay = clock.underWay {
+            let end = clock.progress(from: actual, done: underWay.done)
+            return next ? clock.base.nextWorkingStart(end) : end
+        }
+        let end = own.addWorking(own.nextWorkingStart(actual), schedule.reached(task, own: true))
+        return next ? own.nextWorkingStart(end) : end
     }
 
     // MARK: Going through the plan
@@ -520,14 +534,17 @@ struct LevellingRun: ~Copyable {
     /// its first to its last work of a day: a break in it is not used (PL-26).
     private mutating func busy(_ person: Int, _ day: Int, besides row: Int, _ on: [Int]) -> [(from: WallTime, to: WallTime, through: WallTime, units: Double)] {
         let task = taskOf[row], clock = bookings[row]!.clock
+        // In ID order a task under way only leaves a day it has done work on (PL-17, PL-89).
+        let onlyOverDay = options.order == .idOnly && doneEnd(task).map { $0 > WallTime(day: day) } ?? false
         var out: [(from: WallTime, to: WallTime, through: WallTime, units: Double)] = []
         for other in on where other != row {
             let rival = taskOf[other]
             guard !schedule.facts[rival].isFinished else { continue }
             let booking = bookings[other]!
             if !alwaysCounts[rival], !goesFirst(rival, task, onDay: day) {
-                // What is done of it stays where it is, and one that can be split goes round it (PL-88).
-                if splits(task), let rest = restStart(rival) {
+                // What is done of it stays where it is: in ID order the other starts after it, or goes round it when
+                // that can be split (PL-88, PL-89).
+                if splits(task) || options.order == .idOnly, let rest = restStart(rival) {
                     for part in booking.parts(onDay: day) where part.from < rest { out.append((part.from, min(part.to, rest), min(part.to, rest), booking.units)) }
                 }
                 continue
@@ -538,7 +555,7 @@ struct LevellingRun: ~Copyable {
                 for part in booking.parts(onDay: day) { out.append((part.from, part.to, part.to, booking.units)) }
                 continue
             }
-            let steady = options.splitsTasks || booking.profile == nil && booking.clock === clock && options.order != .idOnly
+            let steady = options.splitsTasks || booking.profile == nil && booking.clock === clock && !onlyOverDay
             out.append((from, to, steady ? booking.finish : to, booking.units))
         }
         return out
