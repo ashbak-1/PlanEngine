@@ -840,7 +840,8 @@ struct SchedulingRun: ~Copyable {
             let asked = (es, ef)
             switch kind {
             case .mustStartOn:
-                es = date
+                // From the finish it is shown early at the next working time, unless its late dates keep it on the date (FN-12 Late).
+                es = placedFromFinish && !project.honorConstraints && lateStart[task] < date ? normalizedStart(of: task, date) : date
                 ef = finish(of: task, from: date)
             case .mustFinishOn:
                 es = start(of: task, toFinishAt: date)
@@ -1373,6 +1374,15 @@ struct SchedulingRun: ~Copyable {
                 }
                 finishCeiling = max(finishCeiling, date)
             }
+            var startsOnDate: WallTime? = nil
+            if !project.scheduleFromStart && project.honorConstraints && !started && item.constraint.kind == .startNoEarlierThan,
+               let date = item.constraint.date, latestStart(of: task, toFinishAt: finishCeiling) < date {
+                // Nor does one whose followers need its finish earlier start before its date. One whose start they limit
+                // does (FN-06, H-069 Task 3, H-079 Tasks 20 and 23, H-164 Tasks 3 and 14; H-079 Task 15, H-155 Tasks 7 and 9).
+                if fromFinish { askedLateStart[task] = SchedulingRun.earlier(startCeiling, latestStart(of: task, toFinishAt: successorsFinish)) }
+                startsOnDate = normalizedStart(of: task, date)
+                finishCeiling = finish(of: task, from: startsOnDate!)
+            }
             if item.constraint.kind == .mustFinishOn && project.scheduleFromStart, let date = item.constraint.date {
                 // As for Must Start On (run 1: S-014 Task B, late after the plan's finish).
                 lateFinish[task] = started ? earlyFinish[task]
@@ -1398,7 +1408,7 @@ struct SchedulingRun: ~Copyable {
                 // The end of the last working time on any of its resources' calendars (R-004).
                 lateEnd = taskClock[task].previousWorkingEnd(finishCeiling)
             }
-            var lateBegin = latestStart(of: task, toFinishAt: lateEnd)
+            var lateBegin = startsOnDate ?? latestStart(of: task, toFinishAt: lateEnd)
             // A finish-driven task that can still start when it does keeps the limit itself
             // (X-004 Task 20, X-022 Task 2, X-023 Task 18).
             if finishDriven[task] && lateBegin == earlyStart[task] && finishCeiling <= earlyFinish[task] { lateEnd = finishCeiling }
