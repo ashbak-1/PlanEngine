@@ -659,8 +659,10 @@ LF = project finish. In reverse topological order:
   November 2016 show no such limit, so Project changed; G-001 to G-004).
 - **Multiple critical paths** (`MultipleCriticalPaths` 1): a task that ends a
   chain (no successors, nor any on a summary above it) has LF = its EF (K-004,
-  K-020), so every chain's last task is critical. Plans scheduled from their
-  finish ignore the setting.
+  K-020), so every chain's last task is critical. A task with successors of its own answers to
+  them alone, not to what follows the summaries above it (H-017 Tasks 10 and 11, H-004 Tasks 13,
+  14 and 17, H-007 Tasks 5 to 7 and 13, H-015 Tasks 16 and 17); one without does answer to that
+  (H-007 Tasks 10, 14, 27 and 28, H-004 Task 32, H-015 Task 19). Plans scheduled from their finish ignore the setting.
 - A summary gate's late dates are its children's earliest LS and latest LF,
   used for links into the summary. A manual subtask counts by its own dates (real plans; G-004).
 - Constraints and deadlines (6.4).

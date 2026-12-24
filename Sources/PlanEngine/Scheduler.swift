@@ -179,6 +179,8 @@ struct SchedulingRun: ~Copyable {
     /// The same limit counted from where the successors are scheduled, not their late
     /// dates: it places the tasks a plan scheduled from its finish keeps late (SPEC 6.11).
     var rollupScheduledCeiling: [WallTime]
+    /// The same ceiling from the summaries' dates and deadlines alone, without their links.
+    var rollupDateCeiling: [WallTime]
     /// Where a plan scheduled from its finish puts each task.
     var scheduledStart: [WallTime]
     var scheduledFinish: [WallTime]
@@ -265,6 +267,7 @@ struct SchedulingRun: ~Copyable {
         lateFinish = Array(repeating: start, count: count)
         rollupFinishCeiling = Array(repeating: start, count: count)
         rollupScheduledCeiling = Array(repeating: start, count: count)
+        rollupDateCeiling = Array(repeating: start, count: count)
         scheduledStart = Array(repeating: start, count: count)
         scheduledFinish = Array(repeating: start, count: count)
         projectFinish = project.scheduleFromStart ? start : project.finishDate
@@ -751,6 +754,7 @@ struct SchedulingRun: ~Copyable {
         for task in 0..<count {
             rollupFinishCeiling[task] = projectFinish
             rollupScheduledCeiling[task] = projectFinish
+            rollupDateCeiling[task] = projectFinish
             lateStart[task] = earlyStart[task]
             lateFinish[task] = projectFinish
         }
@@ -798,11 +802,16 @@ struct SchedulingRun: ~Copyable {
             let givesWay = fromFinish && node < count && item.constraint.kind != .asSoonAsPossible
             if let p = parent[task] { finishCeiling = givesWay ? rollupScheduledCeiling[p] : rollupFinishCeiling[p] }
             var scheduledCeiling = parent[task].map { rollupScheduledCeiling[$0] } ?? projectFinish
+            var dateCeiling = parent[task].map { rollupDateCeiling[$0] } ?? projectFinish
+            // With multiple critical paths, a task with successors of its own answers to them, not
+            // to what follows its summaries (H-017 Tasks 10 and 11, H-004 Task 13, H-007 Task 5).
+            if multiple && node < count && !outgoing[task].isEmpty { finishCeiling = dateCeiling }
             if node >= count && !project.honorConstraints, let date = item.constraint.date,
                item.constraint.kind == .finishNoLaterThan || item.constraint.kind == .mustFinishOn {
                 // A summary's finish limit is its subtasks' late finish even after the
                 // plan's finish (Project run 2: K-012, K-014).
                 finishCeiling = date
+                dateCeiling = date
             }
             let started = item.actualStart != nil
             // An As Late As Possible task gives way to its successors as they are
@@ -900,11 +909,15 @@ struct SchedulingRun: ~Copyable {
                         finishDate = date
                     } else {
                         limitFinish(date)
+                        dateCeiling = min(dateCeiling, date)
                     }
                 default: break
                 }
             }
-            if let deadline = item.deadline { limitFinish(deadline) }
+            if let deadline = item.deadline {
+                limitFinish(deadline)
+                dateCeiling = min(dateCeiling, deadline)
+            }
             // A subtask of a manually scheduled summary that nothing follows is due by the
             // summary's own finish, or by its own when a manual one is already past it.
             var due = parent[task].flatMap { manualCeiling[$0] }
@@ -922,6 +935,7 @@ struct SchedulingRun: ~Copyable {
             if node >= count {
                 rollupFinishCeiling[task] = finishCeiling
                 rollupScheduledCeiling[task] = min(scheduledCeiling, finishCeiling)
+                rollupDateCeiling[task] = dateCeiling
                 continue
             }
 

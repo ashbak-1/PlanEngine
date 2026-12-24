@@ -142,4 +142,23 @@ final class Run3SlackTests: XCTestCase {
         XCTAssertEqual(p.t(job).totalSlack, -6 * 480)
         XCTAssertTrue(p.t(job).isCritical)
     }
+
+    /// Multiple critical paths: a subtask with a successor of its own is not held by what follows its
+    /// summary (H-017 Tasks 10 and 11); one without is (H-007 Tasks 27 and 28).
+    func testASummarysSuccessorHoldsOnlySubtasksWithoutTheirOwn() {
+        var linked = 0, last = 0
+        var p = plan { p in
+            let phase = p.add("Phase", 1)
+            linked = p.add("Linked", 2, level: 2)
+            last = p.add("Last", 5, level: 2)
+            let own = p.add("Own", 1, after: [linked])
+            p.edit(own) { $0.constraint = Constraint(.startNoEarlierThan, date: at(18, 8)) }
+            p.add("After", 1, after: [phase])
+        }
+        XCTAssertEqual(p.t(linked).lateFinish, at(17, 17), "one critical path: due by the plan's finish")
+        p.multipleCriticalPaths = true
+        p.reschedule()
+        XCTAssertEqual(p.t(last).lateFinish, at(6, 17), "due when After starts")
+        XCTAssertEqual(p.t(linked).lateFinish, at(17, 17), "due when Own starts, not After")
+    }
 }
