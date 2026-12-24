@@ -1082,7 +1082,7 @@ struct SchedulingRun: ~Copyable {
             if node < count && isSummary[node] {
                 let kids = rollupChildren(node)
                 guard let first = kids.first else { continue }
-                if fromFinish { hasRoom[node] = kids.contains { hasRoom[$0] } }
+                if fromFinish { hasRoom[node] = kids.contains { hasRoom[$0] && (isSummary[$0] || facts[$0].constraint.kind == .asSoonAsPossible) } }
                 // A manually scheduled subtask counts by its own dates, not by its late ones.
                 func stays(_ kid: Int) -> Bool { project.scheduleFromStart && facts[kid].isManual && !isSummary[kid] }
                 var spanStart = stays(first) ? earlyStart[first] : lateStart[first]
@@ -1613,7 +1613,7 @@ struct SchedulingRun: ~Copyable {
     private func countsEarly(_ task: Int, _ early: [Bool]) -> Bool {
         guard !isSummary[task], facts[task].constraint.kind == .asSoonAsPossible, facts[task].actualStart == nil,
               !facts[task].isManual, !isInactive[task], scheduledStart[task] < earlyStart[task] else { return false }
-        if leadsToRoom(task) { return true }
+        if leadsToRoom(task) || parent[task].map({ hasRoom[$0] }) ?? false { return true }
         var above: Int? = task
         while let row = above {
             for index in incoming[row] where !ignoredLinks.contains(index) {
