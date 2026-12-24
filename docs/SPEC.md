@@ -697,7 +697,10 @@ LF = project finish. In reverse topological order:
   - goes by its FS and FF successors alone when it, or a summary above it, has any, in whatever order the links
     are (DF-35 and DF-36, four tasks each; H-033 Task 17, H-063 Task 13);
   - otherwise has the earliest limit of its SS and SF successors as its late start, whatever its deadline, and also
-    after the plan's finish (DF-30 to DF-32 all, DF-35 and DF-36 Own deadline, Milestone follows; H-031 Task 34, H-084 Task 24);
+    after the plan's finish (DF-30 to DF-32 all, DF-35 and DF-36 Own deadline, Milestone follows; H-031 Task 34, H-084 Task 24),
+    also when that is exactly its early start, with or without a duration, and whichever FS and SS links hold it (DF-38 to
+    DF-40: 73 tasks). [open] One milestone in a saved plan, held by an SS and an FS link, isn't limited by its only
+    successor's SS link;
   - is never made late by them: a limit before its early start counts for nothing (H-018 Task 15, H-037 Task 30,
     H-039 Task 17, H-043 Task 13, H-098 Task 17).
   With several critical paths, one that nothing limits then finishes late when it finishes early, as the last task of
