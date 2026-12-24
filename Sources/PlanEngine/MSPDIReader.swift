@@ -407,6 +407,13 @@ private struct Reading {
                 task.finish = task.manualFinish ?? task.finish
             }
         }
+        if (1..<100).contains(task.percentComplete), task.duration.minutes > 0,
+           let done = node.string("ActualDuration").flatMap(XSDDuration.minutes),
+           abs(Double(100 * done) / Double(task.duration.minutes) - Double(task.percentComplete)) <= 1,
+           // Kept only where % complete does not already say it.
+           done != Int(rounding: Double(task.duration.minutes) * Double(task.percentComplete) / 100) {
+            task.actualDuration = done
+        }
         task.isActive = node.bool("Active") ?? true
         task.ignoresResourceCalendars = node.bool("IgnoreResourceCalendar") ?? false
         if let delay = node.int("LevelingDelay"), delay > 0 {
@@ -575,6 +582,11 @@ private struct Reading {
         }
         assignment.start = node.date("Start") ?? task.start
         assignment.finish = node.date("Finish") ?? task.finish
+        if assignment.work == 0, !isCost, node.date("Start") == nil, node.date("Finish") == nil {
+            // Not worked out yet; with the task's dates it would count as having nothing to do (SPEC 6.13).
+            assignment.start = WallTime(minutes: 0)
+            assignment.finish = assignment.start
+        }
         assignment.cost = node.money("Cost") ?? 0
         assignment.actualCost = node.money("ActualCost") ?? 0
         assignment.passThrough = SchemaOrder.keep(node, order: MSPDISchema.assignmentOrder, owned: MSPDIReader.assignmentOwned,

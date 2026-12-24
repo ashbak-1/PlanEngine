@@ -10,3 +10,7 @@ DerivedData/
 build/
 /App/Generated/
 Tools/bench/.build
+# Unpacked from Conformance/archives by Tools/conformance/results.py
+/Conformance/project/
+/Conformance/opened/
+/Conformance/probes/project/

@@ -95,16 +95,16 @@ final class ManualTaskTests: XCTestCase {
 }
 
 final class CostTests: XCTestCase {
-    /// Run 2f, R-005: a 1-day task with $1,200 of Travel made 3 days long has $400 of Travel.
-    func testDurationEditScalesACostResourceAmount() {
+    /// R-005: a 1-day task with $1,200 of Travel made 3 days long keeps $1,200 of Travel.
+    func testDurationEditKeepsACostResourceAmount() {
         var a = 0
         var p = plan { p in a = p.add("Job", 1) }
         let travel = p.addResource(name: "Travel", type: .cost)
         let trip = p.assign(resource: travel, to: a)!
         p.setCostAmount(trip, 1200)
         p.setDuration(a, .days(3))
-        XCTAssertEqual(p.assignments.first { $0.uid == trip }?.costAmount ?? 0, 400, accuracy: 0.001)
-        XCTAssertEqual(p.t(a).cost, 400, accuracy: 0.001)
+        XCTAssertEqual(p.assignments.first { $0.uid == trip }?.costAmount ?? 0, 1200, accuracy: 0.001)
+        XCTAssertEqual(p.t(a).cost, 1200, accuracy: 0.001)
     }
 
     /// Run 2f, R-001: a cost resource peaks at 1, and its actual cost is not in ACWP.

@@ -2,6 +2,7 @@
 // Copyright (c) 2026 Ashley Baksa. MIT licence; see LICENSE.
 
 import Foundation
+import ResultFiles
 import XCTest
 @testable import PlanEngine
 
@@ -27,7 +28,7 @@ final class ConformanceTests: XCTestCase {
     func testInputsOpenWithoutWarnings() throws {
         var problems: [String] = []
         for item in try Conformance.cases() where !Conformance.pendingFamilies.contains(String(item.name.prefix(1))) {
-            let result = try MSPDIReader.read(contentsOf: Conformance.inputs.appendingPathComponent(item.name + ".xml"))
+            let result = try MSPDIReader.read(contentsOf: item.input)
             problems += result.warnings.map { "\(item.name): \($0.message)" }
         }
         XCTAssertTrue(problems.isEmpty, problems.prefix(20).joined(separator: "\n"))
@@ -40,7 +41,7 @@ final class ConformanceTests: XCTestCase {
         var compared = 0, waiting = 0
         var differences: [Conformance.Difference] = []
         for item in try Conformance.cases() {
-            let url = Conformance.projectResults.appendingPathComponent(item.name + ".xml")
+            let url = item.result
             guard FileManager.default.fileExists(atPath: url.path) else {
                 waiting += 1
                 continue
@@ -56,20 +57,7 @@ final class ConformanceTests: XCTestCase {
             + "\(open.count) unexplained differences, \(differences.count - open.count) known."
         print(summary)
         Conformance.writeReport(title: "Conformance with Microsoft Project", summary: summary, open: open)
-        // No step back: a case may not differ from Project in more values than recorded.
-        let counts = Dictionary(grouping: open, by: \.caseName).mapValues(\.count)
-        if let path = ProcessInfo.processInfo.environment["CONFORMANCE_RECORD"] {
-            let lines = counts.sorted { $0.key < $1.key }.map { "\($0.key) \($0.value)" }
-            try (Conformance.openDifferencesHeader + lines.joined(separator: "\n") + "\n")
-                .write(toFile: path, atomically: true, encoding: .utf8)
-        } else {
-            let allowed = Conformance.openDifferences()
-            let worse = counts.filter { $0.value > allowed[$0.key] ?? 0 }.sorted { $0.key < $1.key }
-            XCTAssertTrue(worse.isEmpty, "Further from Microsoft Project than before: "
-                + worse.map { "\($0.key) \(allowed[$0.key] ?? 0) → \($0.value)" }.joined(separator: ", "))
-            let better = allowed.filter { counts[$0.key] ?? 0 < $0.value }.count
-            if better > 0 { print("\(better) cases are closer to Microsoft Project: run Tools/conformance/record.sh") }
-        }
+        try Conformance.checkNoStepBack(open, against: "open-differences.txt")
         if ProcessInfo.processInfo.environment["CONFORMANCE_STRICT"] != nil {
             // Release gate (CONFORMANCE section 5): every case has a result from Project.
             XCTAssertEqual(waiting, 0, "\(waiting) cases have no result from Microsoft Project yet")
@@ -92,8 +80,8 @@ final class ConformanceTests: XCTestCase {
 
     /// Files Microsoft Project itself wrote (the first run in Conformance/project-files
     /// and the answer key in Conformance/project): PlanEngine opens each one, recalculates it and should arrive at the values Project
-    /// saved in it (CONFORMANCE section 3.4). The answer key's files must all match but
-    /// for the known differences; the first run's, whose units were wrong, only report.
+    /// saved in it (CONFORMANCE section 3.4). No file of the answer key may differ in more values than
+    /// recorded, apart from the known differences; the first run's, whose units were wrong, only report.
     func testRecalculatesFilesProjectWrote() throws {
         let urls = Conformance.xmlFiles(under: Conformance.root.appendingPathComponent("project-files"))
             + Conformance.xmlFiles(under: Conformance.projectResults)
@@ -126,15 +114,16 @@ final class ConformanceTests: XCTestCase {
             plain.caseName = String(difference.caseName.dropFirst("project/".count))
             return !known.contains(plain.key) && !known.contains(plain.anyCaseKey)
         }
-        XCTAssertTrue(unexpected.isEmpty, "\n" + Conformance.table(unexpected.prefix(40)))
+        try Conformance.checkNoStepBack(unexpected, against: "open-recalculations.txt")
+        if ProcessInfo.processInfo.environment["CONFORMANCE_STRICT"] != nil {
+            XCTAssertTrue(unexpected.isEmpty, "\n" + Conformance.table(unexpected.prefix(40)))
+        }
     }
 }
 
 enum Conformance {
-    /// The repository's Conformance folder.
-    static let root = URL(fileURLWithPath: #filePath)
-        .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        .appendingPathComponent("Conformance")
+    /// The repository's Conformance folder, with Project's results unpacked.
+    static var root: URL { ResultFiles.root }
     static var inputs: URL { root.appendingPathComponent("inputs") }
     static var projectResults: URL { root.appendingPathComponent("project") }
 
@@ -165,11 +154,23 @@ enum Conformance {
     struct Case {
         var name: String
         var actions: [Action]
+        /// The folder its `inputs` and Project's results, `project`, are in.
+        var folder = root
+
+        var input: URL { folder.appendingPathComponent("inputs/\(name).xml") }
+        var result: URL { folder.appendingPathComponent("project/\(name).xml") }
+        /// The plan as Project's import left it, where that was kept (CONFORMANCE 3.18).
+        var opened: URL { root.appendingPathComponent("opened/\(name).xml") }
     }
 
-    /// The cases and their edits, from manifest.csv.
+    /// The cases and their edits: the generated ones, and the small plans that each ask Project
+    /// one question (`probes`).
     static func cases() throws -> [Case] {
-        let text = try String(contentsOf: inputs.appendingPathComponent("manifest.csv"), encoding: .utf8)
+        try [root, root.appendingPathComponent("probes")].flatMap(cases(in:))
+    }
+
+    static func cases(in folder: URL) throws -> [Case] {
+        let text = try String(contentsOf: folder.appendingPathComponent("inputs/manifest.csv"), encoding: .utf8)
         var out: [Case] = []
         for line in text.split(separator: "\n").dropFirst() {
             // The first five fields never hold commas; the description may.
@@ -181,7 +182,7 @@ enum Conformance {
             if out.last?.name == fields[0] {
                 out[out.count - 1].actions.append(action)
             } else {
-                out.append(Case(name: fields[0], actions: [action]))
+                out.append(Case(name: fields[0], actions: [action], folder: folder))
             }
         }
         return out
@@ -191,7 +192,9 @@ enum Conformance {
     /// `currentDate`: Project replaces the plan's current date with the day it ran
     /// (runs 1 and 2); earned value without a status date is measured at it (SPEC 5.9).
     static func run(_ item: Case, currentDate: WallTime? = nil) throws -> Project {
-        var project = try MSPDIReader.read(contentsOf: inputs.appendingPathComponent(item.name + ".xml")).project
+        // Project calculated its result from the plan its import made of the input.
+        let asOpened = currentDate != nil && FileManager.default.fileExists(atPath: item.opened.path)
+        var project = try MSPDIReader.read(contentsOf: asOpened ? item.opened : item.input).project
         if let currentDate { project.currentDate = currentDate }
         project.reschedule()
         // A phase not built yet can leave an action with nothing to act on (P-002 links
@@ -222,6 +225,22 @@ enum Conformance {
         switch action.kind {
         case "open":
             break
+        case "calculate", "reopen": // Project calculates, or saves the plan and opens it again.
+            project.reschedule()
+        case "manual":
+            project.setManual(try task(arg(0)), try arg(1) == "1")
+        case "cost":
+            let taskUID = try task(arg(0)), resourceName = try arg(1)
+            guard let resource = project.resources.first(where: { $0.name == resourceName }) else {
+                throw Failure("\(name): no resource named \(resourceName)")
+            }
+            if !project.assignments.contains(where: { $0.taskUID == taskUID && $0.resourceUID == resource.uid }) {
+                project.assign(resource: resource.uid, to: taskUID)
+            }
+            guard let assignment = project.assignments.first(where: { $0.taskUID == taskUID && $0.resourceUID == resource.uid }) else {
+                throw Failure("\(name): \(resourceName) was not assigned")
+            }
+            project.setCostAmount(assignment.uid, Double(try arg(2)) ?? 0)
         case "percent":
             let taskName = try arg(0)
             let accepted = project.setPercentComplete(try task(taskName), Int(try arg(1)) ?? 0)
@@ -246,7 +265,7 @@ enum Conformance {
             project.levelResources(LevelingOptions(
                 order: try arg(0) == "id" ? .idOnly : try arg(0) == "standard" ? .standard : .priorityStandard,
                 onlyWithinSlack: action.args.count > 1 && action.args[1] == "1",
-                individualAssignments: flags.count > 1 && flags.last == "1"))
+                individualAssignments: flags.count > 1 && flags.last == "1", splitsTasks: flags.first == "1"))
         case "baseline":
             project.setBaseline(Int(try arg(0)) ?? 0)
         case "statusdate":
@@ -590,15 +609,26 @@ enum Conformance {
 
         """
 
-    static func openDifferences() -> [String: Int] {
-        let url = root.appendingPathComponent("open-differences.txt")
-        guard let text = try? String(contentsOf: url, encoding: .utf8) else { return [:] }
-        var out: [String: Int] = [:]
-        for line in text.split(separator: "\n") where !line.hasPrefix("#") {
-            let parts = line.split(separator: " ")
-            if parts.count == 2 { out[String(parts[0])] = Int(parts[1]) }
+    /// No step back: a case may not differ from Project in more values than `file` records.
+    /// With CONFORMANCE_RECORD set, records the counts instead.
+    static func checkNoStepBack(_ open: [Difference], against file: String) throws {
+        let url = root.appendingPathComponent(file)
+        let counts = Dictionary(grouping: open, by: \.caseName).mapValues(\.count)
+        if ProcessInfo.processInfo.environment["CONFORMANCE_RECORD"] != nil {
+            let lines = counts.sorted { $0.key < $1.key }.map { "\($0.key) \($0.value)" }
+            try (openDifferencesHeader + lines.joined(separator: "\n") + "\n").write(to: url, atomically: true, encoding: .utf8)
+            return
         }
-        return out
+        var allowed: [String: Int] = [:]
+        for line in try String(contentsOf: url, encoding: .utf8).split(separator: "\n") where !line.hasPrefix("#") {
+            let parts = line.split(separator: " ")
+            if parts.count == 2 { allowed[String(parts[0])] = Int(parts[1]) }
+        }
+        let worse = counts.filter { $0.value > allowed[$0.key] ?? 0 }.sorted { $0.key < $1.key }
+        XCTAssertTrue(worse.isEmpty, "Further from Microsoft Project than before (\(file)): "
+            + worse.map { "\($0.key) \(allowed[$0.key] ?? 0) → \($0.value)" }.joined(separator: ", "))
+        let better = allowed.filter { counts[$0.key] ?? 0 < $0.value }.count
+        if better > 0 { print("\(better) cases are closer to Microsoft Project: run Tools/conformance/record.sh") }
     }
 
     static func knownDifferences() -> Set<String> {

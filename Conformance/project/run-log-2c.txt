@@ -1,9 +1,0 @@
-PlanEngine conformance run, 2026-12-20 12:19:47
-Microsoft Project version 16.0
-Inputs: C:\PlanEngine\Conformance\inputs\
-R-001	saved	put back after import: durations 1; Job cost not put back: Application-defined or object-defined error
-R-005	saved	put back after import: durations 1; Job cost not put back: Application-defined or object-defined error
-R-012	saved	put back after import: durations 1; Job cost not put back: Application-defined or object-defined error
-R-015	saved	put back after import: durations 1; Job cost not put back: Application-defined or object-defined error
-R-019	saved	put back after import: durations 1; Job cost not put back: Application-defined or object-defined error
-Done: 5 saved, 0 failed.

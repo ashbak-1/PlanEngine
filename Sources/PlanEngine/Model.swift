@@ -166,7 +166,7 @@ public struct PlanTask: Identifiable, Hashable, Sendable {
     public var isEffortDriven: Bool
     public var duration: PlanDuration {
         // A new length moves the finish a manual task was given.
-        didSet { if duration.minutes != oldValue.minutes { manualFinish = nil } }
+        didSet { if duration.minutes != oldValue.minutes { manualFinish = nil; actualDuration = nil } }
     }
     /// Project's Milestone flag. A zero-length task is drawn as a milestone either way.
     public var isMilestone: Bool
@@ -175,7 +175,12 @@ public struct PlanTask: Identifiable, Hashable, Sendable {
     public var deadline: WallTime?
     /// A task calendar, or nil to use the project calendar.
     public var calendarUID: Int?
-    public var percentComplete: Int
+    public var percentComplete: Int {
+        didSet { if percentComplete != oldValue { actualDuration = nil } }
+    }
+    /// The working minutes a started task has done, where % complete, a whole number, only says so
+    /// roughly (SPEC 6.5). Nil: % complete of the duration. A new duration or % complete clears it.
+    public var actualDuration: Int?
     public var actualStart: WallTime?
     public var actualFinish: WallTime?
     public var notes: String
@@ -232,6 +237,12 @@ public struct PlanTask: Identifiable, Hashable, Sendable {
 
     public var id: Int { uid }
 
+    /// The share of its duration a task has done, 0 to 1.
+    public var doneShare: Double {
+        if let actualDuration, duration.minutes > 0 { return min(1, Double(actualDuration) / Double(duration.minutes)) }
+        return Double(percentComplete) / 100
+    }
+
     public init(uid: Int, name: String, outlineLevel: Int = 1,
                 duration: PlanDuration = PlanDuration(minutes: 480, unit: .days),
                 start: WallTime = WallTime(minutes: 0)) {
@@ -247,6 +258,7 @@ public struct PlanTask: Identifiable, Hashable, Sendable {
         self.deadline = nil
         self.calendarUID = nil
         self.percentComplete = 0
+        self.actualDuration = nil
         self.actualStart = nil
         self.actualFinish = nil
         self.notes = ""

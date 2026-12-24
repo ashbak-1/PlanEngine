@@ -60,6 +60,14 @@ if files.first == "--loop" {
     var project = chainedPlan(5_000)
     let end = ContinuousClock.now + .seconds(files.dropFirst().first.flatMap(Int.init) ?? 10)
     while ContinuousClock.now < end { project.reschedule() }
+} else if files.first == "--level" {
+    // The same for levelling.
+    let plan = chainedPlan(5_000)
+    let end = ContinuousClock.now + .seconds(files.dropFirst().first.flatMap(Int.init) ?? 10)
+    var times: [Duration] = []
+    while ContinuousClock.now < end { var project = plan; times.append(ContinuousClock().measure { project.levelResources() }) }
+    times.sort()
+    print("level: \(times.count) times, fastest \(milliseconds(times[0])), median \(milliseconds(times[times.count / 2]))")
 } else if files.isEmpty {
     for count in [1_000, 5_000, 10_000, 20_000] { try measure("chained", MSPDIWriter.data(chainedPlan(count))) }
 } else {

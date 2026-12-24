@@ -58,6 +58,8 @@ private struct Writing {
     private let progress: (assignments: [Int: WorkProgress], unassigned: [Int: WorkProgress])
     /// The assignments' UIDs by task, and their places in the plan by resource.
     private let finishes: [Int: WallTime]
+    /// Where the subtasks of each manually scheduled summary task begin and end, by its UID.
+    private let spans: [Int: (start: WallTime, finish: WallTime)]
     private let taskAssignments: [Int: [Int]], resourceRows: [Int: [Int]]
     private let inactive: Set<Int>
     private let outlineCodes: OutlineCodeWriter
@@ -73,6 +75,7 @@ private struct Writing {
         settings = file.settings
         progress = WorkProgress.of(project)
         finishes = Dictionary(project.tasks.map { ($0.uid, $0.finish) }, uniquingKeysWith: { first, _ in first })
+        spans = Writing.manualSummarySpans(project.tasks)
         taskAssignments = Dictionary(grouping: project.assignments, by: \.taskUID).mapValues { $0.map(\.uid) }
         resourceRows = Dictionary(grouping: project.assignments.indices) { project.assignments[$0].resourceUID }
         inactive = Set(project.tasks.filter { !$0.isActive }.map(\.uid))
@@ -263,6 +266,27 @@ private struct Writing {
         finish(table, .tasks)
     }
 
+    /// Where the subtasks of each manually scheduled summary task begin and end, those at every level under it.
+    private static func manualSummarySpans(_ tasks: [PlanTask]) -> [Int: (start: WallTime, finish: WallTime)] {
+        guard tasks.contains(where: { $0.isSummary && $0.isManual }) else { return [:] }
+        var out: [Int: (start: WallTime, finish: WallTime)] = [:]
+        // From the bottom up: what is under each level so far, waiting for the task above it.
+        var under: [(start: WallTime, finish: WallTime)?] = []
+        func join(_ own: (start: WallTime, finish: WallTime)?, _ other: (start: WallTime, finish: WallTime)?) -> (start: WallTime, finish: WallTime)? {
+            guard let own, let other else { return own ?? other }
+            return (min(own.start, other.start), max(own.finish, other.finish))
+        }
+        for task in tasks.reversed() {
+            let level = max(1, task.outlineLevel)
+            while under.count <= level + 1 { under.append(nil) }
+            let span = under[level + 1]
+            for deeper in (level + 1)..<under.count { under[deeper] = nil }
+            if task.isSummary, task.isManual, let span { out[task.uid] = span }
+            under[level] = join(under[level], join((task.start, task.finish), task.isSummary ? span : nil))
+        }
+        return out
+    }
+
     private func projectSummary(_ clocks: CalendarClocks) -> RowBuilder {
         var out = prototypes.projectSummary
         let top = project.tasks.filter { $0.outlineLevel == 1 }
@@ -342,8 +366,10 @@ private struct Writing {
         out.set(TaskField.created, task.passThrough.value("CreateDate").flatMap { WallTime(iso8601: $0) } ?? now)
 
         // Dates and durations.
-        out.set(TaskField.start, task.start)
-        out.set(TaskField.finish, task.finish)
+        // The file has a manually scheduled summary task where its subtasks are, and the dates it was given beside them.
+        let span = spans[task.uid]
+        out.set(TaskField.start, span?.start ?? task.start)
+        out.set(TaskField.finish, span?.finish ?? task.finish)
         out.set(TaskField.earlyStart, task.earlyStart)
         out.set(TaskField.earlyFinish, task.earlyFinish)
         out.set(TaskField.lateStart, task.lateStart)
@@ -355,7 +381,8 @@ private struct Writing {
         out.set(1250, driver.kind)
         out.set(387, driver.unleveled)
         out.set(1255, driver.moment)
-        let done = Int(rounding: Double(minutes) * Double(percent) / 10)
+        // The time done, where % complete only says so roughly (SPEC 6.5).
+        let done = task.actualDuration.map { $0 * 10 } ?? Int(rounding: Double(minutes) * Double(percent) / 10)
         out.set(TaskField.duration, minutes * 10)
         out.set(TaskField.actualDuration, done)
         out.set(TaskField.remainingDuration, max(0, minutes * 10 - done))
@@ -403,7 +430,9 @@ private struct Writing {
         out.set(178, 8)
         out.set(TaskField.manualStart, task.isManual ? task.manualStart : nil)
         out.set(TaskField.manualFinish, task.isManual && task.manualStart != nil ? task.manualFinish ?? task.finish : nil)
-        out.set(TaskField.manualDuration, task.isManual ? minutes * 10 : 0)
+        // A manually scheduled summary task's duration is its subtasks' own; the one it was given is its dates'.
+        let given = isSummary ? task.manualFinish.map { clock.workingMinutes(from: task.manualStart ?? task.start, to: $0) } : nil
+        out.set(TaskField.manualDuration, task.isManual ? (given ?? minutes) * 10 : 0)
         out.set(TaskField.manualDurationUnits, code)
 
         // Project's own notes on the row: what it has been given and what to work out again.
@@ -466,7 +495,7 @@ private struct Writing {
         let mine = taskAssignments[task.uid]?.compactMap { progress.assignments[$0] } ?? []
         // The assignment that has got furthest says where the task is.
         if let last = mine.max(by: { $0.stop < $1.stop }) { return (last.stop, last.resume) }
-        let stop = clock.addWorking(task.start, Int(rounding: Double(task.percentComplete) / 100 * Double(clock.workingMinutes(from: task.start, to: task.finish))))
+        let stop = clock.addWorking(task.start, Int(rounding: task.doneShare * Double(clock.workingMinutes(from: task.start, to: task.finish))))
         return (stop, clock.nextWorkingStart(stop))
     }
 

@@ -355,8 +355,10 @@ private struct Building {
         out.add("OutlineNumber", number)
         out.add("OutlineLevel", row.u16(TaskField.outlineLevel))
         out.add("Priority", row.u16(TaskField.priority))
-        out.add("Start", row.date(TaskField.start))
-        out.add("Finish", row.date(TaskField.finish))
+        // The file has a manually scheduled summary task where its subtasks are. Project shows the dates it was given.
+        let isGiven = isManual && row.flag(TaskField.summary) == true
+        out.add("Start", (isGiven ? row.date(TaskField.manualStart) : nil) ?? row.date(TaskField.start))
+        out.add("Finish", (isGiven ? row.date(TaskField.manualFinish) : nil) ?? row.date(TaskField.finish))
         let units = row.u16(TaskField.durationUnits) ?? 7
         out.add("Duration", DurationText.tenths(row.int(TaskField.duration)))
         out.add("DurationFormat", units & 0x3F)

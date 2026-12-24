@@ -31,7 +31,8 @@ swift build
 swift test
 ```
 
-It needs Swift 5.9 or later and builds on macOS, iOS and Linux.
+It needs Swift 5.9 or later and builds on macOS, iOS and Linux. The tests also need
+Python 3: they unpack Microsoft Project's results from `Conformance/archives`.
 
 ### Continuous integration
 
@@ -41,7 +42,8 @@ It needs Swift 5.9 or later and builds on macOS, iOS and Linux.
   generated test plans; see [docs/CONFORMANCE.md](docs/CONFORMANCE.md).
 
 - **No step back:** `Conformance/open-differences.txt` holds how many values still
-  differ from Microsoft Project in each case. The tests fail if any case gets
+  differ from Microsoft Project in each case, and `open-recalculations.txt` in each file
+  Project saved, opened and recalculated. The tests fail if any case gets
   worse, and ask for the file to be lowered when one gets better.
 
 ## Licence

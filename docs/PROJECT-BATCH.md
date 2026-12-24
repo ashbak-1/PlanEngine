@@ -50,6 +50,27 @@ minutes the first time, then a few minutes per run.
   type `Y*` in the second box: for each case it shows what to enter, then opens
   the Recurring Task Information dialog. Enter exactly what it showed and OK.
 
+## Run it without anybody at the keyboard (from run 3's second half)
+
+`Tools/conformance/run_project.ps1` does what the macro does from outside Project, on a
+Windows PC with Project installed. Nothing has to be imported and no Project setting changed:
+
+    powershell -NoProfile -ExecutionPolicy Bypass -File run_project.ps1 `
+        -Inputs C:\PlanEngine\Conformance\inputs -Results C:\PlanEngine\Conformance\project
+
+- **Close Project first.** The script won't touch an instance it did not start.
+- **A plan Project hangs on is left out.** In run 3 `LevelNow` never came back on H-012 and
+  Project had to be killed. The script stops Project after 120 seconds without progress
+  (`-Stall`), logs the plan as STALLED and goes on in a fresh Project. It also starts afresh after
+  any failure, because the three plans after that hang were saved with no work on their tasks.
+- **Running it again** picks up what has no result yet; `-Again` runs everything, and
+  `-Cases "H-0*,G-001"` some of it.
+- **It keeps two more copies of each plan:** `opened\` as Project really had it before the case's
+  edits, which shows what the import still changed, and `before\` as it was just before levelling.
+- **It repairs more of what the import changes** than macro 2g: the start of a manually scheduled
+  task with people on it, and fixed-duration tasks only once everything that moves them is back.
+- The six recurring cases (Y) need Project's dialog, so they still need the macro and a person.
+
 ## Run 3: the hold-out plans and the recurring tasks
 
 Run 3 is an unseen test. Family **H** is 100 random plans that PlanEngine's
@@ -157,8 +178,8 @@ Each run adds to `run-log.txt`, so one log covers every run.
 ## Send the results back
 
 Zip the `project` folder and upload it in the Copilot chat. It is checked into
-the repository (with your name removed from the XML files' properties), the
-comparison runs in CI, and you get a report of every difference by case, task
+the repository (with your name removed from the XML files' properties, then packed
+with `Tools/conformance/results.py pack`), the comparison runs in CI, and you get a report of every difference by case, task
 and field.
 
 The `.mpp` files are only for the MPPKit second opinion (CONFORMANCE.md,

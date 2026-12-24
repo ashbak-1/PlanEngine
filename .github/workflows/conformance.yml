@@ -18,6 +18,8 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
+      - name: Python, which unpacks Project's results for the tests
+        run: apt-get update -q && apt-get install -yq --no-install-recommends python3
       - name: Compare
         shell: bash
         env:

@@ -130,6 +130,14 @@ struct EarnedValueCalculator {
         for index in project.tasks.indices.reversed() where project.tasks[index].isSummary {
             var total = (children[index] ?? []).reduce(EarnedValue.zero) { $0 + project.tasks[$1].earnedValue }
             if let cost = project.tasks[index].baselines[number]?.cost { total.bac = cost }
+            // What its own people were to do and have done counts for the summary too, but what they
+            // have cost only for them (T-009: Manager 360, not in Stage's ACWP; PP-11).
+            for row in byTask[project.tasks[index].uid] ?? [] {
+                let own = assignmentValue(project.assignments[row], of: project.tasks[index], baseline: number, at: date)
+                project.assignments[row].earnedValue = own
+                total.bcws += own.bcws
+                total.bcwp += own.bcwp
+            }
             project.tasks[index].earnedValue = total
         }
 
@@ -155,7 +163,7 @@ struct EarnedValueCalculator {
         if let done = task.actualFinish { return done }
         let clock = task.duration.isElapsed ? clocks.elapsed : clock
         let span = clock.workingMinutes(from: started, to: max(started, task.finish))
-        return clock.addWorking(started, Int(rounding: Double(span) * Double(task.percentComplete) / 100))
+        return clock.addWorking(started, Int(rounding: Double(span) * task.doneShare))
     }
 
     /// The share of the task earned by `date` with % complete (SPEC 5.9): the part

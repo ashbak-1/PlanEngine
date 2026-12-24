@@ -206,6 +206,27 @@ final class FileTests: XCTestCase {
         XCTAssertEqual(again.tasks.map(\.finish), before.tasks.map(\.finish))
     }
 
+    /// As in Project's own G-001 to G-004: the row has the subtasks' span, and the dates given beside it.
+    func testAManualSummaryIsHeldWhereItsSubtasksAre() throws {
+        var project = Project(name: "Stage", startDate: moment(2, 8))
+        var stage = PlanTask(uid: 1, name: "Stage")
+        stage.isManual = true
+        stage.manualStart = moment(2, 8)
+        stage.manualFinish = moment(13, 17)
+        project.tasks = [stage, PlanTask(uid: 2, name: "Draft", outlineLevel: 2, duration: PlanDuration(minutes: 960))]
+        project.reschedule()
+        let bytes = try MPPWriter.data(project, template: RoundTripTests.blank)
+        let rows = try MPPFile(Array(bytes)).tasks.rows
+        let row = try XCTUnwrap(rows.first { $0.int(TaskField.uid) == 1 })
+        XCTAssertEqual(row.date(TaskField.finish), moment(3, 17))
+        XCTAssertEqual(row.date(TaskField.manualFinish), moment(13, 17))
+        XCTAssertEqual(row.int(TaskField.duration), 2 * 4800)
+        XCTAssertEqual(row.int(TaskField.manualDuration), 10 * 4800)
+        let after = try MPPReader.read(bytes).project.tasks[0]
+        XCTAssertEqual(after.finish, moment(13, 17))
+        XCTAssertEqual(after.duration.minutes, 960)
+    }
+
     func testAnEmptyPlan() throws {
         let after = try RoundTripTests.roundTrip(Project(name: "Empty", startDate: moment(2, 8))).project
         XCTAssertTrue(after.tasks.isEmpty && after.resources.isEmpty && after.assignments.isEmpty)

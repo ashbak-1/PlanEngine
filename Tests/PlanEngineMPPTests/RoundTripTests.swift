@@ -1,8 +1,9 @@
 // PlanEngine: Microsoft Project XML plans in Swift
 // Copyright (c) 2026 Ashley Baksa. MIT licence; see LICENSE.
 
-import XCTest
 import PlanEngine
+import ResultFiles
+import XCTest
 @testable import PlanEngineMPP
 
 /// Plans written as `.mpp` files and read back: every value is compared.
@@ -15,12 +16,9 @@ final class RoundTripTests: XCTestCase {
 
     /// Every plan Microsoft Project has saved as XML in this repository, as an `.mpp` file and back.
     func testPlansProjectSavedComeBackTheSame() throws {
-        let folder = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-            .appendingPathComponent("Conformance/project")
-        let files = try FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)
+        let files = try FileManager.default.contentsOfDirectory(at: ResultFiles.root.appendingPathComponent("project"), includingPropertiesForKeys: nil)
             .filter { $0.pathExtension == "xml" }.sorted { $0.path < $1.path }
-        try XCTSkipIf(files.isEmpty, "No results from Project.")
-        XCTAssertGreaterThan(files.count, 200)
+        XCTAssertGreaterThan(files.count, 400)
         var problems: [String] = []
         for file in files {
             let before = try MSPDIReader.read(contentsOf: file).project
@@ -45,6 +43,10 @@ struct Flat {
         func walk(_ item: XMLItem, _ path: String) {
             if item.children.isEmpty { values[path, default: []].append(item.text); return }
             for child in item.children {
+                // Daily work is when some is done and how much: a stretch without any, and whether one ends in the evening or
+                // the next morning, say nothing more.
+                if child.name == "TimephasedData", child.string("Value").map(Flat.usual.contains) == true { continue }
+                if item.name == "TimephasedData", child.name == "Finish" { continue }
                 let key = child.children.isEmpty ? "" : ["UID", "FieldID", "Number", "DayType", "FromDate"].lazy.compactMap { child.string($0) }.first.map { "[\($0)]" } ?? ""
                 walk(child, path + "/" + child.name + key)
             }

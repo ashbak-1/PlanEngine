@@ -14,17 +14,36 @@ struct WorkProfile {
     /// Working minutes of work time, gaps left out.
     let length: Int
 
+    /// `splits` in the assignment's own time, from its start.
     init(clock: WorkingTime, start: WallTime, finish: WallTime, shape: WorkShape, splits: [TaskSplit]) {
-        self.clock = clock
-        self.start = start
-        self.finish = finish
-        self.shape = shape
         var gaps: [(from: Int, to: Int)] = []
         var shift = 0
         for split in splits.sorted(by: { $0.offset < $1.offset }) where split.length > 0 {
             gaps.append((split.offset + shift, split.offset + shift + split.length))
             shift += split.length
         }
+        self.init(clock: clock, start: start, finish: finish, shape: shape, gaps: gaps)
+    }
+
+    /// `stops`: when the task stops. Someone who starts later than the task, or works other hours, stops then
+    /// (H-009 Tasks 13 and 16, H-015 Task 4).
+    init(clock: WorkingTime, start: WallTime, finish: WallTime, shape: WorkShape, stops: [(from: WallTime, to: WallTime)]) {
+        func own(_ time: WallTime) -> Int { time > start ? clock.workingMinutes(from: start, to: time) : 0 }
+        var gaps: [(from: Int, to: Int)] = []
+        for stop in stops {
+            let from = own(stop.from), to = own(stop.to)
+            guard to > from else { continue }
+            // Two stops between which only someone else works are one (H-086 Task 14).
+            if let last = gaps.last, last.to >= from { gaps[gaps.count - 1].to = to } else { gaps.append((from, to)) }
+        }
+        self.init(clock: clock, start: start, finish: finish, shape: shape, gaps: gaps)
+    }
+
+    private init(clock: WorkingTime, start: WallTime, finish: WallTime, shape: WorkShape, gaps: [(from: Int, to: Int)]) {
+        self.clock = clock
+        self.start = start
+        self.finish = finish
+        self.shape = shape
         self.gaps = gaps
         let total = finish > start ? clock.workingMinutes(from: start, to: finish) : 0
         self.length = max(0, total - WorkProfile.gapTime(gaps, upTo: total))
@@ -61,16 +80,16 @@ struct WorkProfile {
 /// time (SPEC 5.6, 5.10).
 enum Costing {
     /// What a scheduled assignment costs and has cost, by its own and its task's dates.
-    /// `clock` is the working time it is scheduled on, `base` its task's.
+    /// `clock` is the working time it is scheduled on, `base` its task's, and `people` those the task's splits count in.
     static func costs(of assignment: Assignment, resource: Resource?, task: PlanTask,
                       from start: WallTime, to finish: WallTime,
-                      clock: WorkingTime, base: WorkingTime) -> (cost: Double, actual: Double) {
-        let costs = prorated(assignment, resource: resource, task: task, taskStart: start, taskFinish: finish) {
+                      clock: WorkingTime, base: WorkingTime, people: @autoclosure () -> [WorkingTime], share: Double? = nil) -> (cost: Double, actual: Double) {
+        let costs = prorated(assignment, resource: resource, task: task, taskStart: start, taskFinish: finish, share: share) {
             WorkProfile(clock: clock, start: assignment.start, finish: assignment.finish,
-                        shape: assignment.shape, splits: task.splits)
+                        shape: assignment.shape, stops: task.splits.isEmpty ? [] : ClockFactory.stops(of: task, from: start, on: people()))
         } stopTime: {
             // Where % complete has got to, on the task's own time (R-006).
-            base.addWorking(start, Int(rounding: Double(task.percentComplete) / 100 * Double(SchedulingRun.span(task))))
+            base.addWorking(start, Int(rounding: task.doneShare * Double(SchedulingRun.span(task))))
         }
         switch resource?.accrual ?? .prorated {
         case .prorated: return costs
@@ -80,9 +99,9 @@ enum Costing {
     }
 
     private static func prorated(_ assignment: Assignment, resource: Resource?, task: PlanTask,
-                      taskStart: WallTime, taskFinish: WallTime,
+                      taskStart: WallTime, taskFinish: WallTime, share: Double?,
                       profile: () -> WorkProfile?, stopTime: () -> WallTime) -> (cost: Double, actual: Double) {
-        let percent = Double(task.percentComplete) / 100
+        let percent = share ?? task.doneShare
         let started = task.actualStart != nil || task.percentComplete > 0
         guard let resource, resource.type != .cost else {
             let cost = resource?.type == .cost ? assignment.costAmount : 0
@@ -105,7 +124,7 @@ enum Costing {
         }
         // An assignment that spans its task does its share of the work by % complete.
         let spansTask = assignment.start == taskStart && assignment.finish == taskFinish
-        if entries.count == 1 && assignment.isFlat && task.splits.isEmpty && spansTask { return flat(entries[0]) }
+        if entries.count == 1 && assignment.isFlat && (share != nil || task.splits.isEmpty && spansTask) { return flat(entries[0]) }
         guard let shape = profile(), shape.length > 0 else { return flat(first) }
         // Regular and overtime work are spread alike, so each dated rate is charged on
         // the share of the work inside its dates (O-002: $6,216.11), and the actual
@@ -147,6 +166,8 @@ extension Project {
             if let parent = parents[row], !inactive[row] { hasActive[parent] = true }
         }
         var byResource: [Int: Double] = [:]
+        let split = Set(tasks.filter { !$0.splits.isEmpty }.map(\.uid))
+        let onSplit = split.isEmpty ? [:] : Dictionary(grouping: assignments.filter { split.contains($0.taskUID) }, by: \.taskUID)
         for index in assignments.indices {
             guard let row = rows[assignments[index].taskUID] else { continue }
             let task = tasks[row], assignment = assignments[index]
@@ -154,7 +175,8 @@ extension Project {
             let own = !task.isSummary && task.duration.minutes > 0 && clocks.isScheduled(assignment, of: task)
             let costs = Costing.costs(of: assignment, resource: clocks.resource(assignment.resourceUID), task: task,
                                       from: task.start, to: task.finish,
-                                      clock: own ? clocks.clock(for: assignment, of: task) : base, base: base)
+                                      clock: own ? clocks.clock(for: assignment, of: task) : base, base: base,
+                                      people: clocks.splitClocks(task, onSplit[task.uid] ?? []))
             assignments[index].cost = costs.cost
             assignments[index].actualCost = costs.actual
             tasks[row].cost += costs.cost

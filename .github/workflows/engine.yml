@@ -21,6 +21,8 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
+      - name: Python, which unpacks Project's results for the tests
+        run: apt-get update -q && apt-get install -yq --no-install-recommends python3
       - name: Build
         shell: bash
         run: |
@@ -57,7 +59,8 @@ jobs:
       - name: Microsoft Project's results are faithful imports
         # A result where Project changed values the input sets is not a valid answer (CONFORMANCE 3.7).
         run: |
-          if [ -d Conformance/project ]; then python3 Tools/conformance/check_results.py Conformance/project; fi
+          python3 Tools/conformance/results.py unpack
+          python3 Tools/conformance/check_results.py Conformance/project
 
   report:
     name: Report on the pull request

@@ -26,7 +26,8 @@ Tools/conformance/generate.py      writes the test plans and manifest.csv
 Microsoft Project + the macro      opens each plan, applies the case's edits
 Tools/conformance/                 (progress, a new duration, a new resource,
 PlanEngineConformance.bas             levelling), calculates, saves .xml and .mpp
-        │                          (Conformance/project/, committed: synthetic data only)
+        │                          (Conformance/project/, committed as Conformance/archives/:
+        │                          synthetic data only)
         ▼
 ConformanceTests (CI, Linux)       PlanEngine reads the same input, applies the same
                                    edits, calculates, and compares every field
@@ -40,6 +41,15 @@ Conformance/known-differences.txt  differences explained and accepted, one per l
 The same input file goes to both engines, so neither one's output is fed to the
 other. Edits are applied by each engine itself, so the rules Project follows
 when something changes (task types, effort-driven, % complete) are tested too.
+
+Project's results are some 190 MB of XML that compress to under 3 MB, so Git holds
+them as archives, one for each folder and case family (`Conformance/archives/`). The
+folders they unpack to are ignored by Git: `Conformance/project/`,
+`Conformance/opened/` (3.18) and `Conformance/probes/project/`. The tests unpack what
+changed by themselves, which needs Python 3; `Tools/conformance/results.py unpack` does it
+by hand. After adding or changing results, run `Tools/conformance/results.py pack` and
+commit the archives. The same results always give the same archive, and neither command
+overwrites results that are not packed yet.
 
 ## 3. What "every combination" means
 
@@ -428,11 +438,10 @@ saved, Y 2 saved and 4 failed.
   - The internal `Work` of a cost assignment is 0.6 minutes per $100 of the
     amount first entered (R-001 $100: `PT0H0M36S`), and it stays at that value
     after the amount changes.
-  - A **duration edit scales a cost resource's amount by old duration / new
-    duration**: R-005 (fixed units) went from $1,200 at 1 day to $400 at 3 days,
-    R-019 (fixed duration) from $400 at 10 days to $333.33 at 12 days.
-    PlanEngine's `setDuration` does the same (SPEC 5.6); `check_results.py`
-    accepts both.
+  - R-005 went from $1,200 at 1 day to $400 at 3 days, and R-019 from $400 at 10
+    days to $333.33 at 12 days. This was read as a rule (a duration edit scales
+    the amount) and PlanEngine did the same until 24 December 2026: it was wrong,
+    see 3.17.
   - A cost resource peaks at 1.00 (like a material resource), and its actual
     cost is not in ACWP (SPEC 5.7, 5.9). The internal `Work` is not compared:
     `known-differences.txt` lists it for approval.
@@ -467,7 +476,7 @@ Two more checks, on files Project wrote rather than on the generated inputs:
 
 - **The answer key reopened.** PlanEngine opens each of the 222 files Project saved,
   splits, contours and levelling delays included, recalculates it and must arrive at the same
-  values, known differences apart. This is a test (`testRecalculatesFilesProjectWrote`).
+  values, known differences apart. This is a test (`testRecalculatesFilesProjectWrote`; since 3.22 with a list of what is open).
 - **Run 1, not used to make the rules until the end.** Its files had wrong units, so most of
   their tasks have no duration. 95 of 114 match in every value. The rest are chains of
   zero-length tasks with several constraints at once, and the cost resources of 3.10; they are
@@ -501,6 +510,187 @@ there in plans with manual summaries.
 
 This comparison found the rules marked *real plans* in SPEC 6.3 to 6.9. Family **G** (10
 small made-up plans) asks Project the same questions in run 3.
+
+One of them holds only for some versions of Project: that a manually scheduled summary's own
+finish limits its subtasks' late dates. The seven real plans that show it were all saved between
+December 2016 and July 2017. The five with manual summaries saved in October and November 2016 and
+the one saved in April 2026 match exactly without it. G-001 to G-004 show no limit, and neither do
+12 small probes (Project 16.0.20625, 24 December 2026) whose stage was manual in the file, switched
+to manual, switched back and forth, given a longer duration, overrun by a subtask, typed in from
+nothing, or saved as `.mpp` and opened again. PlanEngine calculates as Project does now, so the late
+dates saved in a 2017 plan can change when it is recalculated, as they do in Project today.
+
+### 3.17 A cost resource's amount does not follow the duration (24 December 2026)
+
+Run 2f's R-005 and R-019 are the only results in which Project changed a cost
+resource's amount after a duration edit (3.14). `run_project.ps1` makes the same
+two plans in the same order and both keep their amount, so 13 plans asked Project
+directly. All 13 kept the amount: $1,200 on a fixed-units task, $400 on a
+fixed-duration one.
+
+| Plans | What was done before the duration edit |
+|---|---|
+| PC-01, PC-02, PC-08 | nothing; one edit, or two in a row |
+| PC-03, PC-04, PC-06, PC-07 | the amount typed again, with and without calculating |
+| PC-05, PC-11 | the plan saved as `.mpp` and opened again |
+| PC-09, PC-10, PC-12, PC-13 | the assignment added and its amount typed, with and without calculating |
+
+Microsoft says the same of work: "The currency value of cost resources doesn't
+depend on the amount of work done on the task that they are assigned to"
+([Enter costs for resources](https://support.microsoft.com/en-us/office/enter-costs-for-resources-b4ced847-2655-4fa4-a621-3fc26fc81c88)).
+Why the macro's two results differ is not known. The new results replace them in
+the answer key; nothing but the amounts and the totals that include them changed.
+`setDuration` leaves the amount alone (SPEC 5.6).
+
+### 3.18 Run 3: 100 random plans and 134 small questions (24 December 2026)
+
+`Tools/conformance/run_project.ps1` ran every case in Project 16.0.20625, stopping and restarting it
+when a plan hung. H-012 is the only one that did, twice, at levelling: it has no result.
+
+Project's import changes some plans before anything is calculated (it moves manual tasks with people
+on them, and resets units and fixed durations). The script puts back what it can and saves the plan
+as it stood before the edits. `Conformance/opened/` holds those plans, without their timephased data,
+and a case with one starts from it, so that both programs calculate the same plan.
+
+`Conformance/probes/` holds the small plans: PS late dates and slack, PP progress, PM manual
+summaries and plans scheduled from their finish, PL levelling, PC cost resources. Each asks one
+question whose possible answers were written down before Project gave its own. PM-09 is left out: it
+is typed in from nothing, which the comparison can't repeat.
+
+The rules found from H-001 to H-022 and the probes were scored on H-023 to H-100 before anyone
+working on them had seen those results:
+
+| 78 unseen plans | Before | After |
+|---|---|---|
+| Tasks with the right start and finish | 85.1% | 87.6% |
+| Tasks with the right dates and slack | 68.0% | 77.2% |
+| The 58 without levelling: dates | 90.3% | 92.9% |
+| The 58 without levelling: dates and slack | 74.4% | 83.6% |
+| Values that differ | 4,083 | 2,983 |
+
+These plans are now known, so the next such measurement needs new ones.
+
+### 3.19 Run 3, second round: 100 more unseen plans (24 December 2026)
+
+H-101 to H-200 come from the same generator (seeds 101 to 200) and were made, and run in Project,
+while the second round of rules was being found. Nobody working on the rules saw them. H-193 hung
+at levelling. All three engines start from the plans Project really opened.
+
+| 99 unseen plans, 3,070 tasks | Before run 3 | First round | Second round |
+|---|---|---|---|
+| Right start and finish | 78.3% | 82.0% | 86.4% |
+| Right dates and slack | 58.5% | 69.1% | 75.9% |
+| The 66 without levelling: dates | 84.6% | 88.7% | 91.1% |
+| The 66 without levelling: dates and slack | 66.1% | 78.0% | 84.2% |
+| The 33 levelled: dates | 66.1% | 69.3% | 77.4% |
+| The 33 levelled: dates and slack | 43.8% | 52.0% | 59.8% |
+| Plan's finish right | 69 | 76 | 79 |
+| Plans without any difference | 9 | 17 | 23 |
+| Values that differ | 7,074 | 5,448 | 4,215 |
+
+Per plan, 59 came closer in the second round and 10 went further, most of all H-152 (94 to 162) and
+H-146 (11 to 64), both levelled by ID.
+
+The second round also asked Project 78 more small questions: PL-31 to PL-68 (levelling) and DF-01 to
+DF-40 (dates, slack and plans scheduled from their finish).
+
+Open: a plan scheduled from its finish, which tasks go early; levelling, where a task lands beside one
+ranked below it, and calendars with days of different lengths; one real plan in which a milestone with a
+Finish No Earlier Than date has slack that 73 answers say its start link should take.
+
+### 3.20 Run 3, third round: levelling and plans from their finish (24 December 2026)
+
+H-201 to H-300 (seeds 201 to 300) were run in Project while the third round of rules was being found.
+Nobody working on the rules saw them, and they were scored once, after the rules were merged. H-283 and
+H-293 hung at levelling. All engines start from the plans Project really opened. In ten of the plans the
+macro could not settle the duration of one fixed-duration task; they are scored like the others.
+
+| 98 unseen plans, 3,021 tasks | Before run 3 | Second round | Third round |
+|---|---|---|---|
+| Right start and finish | 77.3% | 87.2% | 89.0% |
+| Right dates and slack | 62.6% | 80.0% | 82.4% |
+| The 60 without levelling: dates | 90.8% | 96.8% | 97.9% |
+| The 60 without levelling: dates and slack | 75.9% | 91.3% | 93.5% |
+| The 38 levelled: dates | 54.6% | 71.1% | 74.0% |
+| The 38 levelled: dates and slack | 40.2% | 61.0% | 63.7% |
+| Plan's finish right | 70 | 81 | 85 |
+| Plans without any difference | 2 | 21 | 21 |
+| Values that differ | 6,986 | 3,721 | 3,247 |
+
+These plans suit the engine better than H-101 to H-200 did (the same second-round engine: 80.0% here,
+75.9% there), so compare columns, not sections.
+
+| Values that differ | Plans | Second round | Third round |
+|---|---|---|---|
+| From the start | 49 | 413 | 413 |
+| From the start, levelled | 33 | 2,298 | 2,181 |
+| From the finish | 11 | 435 | 210 |
+| From the finish, levelled | 5 | 575 | 443 |
+
+The rules for plans from their finish hold on plans nobody had seen: half of the differences went. The
+levelling rules help less there (5% fewer) than in the cases they were found in (15% fewer). Three
+unseen plans went further, by 20 values in all: H-300, H-244 and H-237.
+
+In the 650 older cases 7,948 differences became 5,681. The round asked Project 82 more small questions, of
+which 69 are cases now: PL-69 to PL-110 (levelling; PL-96 hangs Project) and FN-01 to FN-40 (from the finish;
+FN-16 to FN-27 are left out, their outlines have faults). 312 differences are open in six of them. Eleven
+older cases rose, by 122 values in all: H-004 and the probes made from it (PL-28, PL-33 to PL-36, PL-38), H-046,
+H-104, H-134 and H-195.
+
+The real plans of 3.16 come out exactly as before, but none of them is scheduled from its finish or was
+levelled by Project, so they say nothing about this round's rules.
+
+DF-41, left over from the second round, came back too, and shows what frees the milestone of the one real
+plan that 73 answers contradicted. The order of the rows makes no difference (24 orders, all limited). With each
+task in its own phase, a milestone held past its Finish No Earlier Than date is **not** limited by its SS
+follower, and neither is what comes before it. PlanEngine still limits it (54 differences). One plan can't say
+what about the phases does it, so there is no rule yet; this is the first thing to ask Project next (3.21).
+
+Open: H-146 and H-152 (levelled by ID); three tasks that meet when one has a short day (PL-98 to PL-100);
+what is left of a started task late in a plan from its finish (H-195, H-112).
+
+### 3.21 A Finish No Earlier Than task inside a summary (24 December 2026)
+
+Fourteen more small questions, DF-42 to DF-55, settle what 3.20 left open. It isn't about milestones, nor about being in
+different phases: directly inside an **automatic** summary, an SS or SF follower never limits a task with a Finish No Earlier
+Than date, even when both share the summary. At the top level, or inside a manual summary, it limits one that has a link
+of its own, on its date as well as past it (6.7). An older test expected a linked task on its date to be free; Project
+says otherwise (DF-50, DF-51, H-036 Task 7), so the test was corrected.
+
+The answers also gave the rules for leads (DF-48, DF-49) and for early and late deadlines with several critical paths (DF-52,
+DF-53). For plans from their finish they showed that a phase can have slack, though never free slack (DF-54, DF-55; 6.11).
+
+| Values that differ | Before | After |
+|---|---|---|
+| The 720 older cases | 6,047 | 5,957 |
+| The 14 new ones | 842 in the first six | 0 |
+| H-201 to H-300 (now a regression check, no longer unseen) | 3,247 | 3,231 |
+| Real plans of 3.16 (28 files; five that came with MPPKit are left out, see CLEANROOM.md) | 1,170 | 1,101 |
+
+DF-41 to DF-55 have no difference left, and no older case got worse.
+
+### 3.22 Splits for people with other hours (24 December 2026)
+
+The two tests on files Project wrote had failed since the random plans joined the answer key: the plans hold what the
+first 222 files didn't, levelled and split tasks whose people work different hours. Both pointed at one fault. PlanEngine
+counted a split on the task's calendar when it read a file, but in each person's own hours, from their own start, when it
+used it: H-009's second person on Task 13 was given 13 h 28 min on a day Project gives 3 h. A split now stops everyone at the
+same time (SPEC 6.15), when read, calculated and written, as XML and as `.mpp`.
+
+| | Before | After |
+|---|---|---|
+| Values lost writing the answer key as `.mpp` and reading it back | 75 | 0 |
+| Values that differ when PlanEngine opens and recalculates files Project saved | 3,534 | 2,844 |
+| Values that differ, all cases from their inputs | 5,957 | 5,958 |
+
+Fourteen of the reopened files came closer (H-143 from 126 values to 5, H-194 from 76 to none); H-082 rose from 7 to 8. From their
+inputs, H-009 rose by two and H-104 by one, all peak units on days where levelling already puts a task in another place.
+The round trip compares when daily work starts and how much it is; it no longer asks whether a stretch ends in the evening or
+the next morning.
+
+The recalculation test asked for no difference at all, which the random plans don't allow yet. It now has the same rule as the main
+comparison: `open-recalculations.txt` holds what each file still differs in, and none may get worse. An empty list
+stays part of the release gate (section 5).
 
 ## 4. Fields compared and tolerances
 

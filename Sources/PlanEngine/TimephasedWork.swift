@@ -97,25 +97,26 @@ package struct WorkProgress {
     package static func of(_ project: Project) -> (assignments: [Int: WorkProgress], unassigned: [Int: WorkProgress]) {
         let clocks = ClockFactory(project: project), lookup = Lookup(project)
         var byAssignment: [Int: WorkProgress] = [:], byTask: [Int: WorkProgress] = [:]
-        let assigned = Set(project.assignments.map(\.taskUID))
+        let assigned = Dictionary(grouping: project.assignments, by: \.taskUID)
         for assignment in project.assignments {
             guard let task = lookup.task(assignment.taskUID) else { continue }
             let clock = clocks.isScheduled(assignment, of: task) ? clocks.clock(for: assignment, of: task)
                 : task.duration.isElapsed ? clocks.elapsed : clocks.base(task)
-            byAssignment[assignment.uid] = WorkProgress(assignment, of: task, on: clock, base: clocks.base(task))
+            byAssignment[assignment.uid] = WorkProgress(assignment, of: task, on: clock, base: clocks.base(task), people: clocks.splitClocks(task, assigned[task.uid] ?? []))
         }
-        for task in project.tasks where !task.isSummary && !assigned.contains(task.uid) {
+        for task in project.tasks where !task.isSummary && assigned[task.uid] == nil {
             var assignment = Assignment(uid: 0, taskUID: task.uid, resourceUID: 0, work: task.duration.minutes)
             assignment.start = task.start
             assignment.finish = task.finish
             let base = clocks.base(task)
-            byTask[task.uid] = WorkProgress(assignment, of: task, on: task.duration.isElapsed ? clocks.elapsed : base, base: base)
+            byTask[task.uid] = WorkProgress(assignment, of: task, on: task.duration.isElapsed ? clocks.elapsed : base, base: base, people: clocks.splitClocks(task, []))
         }
         return (byAssignment, byTask)
     }
 
-    private init(_ assignment: Assignment, of task: PlanTask, on clock: WorkingTime, base: WorkingTime) {
-        let profile = WorkProfile(clock: clock, start: assignment.start, finish: assignment.finish, shape: assignment.shape, splits: task.splits)
+    private init(_ assignment: Assignment, of task: PlanTask, on clock: WorkingTime, base: WorkingTime, people: [WorkingTime]) {
+        let profile = WorkProfile(clock: clock, start: assignment.start, finish: assignment.finish, shape: assignment.shape,
+                                  stops: ClockFactory.stops(of: task, from: task.start, on: people))
         let length = profile.length > 0 ? profile.length : task.duration.minutes
         let work = Double(max(0, assignment.work - assignment.overtimeWork))
         stop = assignment.start
@@ -250,16 +251,17 @@ enum TimephasedWork {
             // What stops everyone, between the task's first and last work, splits the task.
             let start = own.map { project.assignments[$0].start }.min() ?? task.start
             let finish = own.map { project.assignments[$0].finish }.max() ?? task.finish
+            let people = clocks.splitClocks(task, own.map { project.assignments[$0] })
             var splits: [TaskSplit] = []
             var stopped: [(from: WallTime, to: WallTime)] = []
             var gone = 0
             for stop in (stops ?? []).sorted(by: { $0.from < $1.from }) where stop.from > start && stop.to < finish {
-                let length = base.workingMinutes(from: stop.from, to: stop.to)
+                let length = ClockFactory.minutes(from: stop.from, to: stop.to, on: people)
                 // Between one assignment's end and another's start the task waits; it is not split (V-002).
                 guard length > 0, own.contains(where: {
                     project.assignments[$0].start < stop.from && project.assignments[$0].finish > stop.to
                 }) else { continue }
-                splits.append(TaskSplit(offset: base.workingMinutes(from: start, to: stop.from) - gone, length: length))
+                splits.append(TaskSplit(offset: ClockFactory.minutes(from: start, to: stop.from, on: people) - gone, length: length))
                 stopped.append(stop)
                 gone += length
             }
@@ -350,10 +352,11 @@ enum TimephasedWork {
     // MARK: Writing
 
     /// The elements for an assignment whose work a contour does not describe.
-    static func elements(_ assignment: Assignment, of task: PlanTask, clocks: ClockFactory) -> [XMLItem] {
+    /// `others`: everyone on the task.
+    static func elements(_ assignment: Assignment, of task: PlanTask, clocks: ClockFactory, others: @autoclosure () -> [Assignment]) -> [XMLItem] {
         guard assignment.customShape != nil || !task.splits.isEmpty, assignment.finish > assignment.start,
               clocks.isScheduled(assignment, of: task) else { return [] }
-        return elements(assignment, of: task, on: clocks.clock(for: assignment, of: task))
+        return elements(assignment, of: task, on: clocks.clock(for: assignment, of: task), people: task.splits.isEmpty ? [] : clocks.splitClocks(task, others()))
     }
 
     /// The assignment with no resource that Project keeps for a task nobody is on; only
@@ -363,7 +366,7 @@ enum TimephasedWork {
         var assignment = Assignment(uid: uid, taskUID: task.uid, resourceUID: -65535, work: task.duration.minutes)
         assignment.start = task.start
         assignment.finish = task.finish
-        let spread = elements(assignment, of: task, on: task.duration.isElapsed ? clocks.elapsed : clocks.base(task))
+        let spread = elements(assignment, of: task, on: task.duration.isElapsed ? clocks.elapsed : clocks.base(task), people: clocks.splitClocks(task, []))
         return XMLItem("Assignment", children: [
             XMLItem.leaf("UID", uid), XMLItem.leaf("TaskUID", task.uid), XMLItem.leaf("ResourceUID", -65535),
             XMLItem.leaf("Finish", task.finish), XMLItem.leaf("Start", task.start), XMLItem.leaf("Units", 1),
@@ -371,8 +374,9 @@ enum TimephasedWork {
         ] + spread)
     }
 
-    private static func elements(_ assignment: Assignment, of task: PlanTask, on clock: WorkingTime) -> [XMLItem] {
-        let profile = WorkProfile(clock: clock, start: assignment.start, finish: assignment.finish, shape: assignment.shape, splits: task.splits)
+    private static func elements(_ assignment: Assignment, of task: PlanTask, on clock: WorkingTime, people: [WorkingTime]) -> [XMLItem] {
+        let profile = WorkProfile(clock: clock, start: assignment.start, finish: assignment.finish, shape: assignment.shape,
+                                  stops: task.splits.isEmpty ? [] : ClockFactory.stops(of: task, from: task.start, on: people))
         guard profile.length > 0 else { return [] }
         var out: [XMLItem] = []
         var from = assignment.start

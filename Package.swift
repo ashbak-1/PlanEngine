@@ -19,7 +19,9 @@ let package = Package(
         .target(name: "PlanEngine"),
         // Microsoft Project's own files (.mpp, Project 2010 and later).
         .target(name: "PlanEngineMPP", dependencies: ["PlanEngine"]),
-        .testTarget(name: "PlanEngineTests", dependencies: ["PlanEngine"]),
-        .testTarget(name: "PlanEngineMPPTests", dependencies: ["PlanEngineMPP"]),
+        // Unpacks Microsoft Project's results for the tests; no part of either library.
+        .target(name: "ResultFiles", path: "Tests/ResultFiles"),
+        .testTarget(name: "PlanEngineTests", dependencies: ["PlanEngine", "ResultFiles"]),
+        .testTarget(name: "PlanEngineMPPTests", dependencies: ["PlanEngineMPP", "ResultFiles"]),
     ]
 )

@@ -35,9 +35,17 @@ final class RealPlanRuleTests: XCTestCase {
         XCTAssertEqual(underWay(.fixedWork, link: nil, date: at(12, 17)).finish, at(12, 17))
     }
 
+    /// Its duration takes in the wait instead (run 3: G-007 and G-009).
     func testProgressNeverSplitsAFixedDurationTask() {
-        XCTAssertEqual(underWay(.fixedDuration).finish, at(5, 17))
-        XCTAssertEqual(underWay(.fixedDuration, link: .finishToStart).finish, at(9, 17), "started on Wednesday the 4th")
+        let report = underWay(.fixedDuration)
+        XCTAssertEqual(report.finish, at(16, 17))
+        XCTAssertEqual(report.duration.minutes, 11 * 480)
+        XCTAssertEqual(report.percentComplete, 18, "two days of eleven")
+        XCTAssertTrue(report.splits.isEmpty)
+        let started = underWay(.fixedDuration, link: .finishToStart)
+        XCTAssertEqual(started.start, at(4, 8))
+        XCTAssertEqual(started.finish, at(18, 17), "its last two days follow Survey's finish on the 16th")
+        XCTAssertEqual(started.duration.minutes, 11 * 480)
         XCTAssertEqual(underWay(.fixedDuration, link: nil, date: at(12, 17)).finish, at(5, 17))
     }
 
@@ -80,24 +88,28 @@ final class RealPlanRuleTests: XCTestCase {
         return (p, ids)
     }
 
-    func testAManualSummaryLimitsWhatNothingFollows() {
+    /// G-001: only the plan's finish and their own links limit its subtasks.
+    func testAManualSummaryDoesNotLimitItsSubtasks() {
         let (p, id) = stage(until: at(13, 17), days: 10)
-        XCTAssertEqual(p.t(id["Review"]!).lateFinish, at(13, 17), "due by the stage's own finish")
-        XCTAssertEqual(p.t(id["Draft"]!).lateFinish, at(11, 17))
-        XCTAssertEqual(p.t(id["Visit"]!).lateFinish, at(13, 17))
-        XCTAssertEqual(p.t(id["Dated"]!).lateFinish, p.finishDate, "one with a date of its own is not")
-        XCTAssertEqual(p.t(id["Notes"]!).lateFinish, at(20, 17), "nor one that something follows")
+        XCTAssertEqual(p.t(id["Review"]!).lateFinish, p.finishDate)
+        XCTAssertEqual(p.t(id["Draft"]!).lateFinish, at(19, 17))
+        XCTAssertEqual(p.t(id["Visit"]!).lateFinish, p.finishDate)
+        XCTAssertEqual(p.t(id["Dated"]!).lateFinish, p.finishDate)
+        XCTAssertEqual(p.t(id["Notes"]!).lateFinish, at(20, 17), "one that something follows")
+        XCTAssertEqual(p.t(id["Stage"]!).totalSlack, 480, "8 hours")
     }
 
+    /// G-002.
     func testAnOverrunManualSummary() {
         let (p, id) = stage(until: at(2, 17), days: 1)
         let summary = p.t(id["Stage"]!)
-        XCTAssertEqual(p.t(id["Review"]!).totalSlack, -3 * 480)
-        XCTAssertTrue(p.t(id["Review"]!).isCritical)
-        XCTAssertEqual(p.t(id["Visit"]!).totalSlack, 0, "a manual task stays where it was put, so it is never late")
-        XCTAssertEqual(summary.finish, at(5, 17), "the subtasks' span")
-        XCTAssertEqual(summary.lateStart, at(2, 8), "no earlier than the date it was given")
-        XCTAssertEqual(summary.totalSlack, 0)
+        XCTAssertEqual(p.t(id["Review"]!).totalSlack, 96 * 60)
+        XCTAssertFalse(p.t(id["Review"]!).isCritical)
+        XCTAssertEqual(p.t(id["Visit"]!).totalSlack, 104 * 60)
+        XCTAssertEqual(summary.finish, at(2, 17), "the date it was given")
+        XCTAssertEqual(summary.duration.minutes, 4 * 480, "the subtasks' span")
+        XCTAssertEqual(summary.lateStart, at(3, 8), "Visit's own start")
+        XCTAssertEqual(summary.totalSlack, 480)
         XCTAssertFalse(summary.isCritical)
     }
 
@@ -147,7 +159,8 @@ final class RealPlanRuleTests: XCTestCase {
         p.edit(survey) { $0.duration.minutes = 7 * 480 }
         p.reschedule()
         XCTAssertEqual(p.t(build).start, at(5, 8))
-        XCTAssertEqual(p.t(build).finish, at(11, 17), "not split")
+        XCTAssertEqual(p.t(build).finish, at(13, 17), "its last three days follow Survey's finish on the 10th")
+        XCTAssertEqual(p.t(build).percentComplete, 29)
         XCTAssertEqual(p.t(survey).totalSlack, 0)
     }
 
