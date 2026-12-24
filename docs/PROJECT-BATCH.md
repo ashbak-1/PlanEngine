@@ -69,6 +69,8 @@ Windows PC with Project installed. Nothing has to be imported and no Project set
   edits, which shows what the import still changed, and `before\` as it was just before levelling.
 - **It repairs more of what the import changes** than macro 2g: the start of a manually scheduled
   task with people on it, and fixed-duration tasks only once everything that moves them is back.
+- **It can level up to a date.** Write it after the flags of a `level` action (`00 2026-04-15`). Copies of
+  a case with a later date each show how Project got where it did (CONFORMANCE 3.23).
 - The six recurring cases (Y) need Project's dialog, so they still need the macro and a person.
 
 ## Run 3: the hold-out plans and the recurring tasks

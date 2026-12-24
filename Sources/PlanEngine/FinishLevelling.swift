@@ -126,7 +126,7 @@ struct FinishLevellingRun: ~Copyable {
             var used = own, until: WallTime? = nil
             for other in rowsOfPerson[person] where other != row {
                 let rival = taskOf[other]
-                guard let booking = bookings[other], !project.tasks[rival].isFinished, project.tasks[rival].priority >= 1000 || rank[rival] < rank[taskOf[row]],
+                guard let booking = bookings[other], !project.tasks[rival].isFinished, fixed[rival] || rank[rival] < rank[taskOf[row]],
                       booking.start < at, booking.finish >= at else { continue }
                 used += booking.units
                 // One that leaves no room is in the way to its start, one that shares the person to the start of its day.

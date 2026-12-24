@@ -41,6 +41,8 @@ public struct WorkSpread: Hashable, Sendable {
                 for step in steps {
                     time += step.minutes
                     let to = clock.addWorking(start, Int(rounding: time))
+                    // A stop begins where work would have gone on, not the evening before, as in Project's XML.
+                    if step.work == 0 { from = clock.nextWorkingStart(from) }
                     if to > from { out.append(TimephasedWork.Piece(start: from, finish: to, work: step.work)) }
                     from = max(from, to)
                 }
@@ -261,7 +263,8 @@ enum TimephasedWork {
                 guard length > 0, own.contains(where: {
                     project.assignments[$0].start < stop.from && project.assignments[$0].finish > stop.to
                 }) else { continue }
-                splits.append(TaskSplit(offset: ClockFactory.minutes(from: start, to: stop.from, on: people) - gone, length: length))
+                // From the task's start, as they are placed again, though its people may all start later.
+                splits.append(TaskSplit(offset: ClockFactory.minutes(from: task.start, to: stop.from, on: people) - gone, length: length))
                 stopped.append(stop)
                 gone += length
             }

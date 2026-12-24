@@ -441,12 +441,18 @@ function Invoke-Action($f, [ref]$notes) {
         'assign' { $t = Find-Task $f[2]; [void]$t.Assignments.Add([Type]::Missing, (Find-Resource $f[3]).ID) }
         'level' {
             Save-Copy 'before' $script:case
-            $flags = $f[4] + '00'
+            # The flags can be followed by a date: only levels up to that day, to see how far Project has got.
+            $flags = ($f[4] -split ' ')[0] + '00'; $upTo = ($f[4] -split ' ')[1]
             $order = switch ($f[2]) { 'id' { 0 } 'standard' { 1 } default { 2 } }
-            [void](Invoke-Named $app 'LevelingOptions' ([ordered]@{
+            $options = [ordered]@{
                 Automatic = $false; DelayInSlack = ($f[3] -eq '1'); AutoClearLeveling = $true; Order = $order
-                LevelEntireProject = $true; LevelIndividualAssignments = ($flags[1] -eq '1')
-                LevelingCanSplit = ($flags[0] -eq '1'); LevelProposedBookings = $true }))
+                LevelEntireProject = (-not $upTo); LevelIndividualAssignments = ($flags[1] -eq '1')
+                LevelingCanSplit = ($flags[0] -eq '1'); LevelProposedBookings = $true }
+            if ($upTo) {
+                $options['FromDate'] = [datetime]$app.ActiveProject.ProjectStart
+                $options['ToDate'] = [datetime]::ParseExact($upTo + ' 23:59', 'yyyy-MM-dd HH:mm', [Globalization.CultureInfo]::InvariantCulture)
+            }
+            [void](Invoke-Named $app 'LevelingOptions' $options)
             Set-Stage "level $($f[2])"
             [void](Invoke-Named $app 'LevelNow' ([ordered]@{ All = $true }))
         }

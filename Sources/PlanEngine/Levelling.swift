@@ -155,6 +155,8 @@ struct LevellingRun: ~Copyable {
     /// The days a task was found unable to leave.
     private struct Stay: Hashable { var task, person, day: Int }
     private var stays = Set<Stay>()
+    /// The day being looked at, the assignments it has no room for, and those of them that have had their turn to move.
+    private var clash: (person: Int, day: Int, losers: Set<Int>, hadTurn: Set<Int>) = (-1, 0, [], [])
     /// People already reported as having a day levelling cannot fix.
     private var overloaded = Set<Int>()
     /// How often each task has moved; a plan that cannot be levelled stops there.
@@ -198,14 +200,14 @@ struct LevellingRun: ~Copyable {
         for task in 0..<count where !schedule.isSummary[task] && !schedule.isInactive[task] {
             let item = project.tasks[task]
             firstGaps[task] = SchedulingRun.span(item) - item.duration.minutes
-            let must = item.constraint.kind == .mustStartOn || item.constraint.kind == .mustFinishOn
+            let must = item.constraint.kind == .mustStartOn || item.constraint.kind == .mustFinishOn, isLate = item.constraint.kind == .asLateAsPossible
             fixed[task] = item.isFinished || item.priority >= 1000 || item.duration.isElapsed || item.duration.minutes == 0
-                || project.honorConstraints && must
+                || project.honorConstraints && must || isLate
             if fixed[task], options.splitsTasks, item.constraint.kind == .mustStartOn, !item.isFinished, item.priority < 1000, !item.duration.isElapsed, item.duration.minutes > 0 {
                 fixed[task] = false
                 onlyStops[task] = true
             }
-            alwaysCounts[task] = item.priority >= 1000
+            alwaysCounts[task] = item.priority >= 1000 || isLate
             for row in schedule.assignmentsOf[task] {
                 guard project.assignments[row].units > 0, let person = schedule.resourceOf[row], project.resources[person].type == .work else { continue }
                 let booking = schedule.clocks.booking(project.assignments[row], of: item, others: schedule.assignmentsOf[task].map { project.assignments[$0] })
@@ -229,7 +231,7 @@ struct LevellingRun: ~Copyable {
     // MARK: Who goes first
 
     /// `group` is compared first, the smaller goes first: priority, number of people, manual, under way.
-    private struct Key { var group: (Int, Int), lateFinish: Int, firstStart: WallTime, lateStart: WallTime, priority: Int }
+    private struct Key { var group: (Int, Int), lateFinish: Int, firstStart: WallTime, lateStart: WallTime, priority: Int, isOnPlanTime: Bool }
 
     /// Minutes of working time since the plan's start, in the plan's own time.
     private func position(_ t: WallTime) -> Int {
@@ -245,20 +247,17 @@ struct LevellingRun: ~Copyable {
             // What is left of a task under way holds its place (PL-08, PL-18, PL-90).
             let underWay = item.actualStart != nil
             let kind = (item.isManual ? 0 : 2) + (underWay ? 0 : 1)
-            // As Late As Possible goes before all of those (PL-62).
-            let people = item.constraint.kind == .asLateAsPossible ? -1000 : -rowsOf[task].count
-            var group = (priorityFirst ? -item.priority : 0, 4 * people + kind)
+            var group = (priorityFirst ? -item.priority : 0, kind - 4 * rowsOf[task].count)
             if options.order == .idOnly {
                 switch item.constraint.kind {
                 case .startNoLaterThan, .finishNoLaterThan, .mustStartOn, .mustFinishOn: group = (0, 0)
                 default: group = (1, 0)
                 }
             }
-            return Key(group: group, lateFinish: item.totalSlack + position(item.finish), firstStart: item.start, lateStart: item.lateStart, priority: item.priority)
+            return Key(group: group, lateFinish: item.totalSlack + position(item.finish), firstStart: item.start, lateStart: item.lateStart, priority: item.priority,
+                       isOnPlanTime: schedule.taskClock[task].base === schedule.clocks.projectTime)
         }
     }
-
-    private func isLate(_ task: Int) -> Bool { project.tasks[task].constraint.kind == .asLateAsPossible }
 
     /// Whether a task goes before another on a day, as both stand by then.
     private func goesFirst(_ a: Int, _ b: Int, onDay day: Int) -> Bool {
@@ -269,9 +268,11 @@ struct LevellingRun: ~Copyable {
                 let held = holdsPlace(a, day)
                 if held != holdsPlace(b, day) { return held }
             }
+            if options.splitsTasks, one.group == two.group, let first = isAheadOnceMoved(a, of: b) { return first }
             return one.group != two.group ? one.group < two.group : a < b
         }
         if one.group != two.group { return one.group < two.group }
+        if !options.splitsTasks, let first = isAheadOnceMoved(a, of: b) { return first }
         let startA = schedule.earlyStart[a], startB = schedule.earlyStart[b]
         if !isFollowed[a], !isFollowed[b] {
             // Where nothing follows either, one that has not moved goes first; of two that have, the one that
@@ -281,11 +282,32 @@ struct LevellingRun: ~Copyable {
             if moved { return (startA, one.firstStart, one.lateStart, -one.priority, a) < (startB, two.firstStart, two.lateStart, -two.priority, b) }
         }
         // The one that would have less slack left after going behind the other goes first:
-        // slack - (other's finish - own start) < other's slack - (own finish - other's start),
-        // which is the same as comparing late finish + start.
-        let placeA = one.lateFinish + position(startA), placeB = two.lateFinish + position(startB)
+        // slack - (other's finish - own start) < other's slack - (own finish - other's start).
+        // On the plan's calendar that is the same as comparing late finish + start. On others each wait is
+        // measured in the time of the task waited for (all 84 pairs of PL-51, PL-63, PL-95 and PL-97).
+        let placeA: Int, placeB: Int
+        if one.isOnPlanTime, two.isOnPlanTime {
+            (placeA, placeB) = (one.lateFinish + position(startA), two.lateFinish + position(startB))
+        } else {
+            (placeA, placeB) = (slackLeft(a, behind: b), slackLeft(b, behind: a))
+        }
         return placeA != placeB ? placeA < placeB
             : (startA, one.firstStart, one.lateStart, -one.priority, a) < (startB, two.firstStart, two.lateStart, -two.priority, b)
+    }
+
+    /// Of two tasks that have both moved, neither of them under way, whether the first starts before the second:
+    /// that one goes on (H-224 Tasks 20 and 29, H-300, H-134).
+    private func isAheadOnceMoved(_ a: Int, of b: Int) -> Bool? {
+        guard moves[a] > 0, moves[b] > 0, project.tasks[a].actualStart == nil, project.tasks[b].actualStart == nil,
+              schedule.earlyStart[a] != schedule.earlyStart[b] else { return nil }
+        return schedule.earlyStart[a] < schedule.earlyStart[b]
+    }
+
+    /// The slack a task would have left if it started when another finishes, as both stand now.
+    private func slackLeft(_ task: Int, behind other: Int) -> Int {
+        let item = project.tasks[task], start = schedule.earlyStart[task]
+        return item.totalSlack - schedule.taskClock[task].base.workingMinutes(from: item.start, to: start)
+            - schedule.taskClock[other].base.workingMinutes(from: start, to: schedule.earlyFinish[other])
     }
 
     private func holdsPlace(_ task: Int, _ day: Int) -> Bool {
@@ -391,6 +413,7 @@ struct LevellingRun: ~Copyable {
 
     /// Looks at one person's day. Returns the day to go on from when a task moved.
     private mutating func level(_ person: Int, _ day: Int) -> Int? {
+        if clash.person != person || clash.day != day { clash = (person, day, [], []) }
         open(person, upTo: day)
         begun[person].removeAll { bookings[$0]!.finish <= WallTime(day: day) }
         let resource = project.resources[person]
@@ -406,22 +429,33 @@ struct LevellingRun: ~Copyable {
         var left = on.count == 1 && room > 0 ? [] : on.filter { row in
             let task = taskOf[row]
             guard !fixed[task], moves[task] < mostMoves(person), !stays.contains(Stay(task: task, person: person, day: day)) else { return false }
-            // Two As Late As Possible tasks both stay (PL-62 Gus).
-            if options.order != .idOnly, isLate(task), !on.contains(where: { !isLate(taskOf[$0]) }) { return false }
             // What is done of a task stays where it is.
             guard let rest = restStart(task) else { return true }
             return bookings[row]!.finish > rest && rest < WallTime(day: day + 1)
         }
         left.sort { goesFirst(taskOf[$0], taskOf[$1], onDay: day) }
-        // The best stay as long as the day has room; the next one moves.
-        var held = total - left.reduce(0) { $0 + bookings[$1]!.work(onDay: day) }
-        let next = left.firstIndex { held += bookings[$0]!.work(onDay: day); return held > room + 0.5 } ?? 0
-        left = Array(left[..<next] + left[next...].reversed())
+        // The best stay as long as the day has room, the very best also where it has not, but for work that cannot move.
+        let fixedWork = total - left.reduce(0) { $0 + bookings[$1]!.work(onDay: day) }
+        var held = fixedWork
+        var next = left.firstIndex { held += bookings[$0]!.work(onDay: day); return held > room + 0.5 } ?? 0
+        if next == 0, left.count > 1, fixedWork < 0.01 { next = 1 }
+        clash.losers = Set(left[next...])
+        // Each of the others has its turn, the last first, before one that has just moved within the day goes on (H-192, H-244).
+        if clash.losers.isSubset(of: clash.hadTurn) { clash.hadTurn = [] }
+        left.removeAll { clash.losers.contains($0) && clash.hadTurn.contains($0) }
         while let row = left.last {
-            let task = taskOf[row]
-            if let move = move(row, person, day, beside: on, units: units, over: total - room),
-               let from = place(task, row, move, beside: on, day) {
-                return min(day, from)
+            let task = taskOf[row], item = project.tasks[task]
+            if var move = move(row, person, day, beside: on, units: units, over: total - room) {
+                var from = place(task, row, move, beside: on, day)
+                if from == nil, move.splits, !options.onlyWithinSlack, item.actualStart == nil, item.constraint.kind != .mustFinishOn, item.constraint.kind != .finishNoEarlierThan {
+                    // Stopping one its links have finish on a date does not help: all of it moves (H-224 Task 29).
+                    move.splits = false
+                    from = place(task, row, move, beside: on, day)
+                }
+                if let from {
+                    clash.hadTurn.insert(row)
+                    return min(day, from)
+                }
             }
             stays.insert(Stay(task: task, person: person, day: day))
             left.removeAll { $0 == row }
@@ -497,7 +531,8 @@ struct LevellingRun: ~Copyable {
                 return Move(from: clash, to: to, splits: true)
             }
         }
-        guard let free, !onlyStops[task] else { return nil }
+        // What is left of one under way moves, date or not (H-214 Task 3).
+        guard let free, !onlyStops[task] || rest != nil else { return nil }
         if free > from { return Move(from: from, to: free, splits: false) }
         var clash = from
         if splits(task), let end = mine.span(onDay: day)?.to {
@@ -520,49 +555,110 @@ struct LevellingRun: ~Copyable {
         let last = at.adding(days: 3650)
         var day = at.dayIndex
         var spans = busy(person, day, besides: row, on)
+        // Those whose own calendar gives them a shorter day than the person's.
+        let short = on.filter { $0 != row && hasShortDay($0, person) && !schedule.facts[taskOf[$0]].isFinished && isInTheWay($0, person, of: row, onDay: day) }
         while at < last {
             if at.dayIndex != day { day = at.dayIndex; spans = busy(person, day, besides: row, on) }
             var used = own, until: WallTime? = nil
-            for span in spans where span.from <= at && span.to > at {
+            for span in spans where !span.isShort && span.from <= at && span.to > at {
                 used += span.units
                 until = min(until ?? span.to, span.to)
             }
-            guard used > units + 0.000_5 else { return at }
-            guard var until else { return nil }
-            // One on the same calendar that leaves no room is in the way until it finishes.
-            for span in spans where span.from <= at && span.to > at && own + span.units > units + 0.000_5 { until = max(until, span.through) }
-            at = clock.nextWorkingStart(until)
+            if used > units + 0.000_5 {
+                guard var until else { return nil }
+                // One on the same calendar that leaves no room is in the way until it finishes.
+                for span in spans where !span.isShort && span.from <= at && span.to > at && own + span.units > units + 0.000_5 { until = max(until, span.through) }
+                at = clock.nextWorkingStart(until)
+                continue
+            }
+            if short.isEmpty { return at }
+            if splits(taskOf[row]) {
+                // One that can be split also starts in a break in it (PL-44).
+                for span in spans where span.isShort && span.from <= at && span.to > at { used += span.units }
+                if used <= units + 0.000_5 { return at }
+            }
+            if fitsEveryDay(row, person, from: start, at, beside: on, short, own: own, units: units) { return at }
+            // The next to try is where a part of its day ends, by the task's calendar alone.
+            var next = WallTime(day: day + 1)
+            for other in short where bookings[other]!.finish > at {
+                for part in schedule.clocks.calendar(project.tasks[taskOf[other]].calendarUID!).schedule(onDay: day).intervals {
+                    let end = min(WallTime(day: day, minuteOfDay: part.end), bookings[other]!.finish)
+                    if end > at { next = min(next, end) }
+                }
+            }
+            // Another task goes only that far, and is looked at again there (PL-28 and PL-33 day by day).
+            if !splits(taskOf[row]) { return clock.nextWorkingStart(next) }
+            at = clock.nextWorkingStart(next)
         }
         return nil
     }
 
+    /// Whether an assignment has to go round another: one that ranks better, or that cannot move from the clash (H-086 Task 5).
+    private func isInTheWay(_ other: Int, _ person: Int, of row: Int, onDay day: Int) -> Bool {
+        let rival = taskOf[other]
+        if alwaysCounts[rival] || options.onlyWithinSlack && schedule.facts[rival].actualStart != nil { return true }
+        if stays.contains(Stay(task: rival, person: person, day: clash.day)) { return true }
+        // The others that have to move do not count: whoever keeps the day does (H-192, H-244).
+        return !clash.losers.contains(other) && goesFirst(rival, taskOf[row], onDay: day)
+    }
+
+    /// Whether a task's own calendar leaves out some of the person's time.
+    private func hasShortDay(_ row: Int, _ person: Int) -> Bool {
+        guard project.tasks[taskOf[row]].calendarUID != nil, !project.tasks[taskOf[row]].ignoresResourceCalendars else { return false }
+        let theirs = schedule.clocks.calendar(project.resources[person].calendarUID), clock = bookings[row]!.clock
+        let first = bookings[row]!.start.dayIndex
+        return (first..<first + 7).contains { clock.schedule(onDay: $0).workingMinutes != theirs.schedule(onDay: $0).workingMinutes }
+    }
+
+    /// Whether the work of each day on which one with a shorter day is at work fits the person's day.
+    private func fitsEveryDay(_ row: Int, _ person: Int, from start: WallTime, _ at: WallTime, beside on: [Int], _ short: [Int], own: Double, units: Double) -> Bool {
+        let mine = bookings[row]!, theirs = schedule.clocks.calendar(project.resources[person].calendarUID)
+        // One that stops at `start` still takes what it does before that from its day.
+        let stops = splits(taskOf[row]) && mine.start < start
+        let done = stops ? mine.parts(onDay: start.dayIndex).filter { $0.from < start }.map { mine.clock.workingMinutes(from: $0.from, to: min($0.to, start)) }.reduce(0, +) : 0
+        let finish = mine.clock.addWorking(at, mine.clock.workingMinutes(from: stops ? start : mine.start, to: mine.finish))
+        let last = min(finish, short.map { bookings[$0]!.finish }.max()!)
+        var day = at.dayIndex
+        while WallTime(day: day) < last {
+            let rivals = on.reduce(0.0) { $0 + ($1 != row && (short.contains($1) || isInTheWay($1, person, of: row, onDay: day)) ? bookings[$1]!.work(onDay: day) : 0) }
+            let work = own * Double(mine.clock.workingMinutes(from: max(at, WallTime(day: day)), to: min(finish, WallTime(day: day + 1))) + (day == start.dayIndex ? done : 0))
+            if work > 0, rivals > 0, rivals + work > units * Double(theirs.minutes(onDay: day)) + 0.5 { return false }
+            day += 1
+        }
+        return true
+    }
+
+    /// A stretch of a day someone is at work on a task, and until when they are without a break in their calendar.
+    private typealias Span = (from: WallTime, to: WallTime, through: WallTime, units: Double, isShort: Bool)
+
     /// Those of the tasks at work on the day of the clash (`on`) that rank better than an assignment's, each from
     /// its first to its last work of a day: a break in it is not used (PL-26).
-    private mutating func busy(_ person: Int, _ day: Int, besides row: Int, _ on: [Int]) -> [(from: WallTime, to: WallTime, through: WallTime, units: Double)] {
+    private mutating func busy(_ person: Int, _ day: Int, besides row: Int, _ on: [Int]) -> [Span] {
         let task = taskOf[row], clock = bookings[row]!.clock
         // In ID order a task under way only leaves a day it has done work on (PL-17, PL-89).
         let onlyOverDay = options.order == .idOnly && doneEnd(task).map { $0 > WallTime(day: day) } ?? false
-        var out: [(from: WallTime, to: WallTime, through: WallTime, units: Double)] = []
+        var out: [Span] = []
         for other in on where other != row {
             let rival = taskOf[other]
             guard !schedule.facts[rival].isFinished else { continue }
             let booking = bookings[other]!
-            if !alwaysCounts[rival], !goesFirst(rival, task, onDay: day) {
+            if !isInTheWay(other, person, of: row, onDay: day) {
                 // What is done of it stays where it is: in ID order the other starts after it, or goes round it when
                 // that can be split (PL-88, PL-89).
                 if splits(task) || options.order == .idOnly, let rest = restStart(rival) {
-                    for part in booking.parts(onDay: day) where part.from < rest { out.append((part.from, min(part.to, rest), min(part.to, rest), booking.units)) }
+                    for part in booking.parts(onDay: day) where part.from < rest { out.append((part.from, min(part.to, rest), min(part.to, rest), booking.units, false)) }
                 }
                 continue
             }
             guard booking.finish > WallTime(day: day), let (from, to) = booking.span(onDay: day) else { continue }
+            let isShort = hasShortDay(other, person)
             if splits(task) {
                 // One that can be split uses the breaks in it (PL-44).
-                for part in booking.parts(onDay: day) { out.append((part.from, part.to, part.to, booking.units)) }
+                for part in booking.parts(onDay: day) { out.append((part.from, part.to, part.to, booking.units, isShort)) }
                 continue
             }
             let steady = booking.profile == nil && booking.clock === clock && !onlyOverDay
-            out.append((from, to, steady ? booking.finish : to, booking.units))
+            out.append((from, to, steady ? booking.finish : to, booking.units, isShort))
         }
         return out
     }
@@ -580,8 +676,8 @@ struct LevellingRun: ~Copyable {
         var held = false, move = wanted
         if options.onlyWithinSlack, !move.splits {
             // As far as its slack goes, though the clash stays (PL-46 Dee).
-            move.to = min(move.to, clock.base.nextWorkingStart(clock.base.addWorking(item.start, max(0, item.totalSlack))))
-            guard move.to > start else { return nil }
+            move.to = min(move.to, clock.base.nextWorkingStart(item.totalSlack > 0 ? item.lateStart : item.start))
+            guard move.to > max(start, wanted.from) else { return nil }
         }
 
         if let actual = item.actualStart, !move.splits {
@@ -609,7 +705,7 @@ struct LevellingRun: ~Copyable {
             schedule.setSplits(more.sorted { $0.offset < $1.offset }, stop: nil, of: task)
             schedule.facts[task].manualFinish = nil
         } else {
-            let first = item.isManual ? item.start : schedule.shownEarlyStart[task] ?? start
+            let first = item.isManual ? item.start : schedule.delayBase[task]
             var minutes = move.to.minutes - first.minutes
             if schedule.isHeldByDate(task), delay.minutes > 0, start.minutes < first.minutes + delay.minutes {
                 // Its date holds it, but each day it clashes on still adds to its delay (PL-22 Task 6, H-015 Task 9).
@@ -623,7 +719,8 @@ struct LevellingRun: ~Copyable {
         for row in rowsOf[task] { book(row) }
         unsettle(task)
         let newStart = schedule.earlyStart[task], newFinish = schedule.earlyFinish[task]
-        var allowed = held || newStart >= start && (newStart, newFinish) != (start, finish)
+        // The one who has too much to do has to get something out of it (H-003 Task 27).
+        var allowed = held || newStart >= start && (bookings[row]!.start, bookings[row]!.finish) != (booking.start, booking.finish)
         if allowed && !held { allowed = !breaksDate(task, delay) && (!options.onlyWithinSlack || isWithinSlack(task, from: start, to: finish)) }
         var from = day
         if allowed && !held {
@@ -631,9 +728,15 @@ struct LevellingRun: ~Copyable {
             let starts = others.map { schedule.earlyStart[$0] }
             from = min(from, markFollowers(of: task))
             // Moving it must not take along a task it should give way to (H-026 Task 35, PL-14).
-            for (other, was) in zip(others, starts) where stale[other] && (alwaysCounts[other] || goesFirst(other, task, onDay: day)) {
+            for (other, was) in zip(others, starts) where alwaysCounts[other] || goesFirst(other, task, onDay: day) {
                 bringUpToDate(other)
-                if schedule.earlyStart[other] > was { allowed = false }
+                guard schedule.earlyStart[other] > was else { continue }
+                // It may as long as the other then still starts first, and is not at work where the task lands unless it
+                // stays on the day (H-174 Tasks 20 and 32, PL-14, H-235, H-300).
+                let isMet = rowsOf[other].contains { rival in
+                    schedule.resourceOf[rival] == schedule.resourceOf[row] && bookings[rival]!.parts(onDay: move.to.dayIndex).contains { $0.from <= move.to && $0.to > move.to }
+                }
+                if schedule.earlyStart[other] >= newStart || isMet && schedule.earlyStart[other].dayIndex > day { allowed = false }
             }
         }
         guard allowed else {
@@ -659,13 +762,13 @@ struct LevellingRun: ~Copyable {
         return first.adding(minutes: schedule.delays[task].minutes) > date
     }
 
-    /// Whether a move leaves the task inside the total slack it had before levelling.
+    /// Whether a move leaves a task that has slack left no later than its late dates before levelling (H-257, H-238, H-186).
     private func isWithinSlack(_ task: Int, from start: WallTime, to finish: WallTime) -> Bool {
         let item = project.tasks[task], clock = schedule.taskClock[task].base
-        func time(_ a: WallTime, _ b: WallTime) -> Int { max(0, clock.workingMinutes(from: a, to: b)) }
-        let room = max(0, item.totalSlack - max(time(item.start, start), time(item.finish, finish)))
-        guard schedule.earlyFinish[task] >= finish else { return false }
-        return max(time(start, schedule.earlyStart[task]), time(finish, schedule.earlyFinish[task])) <= room
+        let used = max(clock.workingMinutes(from: item.start, to: max(item.start, start)), clock.workingMinutes(from: item.finish, to: max(item.finish, finish)))
+        return item.totalSlack > used && schedule.earlyFinish[task] >= finish
+            && schedule.earlyFinish[task] <= clock.nextWorkingStart(item.lateFinish)
+            && schedule.earlyStart[task] <= schedule.normalizedStart(of: task, item.lateStart)
     }
 
     /// Marks everything after a task as stale. Returns the first day any of it was on.
