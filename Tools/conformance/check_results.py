@@ -10,7 +10,8 @@ describes. Project's XML import changes some values the file sets (durations,
 constraints, assignment units, cost amounts). The macro puts them back before
 the case's edits; this checks that it worked, comparing each value the input
 sets with the value Project saved, apart from changes the case's own edits or
-Project's documented rules explain. Exits 1 if any result shows import damage.
+Project's documented rules explain. Where the plan was also saved as Project opened it
+(Conformance/opened, 3.18), PlanEngine starts from that, so the result is compared with it. Exits 1 if any result shows import damage.
 --list prints only the damaged case names, comma separated, ready to paste
 into the macro's "which cases" prompt.
 """
@@ -23,6 +24,7 @@ from xml.etree import ElementTree as ET
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 INPUTS = os.path.join(ROOT, "Conformance", "inputs")
+OPENED = os.path.join(ROOT, "Conformance", "opened")
 NS = "{http://schemas.microsoft.com/project}"
 
 
@@ -65,8 +67,9 @@ def actions():
     return out
 
 
-def check(name, edits, input_path, result_path):
-    """The import changes in one result, as readable lines."""
+def check(name, edits, input_path, result_path, opened):
+    """The import changes in one result, as readable lines. `opened`: the input is the plan as Project
+    opened it, so a duration that differs is one Project's own rules changed after the edits."""
     a = ET.parse(input_path).getroot()
     b = ET.parse(result_path).getroot()
     from_finish = a.findtext(NS + "ScheduleFromStart") == "0"
@@ -92,6 +95,9 @@ def check(name, edits, input_path, result_path):
     # person changes them only on an effort-driven task: the duration of a fixed-units
     # or fixed-work task, the units of a fixed-duration one (SPEC 5.5).
     duration_edited = {e[1] for e in edits if e[0] in ("duration", "split", "overtime")}
+    # A fixed-duration task under way gets longer when what is left of it has to wait (SPEC 6.5; G-007, G-009).
+    duration_edited |= {e[1] for e in edits if e[0] == "percent" and 0 < number(e[2]) < 100
+                        and e[1] in by_name and by_name[e[1]].findtext(NS + "Type") == "1"}
     units_edited = set()
     for e in edits:
         t = by_name.get(e[1])
@@ -119,7 +125,7 @@ def check(name, edits, input_path, result_path):
     # file describes it: run 2's E-011, E-017 and E-020 recorded the 1-hour duration
     # Project's import gave a material-only task, then the edit hid it.
     before = []
-    for e in edits:
+    for e in [] if opened else edits:
         if e[0] in ("duration", "assign", "split", "overtime", "level", "link", "consolidate", "recurring"):
             break
         if e[0] == "baseline":
@@ -141,7 +147,7 @@ def check(name, edits, input_path, result_path):
             issues.append(f"{task}: missing")
             continue
         summary = u.findtext(NS + "Summary") == "1"
-        if (not summary and task not in duration_edited and uid not in contoured and "level" not in kinds
+        if (not opened and not summary and task not in duration_edited and uid not in contoured and "level" not in kinds
                 and t.findtext(NS + "Duration") is not None
                 and t.findtext(NS + "Duration") != u.findtext(NS + "Duration")):
             issues.append(f"{task}: duration {t.findtext(NS + 'Duration')} became {u.findtext(NS + 'Duration')}")
@@ -185,11 +191,15 @@ def main():
         case = name[:-4]
         if not name.endswith(".xml") or case not in edits or case.startswith("P-"):
             continue  # P cases: the inserted plans are checked in their own files
-        input_path = os.path.join(INPUTS, name)
+        # PlanEngine starts from the plan as Project opened it, where that was kept (3.18).
+        input_path = os.path.join(OPENED, name)
+        opened = os.path.exists(input_path)
+        if not opened:
+            input_path = os.path.join(INPUTS, name)
         if not os.path.exists(input_path):
             continue
         checked += 1
-        issues = check(case, edits[case], input_path, os.path.join(folder, name))
+        issues = check(case, edits[case], input_path, os.path.join(folder, name), opened)
         if issues:
             damaged[case] = issues
     if only_list:

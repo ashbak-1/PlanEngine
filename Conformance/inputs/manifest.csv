@@ -1170,6 +1170,12 @@ H-191,level,priority,0,00,
 H-192,percent,Task 27,10,,"hold-out random plan, seed 192, 48 tasks"
 H-192,percent,Task 29,100,,
 H-192,level,id,0,00,
+H-193,percent,Task 8,25,,"hold-out random plan, seed 193, 33 tasks"
+H-193,percent,Task 20,75,,
+H-193,percent,Task 26,75,,
+H-193,duration,Task 23,5040,,
+H-193,duration,Task 33,1140,,
+H-193,level,priority,0,10,
 H-194,percent,Task 6,10,,"hold-out random plan, seed 194, 39 tasks"
 H-194,percent,Task 7,50,,
 H-194,percent,Task 12,100,,
