@@ -276,7 +276,7 @@ enum Conformance {
             project.levelResources(LevelingOptions(
                 order: try arg(0) == "id" ? .idOnly : try arg(0) == "standard" ? .standard : .priorityStandard,
                 onlyWithinSlack: action.args.count > 1 && action.args[1] == "1",
-                individualAssignments: flags.count > 1 && flags.last == "1"))
+                individualAssignments: flags.count > 1 && flags.last == "1", splitsTasks: flags.first == "1"))
         case "baseline":
             project.setBaseline(Int(try arg(0)) ?? 0)
         case "statusdate":

@@ -90,8 +90,8 @@ struct TaskFacts {
     let constraint: Constraint
     let deadline: WallTime?
     let start: WallTime
-    let manualStart: WallTime?
-    let manualFinish: WallTime?
+    var manualStart: WallTime?
+    var manualFinish: WallTime?
     let actualStart: WallTime?
     let actualFinish: WallTime?
     let percentComplete: Int
@@ -101,8 +101,8 @@ struct TaskFacts {
     let isFixedDuration: Bool
     let isFinished: Bool
     /// The duration plus the stops a split puts inside it (SPEC 6.15).
-    let span: Int
-    let splits: [TaskSplit]
+    var span: Int
+    var splits: [TaskSplit]
 
     init(_ task: PlanTask) {
         duration = task.duration
@@ -144,7 +144,8 @@ struct LinkFacts {
 // it; when it did, rescheduling took 40% longer.
 struct SchedulingRun: ~Copyable {
     let project: Project
-    let facts: [TaskFacts]
+    /// Levelling changes the stops and the manual dates in them as it goes.
+    var facts: [TaskFacts]
     let count: Int
     let parent: [Int?]
     let children: [[Int]]
@@ -843,7 +844,12 @@ struct SchedulingRun: ~Copyable {
         if delay.minutes > 0 {
             let delayClock = delay.isElapsed ? clocks.elapsed : taskClock[task].base
             shownEarlyStart[task] = es
+            let first = es
             es = normalizedStart(of: task, delayClock.addWorking(es, delay.minutes))
+            // Where dates win, its delay takes it no further than its latest date (PL-22, PL-23, H-015 Task 9).
+            if project.honorConstraints, let date, kind == .startNoLaterThan || kind == .finishNoLaterThan {
+                es = max(first, min(es, kind == .startNoLaterThan ? normalizedStart(of: task, date) : start(of: task, toFinishAt: date)))
+            }
             ef = finish(of: task, from: es)
         }
         if let pinned = pinnedStart[task] {
@@ -919,6 +925,12 @@ struct SchedulingRun: ~Copyable {
     }
 
     // MARK: Backward pass (SPEC 6.7)
+
+    /// A start with the task's levelling delay taken off.
+    func beforeDelay(_ start: WallTime, of task: Int) -> WallTime {
+        let delay = facts[task].levelingDelay
+        return (delay.isElapsed ? clocks.elapsed : taskClock[task].base).addWorking(start, -delay.minutes)
+    }
 
     mutating func backwardPass() {
         for task in 0..<count {
@@ -1044,8 +1056,7 @@ struct SchedulingRun: ~Copyable {
                         if minutes(succ) == 0 { from = max(lateFinish[succ], earlyFinish[succ]) }
                     } else if !isSummary[succ] && next.levelingDelay.minutes > 0 && !next.isManual {
                         // The successor's levelling delay comes off too (L-002, V-010).
-                        let delayClock = next.levelingDelay.isElapsed ? clocks.elapsed : taskClock[succ].base
-                        from = delayClock.addWorking(from, -next.levelingDelay.minutes)
+                        from = beforeDelay(from, of: succ)
                     }
                     var limit = time.addWorking(from, -lag)
                     if node < count, !isSummary[succ], next.actualStart != nil, next.isFixedDuration, project.scheduleFromStart {
@@ -1061,7 +1072,10 @@ struct SchedulingRun: ~Copyable {
                     if node >= count || (started && project.scheduleFromStart) { continue }
                     if item.constraint.kind == .finishNoEarlierThan && project.scheduleFromStart { continue }
                     if entry.link.type == .startToStart && !isSummary[succ] && next.actualStart != nil { continue }
-                    var limit = time.addWorking(entry.link.type == .startToStart ? succStart : succFinish, -lag)
+                    var from = entry.link.type == .startToStart ? succStart : succFinish
+                    // Its delay comes off here as well (PL-14, PL-15, PL-19 Dee).
+                    if entry.link.type == .startToStart && !isSummary[succ] && next.levelingDelay.minutes > 0 && !next.isManual { from = beforeDelay(from, of: succ) }
+                    var limit = time.addWorking(from, -lag)
                     if lag < 0 && project.scheduleFromStart {
                         if entry.link.type == .startToStart { limit = time.nextWorkingStart(limit) }
                         if limit > earlyStart[task] {
