@@ -929,8 +929,9 @@ struct SchedulingRun: ~Copyable {
         if placedFromFinish && !isInactive[task] && lateStart[task] < es
             && taskClock[task].base.workingMinutes(from: lateStart[task], to: es) == 0 {
             // From the finish, a task keeps the start the late dates gave it, working time
-            // or not (S-015 Task A: 07:00 on a calendar that starts at 08:00).
-            es = lateStart[task]
+            // or not (S-015 Task A: 07:00 on a calendar that starts at 08:00), and the one its links gave it when that
+            // is earlier still (PP-27 Build, H-001 Tasks 2 and 5, H-157 Task 2: 17:00).
+            es = startFloor.map { min($0, lateStart[task]) } ?? lateStart[task]
         }
         if let actual = item.actualStart {
             if kind == .finishNoEarlierThan, let date { linkFinish = SchedulingRun.later(linkFinish, date) }
@@ -1733,7 +1734,8 @@ struct SchedulingRun: ~Copyable {
             }
             if started {
                 project.tasks[task].lateFinish = shownLateFinish(task)
-            } else if item.actualFinish == nil && linkedStart[task] == nil && slackStart == earlyStart[task] && lateFinish[task] <= earlyFinish[task] {
+            } else if item.actualFinish == nil && linkedStart[task] == nil && slackStart == earlyStart[task] && lateFinish[task] <= earlyFinish[task]
+                        && (project.scheduleFromStart || lateStart[task] <= earlyStart[task]) {
                 // Late by no working time is not late: the late dates are shown as the
                 // scheduled ones (S-011 Task A, X-004 Tasks 3 and 8).
                 let clock = minutes(task) == 0 ? time : taskClock[task].base
