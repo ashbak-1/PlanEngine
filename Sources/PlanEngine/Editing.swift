@@ -115,6 +115,9 @@ extension Project {
         } else if wasZero {
             tasks[index].isMilestone = false
         }
+        // What each person can do in the new duration, when they differ or the task has its own dates.
+        let clocks = ClockFactory(project: self)
+        let fitted = length.minutes > 0 && !length.isElapsed ? clocks.fit(tasks[index], assignments: assignments.filter { $0.taskUID == uid }) : nil
         for row in assignments.indices where assignments[row].taskUID == uid {
             if resource(uid: assignments[row].resourceUID)?.type == .cost {
                 // Project scales a cost resource's amount by old / new duration
@@ -127,11 +130,17 @@ extension Project {
             }
             guard resource(uid: assignments[row].resourceUID)?.type == .work else { continue }
             if tasks[index].type == .fixedWork {
-                if length.minutes > 0 {
+                if length.minutes > previous && previous > 0 {
+                    // The same work at the same units, spread over the longer time (H-015 Task 1, H-016 Task 6).
+                    let clock = clocks.isScheduled(assignments[row], of: tasks[index])
+                        ? clocks.clock(for: assignments[row], of: tasks[index]) : clocks.base(tasks[index])
+                    assignments[row].start = clock.nextWorkingStart(tasks[index].start)
+                    assignments[row].finish = clock.addWorking(assignments[row].start, SchedulingRun.span(tasks[index]))
+                } else if length.minutes > 0 {
                     assignments[row].units = Double(assignments[row].work) / Double(length.minutes)
                 }
             } else {
-                assignments[row].work = Int(rounding: assignments[row].units * Double(length.minutes))
+                assignments[row].work = Int(rounding: assignments[row].units * Double(fitted?.time[assignments[row].uid] ?? length.minutes))
                 forgetDates(ofAssignment: row)
             }
         }

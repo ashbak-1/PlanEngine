@@ -381,8 +381,13 @@ as that share of the predecessor's duration: in K-001 an FF+100% link from a
 
 - Units: 1.0 = 100%. Work is in minutes.
 - When a task's duration changes, each assignment's work becomes
-  units × duration (fixed units and fixed duration tasks). For fixed work
-  tasks, each assignment's units become work ÷ duration.
+  units × duration (fixed units and fixed duration tasks). When people's calendars
+  differ, the duration is time in which any of them is at work, and each one's work is
+  units × the time they have in it (H-007 Task 1: 23 hours, 23 hours of one person and 7 of
+  one at 50% who is away after two days).
+- For fixed work tasks, a longer duration spreads the same work over it: units stay as they
+  were, and the resource is loaded less than its units (H-015 Task 1, H-016 Task 6: 24 hours over
+  40 at 100%, a load of 60%). After a shorter one, each assignment's units become work ÷ duration.
 - **Effort-driven tasks** (marked effort-driven, or fixed work, which Project
   always treats as effort-driven: run 2 turned every fixed-work task's
   `EffortDriven` to 1). Adding or removing a work resource keeps the task's

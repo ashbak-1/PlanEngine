@@ -168,4 +168,36 @@ final class Run3ProgressTests: XCTestCase {
         }
         XCTAssertEqual(p.t(alone).finish, at(12, 17))
     }
+
+    /// H-007 Task 1: people with different calendars, and a duration set by hand.
+    func testADurationSetByHandGivesEachPersonTheTimeTheyHaveInIt() {
+        var job = 0
+        var p = plan { p in job = p.add("Job", 5) }
+        let ann = p.addResource(name: "Ann"), ben = p.addResource(name: "Ben")
+        p.addResourceException(ben, CalendarException(name: "Leave", firstDay: at(3, 0).dayIndex, lastDay: at(4, 0).dayIndex))
+        p.assign(resource: ann, to: job)
+        p.assign(resource: ben, to: job, units: 0.5)
+        setDays(4, job, &p)
+        XCTAssertEqual(p.t(job).finish, at(5, 17))
+        XCTAssertEqual(p.t(job).duration.minutes, 4 * 480)
+        XCTAssertEqual(p.assignments.map(\.work), [4 * 480, 480])
+    }
+
+    /// H-015 Task 1 and H-016 Task 6: fixed work over a longer duration.
+    func testLongerFixedWorkKeepsItsUnits() {
+        var job = 0
+        var p = plan { p in job = p.add("Job", 3) }
+        let ann = p.addResource(name: "Ann"), ben = p.addResource(name: "Ben")
+        p.assign(resource: ann, to: job)
+        p.assign(resource: ben, to: job)
+        p.edit(job) { $0.type = .fixedWork }
+        setDays(5, job, &p)
+        XCTAssertEqual(p.assignments.map(\.units), [1, 1])
+        XCTAssertEqual(p.assignments.map(\.work), [3 * 480, 3 * 480])
+        XCTAssertEqual(p.assignments.map(\.finish), [at(6, 17), at(6, 17)])
+        XCTAssertEqual(p.t(job).duration.minutes, 5 * 480)
+        XCTAssertEqual(p.resources[0].peakUnits, 0.6, accuracy: 0.001)
+        p.reschedule()
+        XCTAssertEqual(p.t(job).finish, at(6, 17), "it stays")
+    }
 }
