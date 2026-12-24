@@ -89,9 +89,10 @@ extension Project {
             let isPlain = tasks.allSatisfy { !$0.isManual && $0.actualStart == nil }
             var run = isPlain ? LevellingRun(project: self, schedule: first, options: options) : LevellingRun(project: self, options: options)
             run.run()
-            run.apply(to: &self)
+            let result = run.finish()
+            result.apply(to: &self)
             reschedule()
-            return run.report
+            return result.report
         }
         var run = AssignmentLevellingRun(project: self, options: options)
         run.run()
@@ -499,8 +500,10 @@ struct LevellingRun: ~Copyable {
             return other != row && !schedule.facts[rival].isFinished && (alwaysCounts[rival] || goesFirst(rival, task, onDay: day))
         }
         // Only the better ones among those still to come need their dates, which are worked out from many others.
-        let ahead = day > today ? coming[person].rows(upTo: day).filter { counts($0.row) } : []
-        for (at, other) in begun[person].lazy.map({ (Int.min, $0) }) + ahead.map({ ($0.day, $0.row) }) where counts(other) {
+        var rivals: [(day: Int, row: Int)] = []
+        for other in begun[person] where counts(other) { rivals.append((Int.min, other)) }
+        if day > today { coming[person].forEach(upTo: day) { if counts($0.row) { rivals.append($0) } } }
+        for (at, other) in rivals {
             let start = firstDay(other, by: day)
             if start > max(at, day) { if at > Int.min { coming[person].raise(other, to: start) }; continue }
             let booking = bookings[other]!
@@ -704,15 +707,26 @@ struct LevellingRun: ~Copyable {
     // MARK: Result
 
     /// Gives the plan the delays, stops and new dates; it still needs rescheduling.
-    func apply(to project: inout Project) {
-        for task in project.tasks.indices where moves[task] > 0 {
-            project.tasks[task].levelingDelay = schedule.delays[task]
-            project.tasks[task].splits = schedule.facts[task].splits
-            if project.tasks[task].isManual {
-                project.tasks[task].manualStart = schedule.facts[task].manualStart
-                project.tasks[task].manualFinish = schedule.facts[task].manualFinish
+    /// What a moved task gets. Apart from the run, which would keep a second copy of the plan alive.
+    struct Result {
+        fileprivate var moved: [(task: Int, delay: PlanDuration, splits: [TaskSplit], manualStart: WallTime?, manualFinish: WallTime?)]
+        let report: LevelingReport
+
+        func apply(to project: inout Project) {
+            for (task, delay, splits, start, finish) in moved {
+                project.tasks[task].levelingDelay = delay
+                project.tasks[task].splits = splits
+                guard project.tasks[task].isManual else { continue }
+                project.tasks[task].manualStart = start
+                project.tasks[task].manualFinish = finish
             }
         }
+    }
+
+    consuming func finish() -> Result {
+        Result(moved: moves.indices.filter { moves[$0] > 0 }.map {
+            ($0, schedule.delays[$0], schedule.facts[$0].splits, schedule.facts[$0].manualStart, schedule.facts[$0].manualFinish)
+        }, report: report)
     }
 }
 
@@ -790,7 +804,13 @@ struct DayQueue {
 
     var first: (day: Int, row: Int)? { heap.first }
 
-    func rows(upTo day: Int) -> [(day: Int, row: Int)] { heap.filter { $0.day <= day } }
+    /// Those due by a day, without looking at the ones behind a later day.
+    func forEach(upTo day: Int, from index: Int = 0, _ body: ((day: Int, row: Int)) -> Void) {
+        guard index < heap.count, heap[index].day <= day else { return }
+        body(heap[index])
+        forEach(upTo: day, from: 2 * index + 1, body)
+        forEach(upTo: day, from: 2 * index + 2, body)
+    }
 
     /// Puts a row off to a later day.
     mutating func raise(_ row: Int, to day: Int) {
