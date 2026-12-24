@@ -391,3 +391,17 @@ DF-37,open,,,,manual tasks put on a day off at several times: where the longer d
 DF-38,open,,,,from the start, dates win; an SS follower on a finish-no-earlier-than task by length, holding links and limit
 DF-39,open,,,,as DF-38 with links winning
 DF-40,open,,,,from the start, dates win; the milestone of the saved plan with everything together
+FN-01,open,,,,late subtasks after a fixed task; four kinds of follower
+FN-02,open,,,,late subtasks after a late task; four kinds of follower
+FN-03,open,,,,as FN-01 with the link on the phase
+FN-04,open,,,,as FN-02 with the link on the phase
+FN-05,open,,,,tasks on their date; followers held by them only or by a later task as well; links win
+FN-06,open,,,,as FN-05; dates win
+FN-07,open,,,,a follower fixed after the plan's finish; each link type
+FN-08,open,,,,several critical paths; chains and loose tasks
+FN-09,open,,,,as FN-08 with one critical path
+FN-10,open,,,,limits from links that fall on a Sunday for early and dated and late tasks
+FN-11,open,,,,tasks with a ceiling and a deadline before or after it
+FN-12,open,,,,must start on a Saturday; links win
+FN-13,open,,,,as FN-12; dates win
+FN-14,open,,,,people who work all or part of a fixed-duration task
