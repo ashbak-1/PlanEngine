@@ -14,7 +14,8 @@ struct FinishLevellingRun: ~Copyable {
     private let options: LevelingOptions
     private let people: [Int]
     /// Each task's place among those that want the same time: 0 stays first.
-    private var rank: [Int] = []
+    private var rank: [Rank] = []
+    private typealias Rank = (Int, Int, Int, Int, Int, Int)
     private var rowsOf: [[Int]]
     private var rowsOfPerson: [[Int]]
     private var taskOf: [Int]
@@ -65,17 +66,15 @@ struct FinishLevellingRun: ~Copyable {
     /// Of two tasks the one stays that would have less slack left after going before the other
     /// (PL-53 to PL-56); alike, the one that starts earlier, has the lower priority or the lower row.
     private mutating func rankTasks() {
-        typealias Key = (Int, Int, Int, Int, Int, Int)
-        let tasks = project.tasks, time = schedule.clocks.projectTime, end = project.finishDate
+        rank = project.tasks.indices.map { place(of: $0, from: project.tasks[$0].start, to: project.tasks[$0].finish) }
+    }
+
+    private func place(of task: Int, from start: WallTime, to finish: WallTime) -> Rank {
+        let item = project.tasks[task], time = schedule.clocks.projectTime, end = project.finishDate
         func beforeEnd(_ t: WallTime) -> Int { t > end ? -time.workingMinutes(from: end, to: t) : time.workingMinutes(from: t, to: end) }
-        let order = tasks.indices.map { task -> Key in
-            let item = tasks[task]
-            guard options.order != .idOnly else { return (0, 0, 0, 0, 0, -task) }
-            return (options.order == .priorityStandard ? item.priority : 0, -rowsOf[task].count,
-                    item.totalSlack + beforeEnd(item.start) + beforeEnd(item.finish), item.start.minutes, item.priority, -task)
-        }
-        rank = Array(repeating: 0, count: tasks.count)
-        for (place, task) in tasks.indices.sorted(by: { order[$0] < order[$1] }).enumerated() { rank[task] = place }
+        guard options.order != .idOnly else { return (0, 0, 0, 0, 0, -task) }
+        return (options.order == .priorityStandard ? item.priority : 0, -rowsOf[task].count,
+                item.totalSlack + beforeEnd(start) + beforeEnd(finish), item.start.minutes, item.priority, -task)
     }
 
     mutating func run() {
@@ -168,6 +167,8 @@ struct FinishLevellingRun: ~Copyable {
         if moves[task] == 0 { report.delayedTasks.append(item.uid) }
         moves[task] += 1
         for other in 0..<schedule.count where gone[other] && !rowsOf[other].isEmpty { book(other) }
+        // The further it has gone, the more it gives way to those it meets there (PL-40, PL-41).
+        rank[task] = place(of: task, from: first, to: last)
         return true
     }
 
