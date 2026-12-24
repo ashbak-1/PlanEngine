@@ -1149,9 +1149,13 @@ those that give Project's results in the L, V and PL families and the random pla
     task under way and a manually scheduled one (PL-25). It also stops for what is done of a task that
     ranks worse, which stays where it is (PL-88, H-151 Task 8). One that clashes at its start is delayed
     whole (PL-12 Cai, H-046 Task 32). A task of fixed duration is never split: it goes past the
-    other's finish (H-057 Task 19, probably H-046 Task 27).
+    other's finish (H-057 Task 19, probably H-046 Task 27). Where the other is on another calendar that is
+    the end of its day, again and again until the rest fits (PL-103 to PL-105, H-151 Task 31), with
+    splitting on or off.
 
-Not settled **[verify]**: how two tasks on calendars of different day lengths compare (PL-51 P02, PL-63).
+Two tasks on calendars of different day lengths compare by the same sum (PL-95, PL-97: 44 pairs).
+Not settled **[verify]**: PL-51 P02 and PL-63; and with splitting on, where a task first stops beside two
+others of which one has a short day (PL-98 to PL-100).
 
 A task's delay is stored in elapsed days from its start before levelling.
 

@@ -467,3 +467,11 @@ PL-93,level,standard,0,10,a manual task that starts on a Sunday against one at w
 PL-94,level,standard,0,00,"a task that must give way, with a priority 1000 task after it"
 PL-95,level,standard,0,00,which of two tasks stays as one deadline moves by half days: different calendars
 PL-97,level,standard,0,00,which of two tasks stays as one deadline moves by half days: different calendars
+PL-98,level,id,0,10,a task that can be split beside one with a short day: does it use its break?
+PL-99,level,priority,0,10,a task that can be split beside one with a short day: does it use its break?
+PL-100,level,standard,0,10,a task that can be split beside one with a short day: does it use its break?
+PL-101,level,id,0,10,"ID order, splitting: a dated task against a higher row on another calendar, with a task after it"
+PL-102,level,id,0,10,"ID order, splitting: a dated task against a higher row on another calendar, with a task after it"
+PL-103,level,id,0,10,splitting on: a fixed duration beside one with a short day
+PL-104,level,priority,0,10,splitting on: a fixed duration beside one with a short day
+PL-105,level,standard,0,10,splitting on: a fixed duration beside one with a short day

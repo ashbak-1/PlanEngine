@@ -315,4 +315,26 @@ final class Run3LevelTests: XCTestCase {
             XCTAssertEqual(p.t(b).finish, finish)
         }
     }
+
+    /// PL-104: a task of fixed duration that gives way to one with a shorter day goes to the end of that day, and on
+    /// again only while it still clashes, also with splitting on.
+    func testAFixedDurationWaitsForTheEndOfAShortDay() {
+        for splits in [false, true] {
+            var a = 0, b = 0
+            var p = pats { p in
+                var week: [Weekday: DaySchedule] = [:]
+                for day in Weekday.allCases where day != .saturday && day != .sunday { week[day] = DaySchedule([WorkInterval(8, 0, 12, 0), WorkInterval(13, 0, 15, 0)]) }
+                p.calendars.append(ProjectCalendar(uid: 50, name: "Short day", week: week))
+                a = p.add("A", 1.25); b = p.add("B", 0.75)
+                p.edit(a) { $0.calendarUID = 50; $0.priority = 600 }
+                p.edit(b) { $0.type = .fixedDuration }
+                return [a, b]
+            }
+            p.reschedule()
+            p.levelResources(LevelingOptions(order: .priorityStandard, splitsTasks: splits))
+            XCTAssertEqual(p.t(a).finish, at(3, 12))
+            // Two hours on Monday, and the other four fit beside A on Tuesday.
+            XCTAssertEqual(p.t(b).start, at(2, 15))
+        }
+    }
 }

@@ -555,7 +555,7 @@ struct LevellingRun: ~Copyable {
                 for part in booking.parts(onDay: day) { out.append((part.from, part.to, part.to, booking.units)) }
                 continue
             }
-            let steady = options.splitsTasks || booking.profile == nil && booking.clock === clock && !onlyOverDay
+            let steady = booking.profile == nil && booking.clock === clock && !onlyOverDay
             out.append((from, to, steady ? booking.finish : to, booking.units))
         }
         return out
