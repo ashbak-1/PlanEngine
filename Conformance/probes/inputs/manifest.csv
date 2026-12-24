@@ -391,3 +391,140 @@ DF-37,open,,,,manual tasks put on a day off at several times: where the longer d
 DF-38,open,,,,from the start, dates win; an SS follower on a finish-no-earlier-than task by length, holding links and limit
 DF-39,open,,,,as DF-38 with links winning
 DF-40,open,,,,from the start, dates win; the milestone of the saved plan with everything together
+PL-69,level,standard,0,00,PL-68 with a deadline on one task of each clash
+PL-70,level,standard,0,00,PL-68 with a deadline on two tasks of each clash
+PL-71,level,standard,0,00,PL-68 with the plan finish as the deadline of every task: the same slack
+PL-72,level,standard,0,00,PL-68 with a deadline on all three tasks
+PL-73,level,standard,0,00,"PL-59 with its slack from tails, not deadlines"
+PL-74,level,standard,0,00,"a mover lands where another task starts: by lag, link or date, with and without deadlines"
+PL-75,level,priority,0,00,"PL-74 in Priority order, the task that stays at priority 600"
+PL-76,level,priority,0,00,"PL-74 in Priority order, the task that stays at priority 1000"
+PL-77,level,standard,0,00,"the same with parts of days, and with X starting a little after the landing"
+PL-78,level,standard,0,00,who goes first where two moved tasks wait for the same finish
+PL-79,level,standard,0,00,PL-74 with tasks that something follows
+PL-80,level,standard,0,00,PL-78 with tasks that something follows
+PL-81,level,standard,0,00,PL-77 with tasks that something follows
+PL-82,level,standard,0,00,16 random clashes of four tasks that nothing follows
+PL-83,level,standard,0,00,"16 random clashes of four tasks, each with a task after it"
+PL-84,level,id,0,00,"ID order: a latest date passed, met or ahead against a higher row; dates win 1"
+PL-85,level,id,0,10,"ID order: a latest date passed, met or ahead against a higher row; dates win 1"
+PL-86,level,id,0,00,"ID order: a latest date passed, met or ahead against a higher row; dates win 0"
+PL-87,level,id,0,10,"ID order: a latest date passed, met or ahead against a higher row; dates win 0"
+PL-88,percent,13 10% B low B,10,,the done part of a task beside one that starts before it or with it
+PL-88,percent,13 10% B high B,10,,
+PL-88,percent,13 25% B low B,25,,
+PL-88,percent,13 25% B high B,25,,
+PL-88,percent,13 50% B low B,50,,
+PL-88,percent,13 50% B high B,50,,
+PL-88,percent,10 10% B low B,10,,
+PL-88,percent,10 10% B high B,10,,
+PL-88,percent,08 10% B low B,10,,
+PL-88,percent,08 10% B high B,10,,
+PL-88,percent,08 50% B low B,50,,
+PL-88,percent,08 50% B high B,50,,
+PL-88,percent,Tue 10% B low B,10,,
+PL-88,percent,Tue 10% B high B,10,,
+PL-88,percent,Tue 08 25% B low B,25,,
+PL-88,percent,Tue 08 25% B high B,25,,
+PL-88,level,id,0,10,
+PL-89,percent,13 10% B low B,10,,the done part of a task beside one that starts before it or with it
+PL-89,percent,13 10% B high B,10,,
+PL-89,percent,13 25% B low B,25,,
+PL-89,percent,13 25% B high B,25,,
+PL-89,percent,13 50% B low B,50,,
+PL-89,percent,13 50% B high B,50,,
+PL-89,percent,10 10% B low B,10,,
+PL-89,percent,10 10% B high B,10,,
+PL-89,percent,08 10% B low B,10,,
+PL-89,percent,08 10% B high B,10,,
+PL-89,percent,08 50% B low B,50,,
+PL-89,percent,08 50% B high B,50,,
+PL-89,percent,Tue 10% B low B,10,,
+PL-89,percent,Tue 10% B high B,10,,
+PL-89,percent,Tue 08 25% B low B,25,,
+PL-89,percent,Tue 08 25% B high B,25,,
+PL-89,level,id,0,00,
+PL-90,percent,13 10% B low B,10,,the done part of a task beside one that starts before it or with it
+PL-90,percent,13 10% B high B,10,,
+PL-90,percent,13 25% B low B,25,,
+PL-90,percent,13 25% B high B,25,,
+PL-90,percent,13 50% B low B,50,,
+PL-90,percent,13 50% B high B,50,,
+PL-90,percent,10 10% B low B,10,,
+PL-90,percent,10 10% B high B,10,,
+PL-90,percent,08 10% B low B,10,,
+PL-90,percent,08 10% B high B,10,,
+PL-90,percent,08 50% B low B,50,,
+PL-90,percent,08 50% B high B,50,,
+PL-90,percent,Tue 10% B low B,10,,
+PL-90,percent,Tue 10% B high B,10,,
+PL-90,percent,Tue 08 25% B low B,25,,
+PL-90,percent,Tue 08 25% B high B,25,,
+PL-90,level,standard,0,10,
+PL-91,level,id,0,00,a manual task that starts on a Sunday against one at work on Monday
+PL-92,level,id,1,10,a manual task that starts on a Sunday against one at work on Monday
+PL-93,level,standard,0,10,a manual task that starts on a Sunday against one at work on Monday
+PL-94,level,standard,0,00,"a task that must give way, with a priority 1000 task after it"
+PL-95,level,standard,0,00,which of two tasks stays as one deadline moves by half days: different calendars
+PL-97,level,standard,0,00,which of two tasks stays as one deadline moves by half days: different calendars
+PL-98,level,id,0,10,a task that can be split beside one with a short day: does it use its break?
+PL-99,level,priority,0,10,a task that can be split beside one with a short day: does it use its break?
+PL-100,level,standard,0,10,a task that can be split beside one with a short day: does it use its break?
+PL-101,level,id,0,10,"ID order, splitting: a dated task against a higher row on another calendar, with a task after it"
+PL-102,level,id,0,10,"ID order, splitting: a dated task against a higher row on another calendar, with a task after it"
+PL-103,level,id,0,10,splitting on: a fixed duration beside one with a short day
+PL-104,level,priority,0,10,splitting on: a fixed duration beside one with a short day
+PL-105,level,standard,0,10,splitting on: a fixed duration beside one with a short day
+PL-106,percent,0.5 1d +0 F,100,,a finished task beside one that starts before it or with it
+PL-106,percent,0.5 1d +0.5 F,100,,
+PL-106,percent,0.5 1d +1 F,100,,
+PL-106,percent,0.5 1d +1.75 F,100,,
+PL-106,percent,0.5 3d +0 F,100,,
+PL-106,percent,0.5 3d +0.5 F,100,,
+PL-106,percent,0.5 3d +1 F,100,,
+PL-106,percent,0.5 3d +1.75 F,100,,
+PL-106,percent,1 1d +0 F,100,,
+PL-106,percent,1 1d +0.5 F,100,,
+PL-106,percent,1 1d +1 F,100,,
+PL-106,percent,1 1d +1.75 F,100,,
+PL-106,percent,1 3d +0 F,100,,
+PL-106,percent,1 3d +0.5 F,100,,
+PL-106,percent,1 3d +1 F,100,,
+PL-106,percent,1 3d +1.75 F,100,,
+PL-106,level,standard,0,00,
+PL-107,percent,0.5 1d +0 F,100,,a finished task beside one that starts before it or with it
+PL-107,percent,0.5 1d +0.5 F,100,,
+PL-107,percent,0.5 1d +1 F,100,,
+PL-107,percent,0.5 1d +1.75 F,100,,
+PL-107,percent,0.5 3d +0 F,100,,
+PL-107,percent,0.5 3d +0.5 F,100,,
+PL-107,percent,0.5 3d +1 F,100,,
+PL-107,percent,0.5 3d +1.75 F,100,,
+PL-107,percent,1 1d +0 F,100,,
+PL-107,percent,1 1d +0.5 F,100,,
+PL-107,percent,1 1d +1 F,100,,
+PL-107,percent,1 1d +1.75 F,100,,
+PL-107,percent,1 3d +0 F,100,,
+PL-107,percent,1 3d +0.5 F,100,,
+PL-107,percent,1 3d +1 F,100,,
+PL-107,percent,1 3d +1.75 F,100,,
+PL-107,level,id,0,00,
+PL-108,percent,0.5 1d +0 F,100,,a finished task beside one that starts before it or with it
+PL-108,percent,0.5 1d +0.5 F,100,,
+PL-108,percent,0.5 1d +1 F,100,,
+PL-108,percent,0.5 1d +1.75 F,100,,
+PL-108,percent,0.5 3d +0 F,100,,
+PL-108,percent,0.5 3d +0.5 F,100,,
+PL-108,percent,0.5 3d +1 F,100,,
+PL-108,percent,0.5 3d +1.75 F,100,,
+PL-108,percent,1 1d +0 F,100,,
+PL-108,percent,1 1d +0.5 F,100,,
+PL-108,percent,1 1d +1 F,100,,
+PL-108,percent,1 1d +1.75 F,100,,
+PL-108,percent,1 3d +0 F,100,,
+PL-108,percent,1 3d +0.5 F,100,,
+PL-108,percent,1 3d +1 F,100,,
+PL-108,percent,1 3d +1.75 F,100,,
+PL-108,level,standard,0,10,
+PL-109,level,standard,0,00,"a delayed task whose predecessor is delayed later, by link type"
+PL-110,level,id,0,00,"a delayed task whose predecessor is delayed later, by link type"
