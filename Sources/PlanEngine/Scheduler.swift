@@ -5,7 +5,10 @@
 public enum Scheduler {
     /// Recalculates every task's dates, slack and critical flag, the summaries,
     /// the assignments, costs and resource loads, and the project's start or finish.
-    public static func schedule(_ project: inout Project) {
+    public static func schedule(_ project: inout Project) { _ = scheduled(&project) }
+
+    /// The same, giving back the passes it made: levelling goes on from them.
+    static func scheduled(_ project: inout Project) -> SchedulingRun {
         project.normalizeOutline()
         finishLinksIntoSummariesBecomeFinishToStart(&project)
         fitDurationsToAssignments(&project)
@@ -14,6 +17,7 @@ public enum Scheduler {
         run.apply(to: &project)
         EarnedValueCalculator.apply(to: &project, clocks: run.clocks)
         FormulaCalculator.apply(to: &project)
+        return run
     }
 }
 
@@ -1019,21 +1023,41 @@ struct SchedulingRun: ~Copyable {
     }
 
     mutating func backwardPass() {
-        for task in 0..<count {
-            rollupFinishCeiling[task] = projectFinish
-            rollupScheduledCeiling[task] = projectFinish
-            rollupDateCeiling[task] = projectFinish
-            lateStart[task] = earlyStart[task]
-            lateFinish[task] = projectFinish
+        var all: [Bool] = []
+        backwardPass(over: &all, sources: [])
+    }
+
+    /// With `stale`, only over the nodes marked in it and what they change; it comes back with every node gone over.
+    mutating func backwardPass(over stale: inout [Bool], sources: [[Int]]) {
+        let isPartial = !stale.isEmpty
+        if !isPartial {
+            for task in 0..<count {
+                rollupFinishCeiling[task] = projectFinish
+                rollupScheduledCeiling[task] = projectFinish
+                rollupDateCeiling[task] = projectFinish
+                lateStart[task] = earlyStart[task]
+                lateFinish[task] = projectFinish
+            }
         }
         let multiple = project.multipleCriticalPaths && project.scheduleFromStart
         let fromFinish = !project.scheduleFromStart && !placingFromFinish
-        if fromFinish && !project.honorConstraints { hasRoom = Array(repeating: false, count: count) }
+        if fromFinish && !project.honorConstraints && !isPartial { hasRoom = Array(repeating: false, count: count) }
         for node in order.reversed() {
+            if isPartial && !stale[node] { continue }
+            let isTask = node < count && !isSummary[node]
+            let was = isPartial && isTask ? (scheduledStart[node], scheduledFinish[node], lateStart[node], lateFinish[node]) : nil
             defer {
-                if fromFinish && node < count && !isSummary[node] {
+                var changed = was == nil
+                if fromFinish && isTask {
                     placeFromFinish(node)
-                    if !hasRoom.isEmpty { hasRoom[node] = isOpen(node) && (lateStart[node] > earlyStart[node] || leadsToRoom(node)) }
+                    if !hasRoom.isEmpty {
+                        let had = hasRoom[node]
+                        hasRoom[node] = isOpen(node) && (lateStart[node] > earlyStart[node] || leadsToRoom(node))
+                        changed = changed || had != hasRoom[node]
+                    }
+                }
+                if isPartial, changed || was! != (scheduledStart[node], scheduledFinish[node], lateStart[node], lateFinish[node]) {
+                    for source in sources[node] { stale[source] = true }
                 }
             }
             if node < count && isSummary[node] {
@@ -1401,6 +1425,11 @@ struct SchedulingRun: ~Copyable {
         }
         scheduledStart[task] = at
         scheduledFinish[task] = at == earlyStart[task] ? startedFinish[task] ?? earlyFinish[task] : finish(of: task, from: at)
+        if delays[task].minutes < 0 {
+            // Levelling moved it earlier, by so much time before its finish (PL-40, PL-53).
+            scheduledStart[task] = start(of: task, toFinishAt: scheduledFinish[task].adding(minutes: delays[task].minutes))
+            scheduledFinish[task] = finish(of: task, from: scheduledStart[task])
+        }
     }
 
     /// A late As Soon As Possible task with a deadline and links of its own, which nothing follows, stays at its
@@ -1523,6 +1552,15 @@ struct SchedulingRun: ~Copyable {
     }
 
     mutating func run() {
+        passes()
+        if !project.scheduleFromStart { scheduleFromFinish() }
+        if clocks.projectTime.anyFellBack || taskClock.contains(where: { $0.fellBack }) {
+            warnings.append(PlanWarning("A calendar has no working time for ten years or more; dates on it were counted as 24 hours a day."))
+        }
+    }
+
+    /// The forward and backward passes. From the finish, each task's place is then in `scheduledStart` and `scheduledFinish`.
+    mutating func passes() {
         buildOrder()
         if project.scheduleFromStart {
             planStart = project.startDate
@@ -1552,10 +1590,6 @@ struct SchedulingRun: ~Copyable {
             if !project.honorConstraints { heldLate = Array(repeating: false, count: count) }
             forwardPass()
             backwardPass()
-            scheduleFromFinish()
-        }
-        if clocks.projectTime.anyFellBack || taskClock.contains(where: { $0.fellBack }) {
-            warnings.append(PlanWarning("A calendar has no working time for ten years or more; dates on it were counted as 24 hours a day."))
         }
     }
 
