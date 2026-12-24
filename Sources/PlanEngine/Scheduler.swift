@@ -1012,6 +1012,7 @@ struct SchedulingRun: ~Copyable {
             let needed = givesWay && !hasRoom.isEmpty && item.constraint.date != nil && item.actualStart == nil
                 && item.constraint.kind != .startNoLaterThan && item.constraint.kind != .finishNoLaterThan
             let staysPut = needed && leadsToRoom(task)
+            let fixed = givesWay && project.honorConstraints && (item.constraint.kind == .mustStartOn || item.constraint.kind == .mustFinishOn)
             if let p = parent[task] { finishCeiling = givesWay ? rollupScheduledCeiling[p] : rollupFinishCeiling[p] }
             var scheduledCeiling = parent[task].map { rollupScheduledCeiling[$0] } ?? projectFinish
             var dateCeiling = parent[task].map { rollupDateCeiling[$0] } ?? projectFinish
@@ -1058,8 +1059,8 @@ struct SchedulingRun: ~Copyable {
                 let open = fromFinish && next.actualStart == nil && (isSummary[succ] || next.constraint.kind != .asSoonAsPossible)
                 let asked = needed && isOpen(succ)
                 let givesWay = givesWay && !asked
-                let succStart = asked && staysPut ? earlyStart[succ] : givesWay ? scheduledStart[succ] : open ? openLateStart[succ] : late && !(isSummary[succ] && next.actualStart != nil) ? max(lateStart[succ], earlyStart[succ]) : lateStart[succ]
-                let succFinish = asked && staysPut ? earlyFinish[succ] : givesWay ? scheduledFinish[succ] : open ? openLateFinish[succ] : late ? max(lateFinish[succ], earlyFinish[succ])
+                let succStart = asked && staysPut ? earlyStart[succ] : fixed ? min(scheduledStart[succ], lateStart[succ]) : givesWay ? scheduledStart[succ] : open ? openLateStart[succ] : late && !(isSummary[succ] && next.actualStart != nil) ? max(lateStart[succ], earlyStart[succ]) : lateStart[succ]
+                let succFinish = asked && staysPut ? earlyFinish[succ] : fixed ? min(scheduledFinish[succ], lateFinish[succ]) : givesWay ? scheduledFinish[succ] : open ? openLateFinish[succ] : late ? max(lateFinish[succ], earlyFinish[succ])
                     // A started one's as it is shown, when it is already late (H-029 Task 12, H-053 Task 1, H-061 Task 1, H-065 Task 3).
                     : shownLateFinish(succ)
                 if fromFinish && node >= count {
@@ -1299,9 +1300,16 @@ struct SchedulingRun: ~Copyable {
         let item = facts[task]
         var at = earlyStart[task]
         if item.actualStart == nil && item.actualFinish == nil && !item.isManual && !isInactive[task],
-           item.constraint.kind != .asSoonAsPossible || lateStart[task] < at { at = lateStart[task] }
+           item.constraint.kind != .asSoonAsPossible || lateStart[task] < at && !keepsEarlyDates(task) { at = lateStart[task] }
         scheduledStart[task] = at
         scheduledFinish[task] = at == earlyStart[task] ? earlyFinish[task] : finish(of: task, from: at)
+    }
+
+    /// A late As Soon As Possible task with a deadline and links of its own, which nothing follows, stays at its
+    /// early dates (SPEC 6.11).
+    private func keepsEarlyDates(_ task: Int) -> Bool {
+        facts[task].deadline != nil && outgoing[task].allSatisfy(ignoredLinks.contains)
+            && incoming[task].contains { !ignoredLinks.contains($0) && !isInactive[links[$0].pred] }
     }
 
     /// Moves every task to where a plan scheduled from its finish has it; Early Start and
@@ -1312,6 +1320,13 @@ struct SchedulingRun: ~Copyable {
             let task = node - count
             var first: WallTime? = nil, last: WallTime? = nil
             for kid in rollupChildren(task) {
+                if !isSummary[kid] && scheduledStart[kid] > lateStart[kid] && isOpen(kid)
+                    && keepsEarlyDates(kid) {
+                    // A summary counts one kept at its early dates by its late ones (PM-21 to PM-24, DF-01 to DF-04).
+                    first = SchedulingRun.earlier(first, lateStart[kid])
+                    last = SchedulingRun.later(last, lateFinish[kid])
+                    continue
+                }
                 let early = countsEarly(kid)
                 first = SchedulingRun.earlier(first, early ? earlyStart[kid] : scheduledStart[kid])
                 last = SchedulingRun.later(last, early ? earlyFinish[kid] : scheduledFinish[kid])

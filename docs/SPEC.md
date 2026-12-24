@@ -837,6 +837,10 @@ assignments) are working minutes after the task's start on the assignment's cale
    others and started ones do, and without any it stays on its date (DF-13, DF-22 Visits 2, 5, 6 and 8, DF-25
    Visits 8 to 11, DF-09, DF-17 and DF-24 Begun; H-010 Task 10, H-021 Task 1, H-092). Where dates win it stays, and its
    total slack is what its successors ask less what it has (DF-14, DF-23: nine tasks).
+   A late ASAP task with a deadline and a link of its own that nothing follows stays at its early dates,
+   whether links or dates win (PM-21 to PM-24, PM-39, PM-40, DF-01 to DF-04, DF-13, DF-14, DF-22, DF-23, DF-25
+   Last 13: 20 tasks); with a successor, or with only its summary's link, it goes to its late ones (DF-01 Date,
+   DF-13 Followed, H-021 Task 2, H-096 Task 4, H-100 Task 13). Its summary and what it follows go by its late dates.
 7. A summary spans its subtasks where they are put, whether or not they follow anything (PM-22,
    PM-24, PM-31 to PM-35). An ASAP subtask counts with its early dates instead when it was put
    before the start that an FS or SS link, its own or on a summary above it, allows from where the

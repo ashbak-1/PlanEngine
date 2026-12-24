@@ -474,4 +474,29 @@ final class Run3DatesTests: XCTestCase {
         XCTAssertEqual(kept.0, at(16, 8))
         XCTAssertEqual(kept.1, -40 * 60)
     }
+
+    /// DF-01 to DF-04, DF-13, PM-21 to PM-24: from the finish, a late task with a deadline and a link of its own that
+    /// nothing follows stays at its early dates; its summary counts its late ones, and what it follows is as late as before.
+    func testALateTaskWithADeadlineAtTheEndStaysEarlyFromTheFinish() {
+        for honour in [false, true] {
+            for followed in [false, true] {
+                var visit = 0, phase = 0, build = 0
+                let p = plan { p in
+                    p.scheduleFromStart = false
+                    p.honorConstraints = honour
+                    p.finishDate = at(27, 17)
+                    visit = p.add("Visit", 2)
+                    p.edit(visit) { $0.constraint = Constraint(.mustStartOn, date: at(16, 8)) }
+                    phase = p.add("Phase", 1)
+                    build = p.add("Build", 2, level: 2, after: [visit])
+                    p.edit(build) { $0.deadline = at(12, 17) }
+                    if followed { p.add("Next", 1, after: [build]) }
+                }
+                XCTAssertEqual(p.t(build).start, followed ? at(11, 8) : at(18, 8))
+                XCTAssertEqual(p.t(build).lateStart, at(11, 8))
+                XCTAssertEqual(p.t(visit).totalSlack, followed && !honour ? 0 : -40 * 60)
+                if !followed { XCTAssertEqual(p.t(phase).start, at(11, 8)) }
+            }
+        }
+    }
 }
