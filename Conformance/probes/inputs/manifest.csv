@@ -406,3 +406,64 @@ PL-80,level,standard,0,00,PL-78 with tasks that something follows
 PL-81,level,standard,0,00,PL-77 with tasks that something follows
 PL-82,level,standard,0,00,16 random clashes of four tasks that nothing follows
 PL-83,level,standard,0,00,"16 random clashes of four tasks, each with a task after it"
+PL-84,level,id,0,00,"ID order: a latest date passed, met or ahead against a higher row; dates win 1"
+PL-85,level,id,0,10,"ID order: a latest date passed, met or ahead against a higher row; dates win 1"
+PL-86,level,id,0,00,"ID order: a latest date passed, met or ahead against a higher row; dates win 0"
+PL-87,level,id,0,10,"ID order: a latest date passed, met or ahead against a higher row; dates win 0"
+PL-88,percent,13 10% B low B,10,,the done part of a task beside one that starts before it or with it
+PL-88,percent,13 10% B high B,10,,
+PL-88,percent,13 25% B low B,25,,
+PL-88,percent,13 25% B high B,25,,
+PL-88,percent,13 50% B low B,50,,
+PL-88,percent,13 50% B high B,50,,
+PL-88,percent,10 10% B low B,10,,
+PL-88,percent,10 10% B high B,10,,
+PL-88,percent,08 10% B low B,10,,
+PL-88,percent,08 10% B high B,10,,
+PL-88,percent,08 50% B low B,50,,
+PL-88,percent,08 50% B high B,50,,
+PL-88,percent,Tue 10% B low B,10,,
+PL-88,percent,Tue 10% B high B,10,,
+PL-88,percent,Tue 08 25% B low B,25,,
+PL-88,percent,Tue 08 25% B high B,25,,
+PL-88,level,id,0,10,
+PL-89,percent,13 10% B low B,10,,the done part of a task beside one that starts before it or with it
+PL-89,percent,13 10% B high B,10,,
+PL-89,percent,13 25% B low B,25,,
+PL-89,percent,13 25% B high B,25,,
+PL-89,percent,13 50% B low B,50,,
+PL-89,percent,13 50% B high B,50,,
+PL-89,percent,10 10% B low B,10,,
+PL-89,percent,10 10% B high B,10,,
+PL-89,percent,08 10% B low B,10,,
+PL-89,percent,08 10% B high B,10,,
+PL-89,percent,08 50% B low B,50,,
+PL-89,percent,08 50% B high B,50,,
+PL-89,percent,Tue 10% B low B,10,,
+PL-89,percent,Tue 10% B high B,10,,
+PL-89,percent,Tue 08 25% B low B,25,,
+PL-89,percent,Tue 08 25% B high B,25,,
+PL-89,level,id,0,00,
+PL-90,percent,13 10% B low B,10,,the done part of a task beside one that starts before it or with it
+PL-90,percent,13 10% B high B,10,,
+PL-90,percent,13 25% B low B,25,,
+PL-90,percent,13 25% B high B,25,,
+PL-90,percent,13 50% B low B,50,,
+PL-90,percent,13 50% B high B,50,,
+PL-90,percent,10 10% B low B,10,,
+PL-90,percent,10 10% B high B,10,,
+PL-90,percent,08 10% B low B,10,,
+PL-90,percent,08 10% B high B,10,,
+PL-90,percent,08 50% B low B,50,,
+PL-90,percent,08 50% B high B,50,,
+PL-90,percent,Tue 10% B low B,10,,
+PL-90,percent,Tue 10% B high B,10,,
+PL-90,percent,Tue 08 25% B low B,25,,
+PL-90,percent,Tue 08 25% B high B,25,,
+PL-90,level,standard,0,10,
+PL-91,level,id,0,00,a manual task that starts on a Sunday against one at work on Monday
+PL-92,level,id,1,10,a manual task that starts on a Sunday against one at work on Monday
+PL-93,level,standard,0,10,a manual task that starts on a Sunday against one at work on Monday
+PL-94,level,standard,0,00,"a task that must give way, with a priority 1000 task after it"
+PL-95,level,standard,0,00,which of two tasks stays as one deadline moves by half days: different calendars
+PL-97,level,standard,0,00,which of two tasks stays as one deadline moves by half days: different calendars
