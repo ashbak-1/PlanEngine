@@ -329,6 +329,7 @@ final class Run3DatesTests: XCTestCase {
     }
 
     /// DF-07: from the finish, an SS link from a summary doesn't make the subtasks after it count early.
+    /// Neither subtask has room, as in DF-07: one that had would make the other count early (SPEC 6.11 point 6).
     func testAnSSLinkFromASummaryLeavesSubtasksWhereTheyWerePut() {
         var next = 0, long = 0
         let p = plan { p in
@@ -342,7 +343,7 @@ final class Run3DatesTests: XCTestCase {
             p.edit(late) { $0.constraint = Constraint(.finishNoLaterThan, date: at(20, 17)) }
             next = p.add("Next", 1)
             p.edit(next) { $0.predecessors = [Dependency(predecessorUID: stage, type: .startToStart)] }
-            p.add("Mid", 6, level: 2)
+            p.add("Mid", 8, level: 2)
             long = p.add("Long", 10, level: 2)
         }
         XCTAssertEqual(p.t(long).start, at(16, 8))

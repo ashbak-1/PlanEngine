@@ -528,3 +528,53 @@ PL-108,percent,1 3d +1.75 F,100,,
 PL-108,level,standard,0,10,
 PL-109,level,standard,0,00,"a delayed task whose predecessor is delayed later, by link type"
 PL-110,level,id,0,00,"a delayed task whose predecessor is delayed later, by link type"
+FN-01,open,,,,late subtasks after a fixed task; four kinds of follower
+FN-02,open,,,,late subtasks after a late task; four kinds of follower
+FN-03,open,,,,as FN-01 with the link on the phase
+FN-04,open,,,,as FN-02 with the link on the phase
+FN-05,open,,,,tasks on their date; followers held by them only or by a later task as well; links win
+FN-06,open,,,,as FN-05; dates win
+FN-07,open,,,,a follower fixed after the plan's finish; each link type
+FN-08,open,,,,several critical paths; chains and loose tasks
+FN-09,open,,,,as FN-08 with one critical path
+FN-10,open,,,,limits from links that fall on a Sunday for early and dated and late tasks
+FN-11,open,,,,tasks with a ceiling and a deadline before or after it
+FN-12,open,,,,must start on a Saturday; links win
+FN-13,open,,,,as FN-12; dates win
+FN-14,open,,,,people who work all or part of a fixed-duration task
+FN-15,open,,,,late subtasks with a dated or ALAP or ASAP follower that a fixed task limits
+FN-28,open,,,,H-077: the counted subtask and its three followers
+FN-29,open,,,,H-077: only the dated follower
+FN-30,percent,Begun,10,,followers held by a started task: how late do the tasks before them go
+FN-31,percent,Begun,10,,as FN-30 through groups
+FN-32,percent,Begun,10,,as FN-31 with a started subtask in each group
+FN-32,percent,ASAP started,50,,
+FN-32,percent,SNET started,50,,
+FN-32,percent,FNLT started,50,,
+FN-32,percent,MSO started,50,,
+FN-33,percent,ALAP begun,50,,started tasks that only an SS follower held early, with a later FS follower
+FN-33,percent,ASAP begun,50,,
+FN-33,percent,SNET begun,50,,
+FN-33,percent,SNLT begun,50,,
+FN-33,percent,FNLT begun,50,,
+FN-33,percent,FNET begun,50,,
+FN-34,percent,ALAP begun,50,,started tasks that only an SS follower held early
+FN-34,percent,ASAP begun,50,,
+FN-34,percent,SNET begun,50,,
+FN-34,percent,SNLT begun,50,,
+FN-34,percent,FNLT begun,50,,
+FN-34,percent,FNET begun,50,,
+FN-35,open,,,,deadlines before, on and after the plan's finish on late tasks
+FN-36,open,,,,as FN-35; dates win
+FN-37,open,,,,late tasks with a deadline after an FS or SS link, alone or in a group
+FN-38,open,,,,as FN-37 with several critical paths
+FN-39,percent,ALAP FS begun,50,,what is left of started tasks before a follower that has room
+FN-39,percent,ALAP FF begun,50,,
+FN-39,percent,SNLT FS begun,50,,
+FN-39,percent,SNLT FF begun,50,,
+FN-39,percent,MSO FS begun,50,,
+FN-39,percent,MSO FF begun,50,,
+FN-40,percent,Fixed duration,50,,what is left of started tasks: fixed duration, elapsed, two people
+FN-40,percent,Elapsed,50,,
+FN-40,percent,Two people,50,,
+FN-40,percent,Fixed with one,50,,
