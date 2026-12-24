@@ -19,6 +19,6 @@ Written by `Tools/conformance/generate.py`; do not edit.
 | P | 3 | two inserted plans each |
 | T | 9 | progress ahead of its predecessors |
 | G | 10 | rules seen in real plans |
-| H | 200 | hold-out random plans |
+| H | 300 | hold-out random plans |
 
-Total: 447 cases.
+Total: 547 cases.

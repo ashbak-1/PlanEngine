@@ -593,3 +593,6 @@ DF-52,open,,,,as DF-50 with several critical paths
 DF-53,open,,,,as DF-52 with links winning
 DF-54,open,,,,from the finish, dates win; a finish-no-earlier-than task at the top and in phases with SS and SF followers
 DF-55,open,,,,as DF-54 with links winning
+PL-111,level,priority,0,00,"where a moved task lands beside one that finishes part way through a day, by calendar and units; splitting 0"
+PL-112,level,priority,0,00,"where a moved task lands beside one that finishes part way through a day, by calendar and units; splitting 0"
+PL-113,level,priority,0,10,"where a moved task lands beside one that finishes part way through a day, by calendar and units; splitting 1"
