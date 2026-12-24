@@ -1,0 +1,15 @@
+case,task,why
+# Manually scheduled tasks Microsoft Project opened at the plan's start instead of the start the
+# input gives, because a person is assigned to them (run 3, macro 2g: all 10 such tasks lost their
+# start; all 25 without a person kept it). The comparison opens them the same way. Macro 2h puts
+# the start back, so a line comes out when its case has been run again.
+H-002,Task 9,manual start lost
+H-003,Task 38,manual start lost
+H-003,Task 44,manual start lost
+H-006,Task 10,manual start lost
+H-008,Task 12,manual start lost
+H-009,Task 11,manual start lost
+H-015,Task 5,manual start lost
+H-018,Task 24,manual start lost
+H-019,Task 20,manual start lost
+H-020,Task 36,manual start lost
