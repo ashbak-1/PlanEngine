@@ -600,6 +600,8 @@ ALAP: after the first forward and backward pass, each ALAP leaf task is pinned a
 late start and both passes run again, so its successors follow it. It goes on showing the
 early dates of the first round (X-012 Task 35) and gives way to its successors where they
 are scheduled, never to slack they have already lost (X-007 Task 2, X-010 Task 5).
+A summary that has started holds it by its late start all the same, also when that is
+before the summary's start (SS: H-019 Task 2, H-032 Tasks 2 and 9; FS: H-094 Task 2, H-046 Task 13).
 
 A deadline limits the late finish: LF ≤ deadline. It never moves the task.
 

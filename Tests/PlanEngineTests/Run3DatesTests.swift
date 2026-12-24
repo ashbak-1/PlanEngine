@@ -243,6 +243,25 @@ final class Run3DatesTests: XCTestCase {
         }
     }
 
+    /// H-032 Tasks 2 and 9, H-094 Task 2: an As Late As Possible task is late for a summary that is late and has started.
+    /// X-010 Task 5: for one that hasn't, it never is.
+    func testAStartedLateSummaryMakesAnAsLateAsPossibleTaskLate() {
+        for started in [false, true] {
+            var late = 0
+            let p = plan { p in
+                late = p.add("Late", 2)
+                p.edit(late) { $0.constraint = Constraint(.asLateAsPossible) }
+                p.add("Phase", 1, after: [late])
+                let first = p.add("First", 5, level: 2)
+                p.edit(first) { $0.deadline = at(6, 17) }
+                let other = p.add("Other", 5, level: 2)
+                if started { p.setPercentComplete(other, 20) }
+            }
+            XCTAssertEqual(p.t(late).start, at(2, 8))
+            XCTAssertEqual(p.t(late).totalSlack, started ? -2 * 480 : 0)
+        }
+    }
+
     /// PM-31: from the finish, a summary starts where its late subtask was put, also when that follows nothing
     /// itself. H-069 Task 2 (dates win, so Visit stays): put before the summary's link allows, it counts early.
     func testASummaryFromTheFinishCountsALateSubtaskWhereItWasPut() {

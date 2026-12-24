@@ -993,6 +993,7 @@ struct SchedulingRun: ~Copyable {
             let started = item.actualStart != nil
             // An As Late As Possible task gives way to its successors as they are
             // scheduled, never to slack they have already lost (X-007 Task 2, X-010 Task 5).
+            // A started summary's late start holds it all the same (H-019 Task 2, H-032 Tasks 2 and 9, H-094 Task 2).
             let late = item.constraint.kind == .asLateAsPossible && !isSummary[task] && !placingFromFinish
             for linkIndex in outgoing[task] where !ignoredLinks.contains(linkIndex) {
                 let entry = links[linkIndex]
@@ -1018,7 +1019,7 @@ struct SchedulingRun: ~Copyable {
                 let lag = lagMinutes(entry.link, predecessor: task, seenBySuccessor: false)
                 // The others have as long as those have, not where they are scheduled (H-001 Tasks 7, 9, 14, 16, 17 and 20).
                 let open = fromFinish && next.actualStart == nil && (isSummary[succ] || next.constraint.kind != .asSoonAsPossible)
-                let succStart = givesWay ? scheduledStart[succ] : open ? openLateStart[succ] : late ? max(lateStart[succ], earlyStart[succ]) : lateStart[succ]
+                let succStart = givesWay ? scheduledStart[succ] : open ? openLateStart[succ] : late && !(isSummary[succ] && next.actualStart != nil) ? max(lateStart[succ], earlyStart[succ]) : lateStart[succ]
                 let succFinish = givesWay ? scheduledFinish[succ] : open ? openLateFinish[succ] : late ? max(lateFinish[succ], earlyFinish[succ])
                     // A started one's as it is shown, when it is already late (H-029 Task 12, H-053 Task 1, H-061 Task 1, H-065 Task 3).
                     : shownLateFinish(succ)
