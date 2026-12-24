@@ -1187,7 +1187,7 @@ struct SchedulingRun: ~Copyable {
                 let open = fromFinish && next.actualStart == nil && (isSummary[succ] || next.constraint.kind != .asSoonAsPossible)
                 let asked = needed && isOpen(succ)
                 let givesWay = givesWay && !asked
-                let staysPut = staysPut || asked && isOnDate(task) && !drives(entry.link, from: task, to: succ)
+                let staysPut = staysPut || asked && isOnDate(task) && !keepsEarlyDates(succ) && !drives(entry.link, from: task, to: succ)
                 let succStart = asked && staysPut ? earlyStart[succ] : fixed ? min(scheduledStart[succ], lateStart[succ]) : givesWay ? scheduledStart[succ] : open ? openLateStart[succ] : late && !(isSummary[succ] && next.actualStart != nil) ? max(lateStart[succ], earlyStart[succ]) : lateStart[succ]
                 let succFinish = asked && staysPut ? earlyFinish[succ] : fixed ? min(scheduledFinish[succ], lateFinish[succ]) : givesWay ? scheduledFinish[succ] : open ? openLateFinish[succ] : late ? max(lateFinish[succ], earlyFinish[succ])
                     // A started one's as it is shown, when it is already late (H-029 Task 12, H-053 Task 1, H-061 Task 1, H-065 Task 3).
@@ -1252,7 +1252,7 @@ struct SchedulingRun: ~Copyable {
                     }
                     // From the finish, a task put where its successors allow starts in working time for an SS one, and at the very
                     // time for an SF one (H-024 Task 11, H-158 Tasks 2 and 5; H-022 Task 7).
-                    if fromFinish && item.constraint.kind != .asSoonAsPossible && entry.link.type == .startToStart { limit = normalizedStart(of: task, limit) }
+                    if fromFinish && item.constraint.kind != .asSoonAsPossible && entry.link.type == .startToStart && lag != 0 && !entry.link.lag.isElapsed { limit = normalizedStart(of: task, limit) }
                     startCeiling = SchedulingRun.earlier(startCeiling, limit)
                 }
             }
@@ -1758,8 +1758,9 @@ struct SchedulingRun: ~Copyable {
             if !project.scheduleFromStart {
                 // Nor can it move past its own late finish (S-013 Task B).
                 free = min(free ?? total, time.workingMinutes(from: earlyFinish[task], to: max(earlyFinish[task], lateFinish[task])))
-                // One that levelling moved earlier starts at its late start and has none left (PL-53 to PL-58).
-                if delays[task].minutes < 0 { free = 0 }
+                // Nor its late start: one that levelling moved earlier has none left (PL-53 to PL-58), nor has one whose
+                // deadline is later than its date (FN-11).
+                if lateStart[task] >= earlyStart[task] { free = min(free!, time.workingMinutes(from: earlyStart[task], to: lateStart[task])) }
             }
             let finished = item.isFinished
             project.tasks[task].totalSlack = finished ? 0 : total
