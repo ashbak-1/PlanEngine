@@ -161,4 +161,22 @@ final class Run3SlackTests: XCTestCase {
         XCTAssertEqual(p.t(last).lateFinish, at(6, 17), "due when After starts")
         XCTAssertEqual(p.t(linked).lateFinish, at(17, 17), "due when Own starts, not After")
     }
+
+    /// H-008 Tasks 11 and 38: where links win, any link places a Must Finish On task, also one that
+    /// finishes it before its date.
+    func testWhereLinksWinAnyLinkReplacesMustFinishOn() {
+        var linked = 0, free = 0
+        var p = plan { p in
+            let first = p.add("First", 5)
+            linked = p.add("Linked", 2, after: [first], type: .finishToFinish)
+            free = p.add("Free", 2)
+            for task in [linked, free] {
+                p.edit(task) { $0.constraint = Constraint(.mustFinishOn, date: at(13, 17)) }
+            }
+        }
+        p.honorConstraints = false
+        p.reschedule()
+        XCTAssertEqual(p.t(linked).finish, at(6, 17), "with First")
+        XCTAssertEqual(p.t(free).finish, at(13, 17), "on its date")
+    }
 }

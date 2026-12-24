@@ -680,9 +680,9 @@ struct SchedulingRun: ~Copyable {
                 (es, ef) = dates(of: task, nil, finishFloor)
             }
         } else {
-            // Must Finish On, like Must Start On, gives way to links that only set the other end
-            // (run 1: S-014 Task B).
-            if kind == .finishNoEarlierThan || (kind == .mustFinishOn && (finishFloor != nil || !linked)), let date { finishFloor = SchedulingRun.later(finishFloor, date) }
+            // Must Finish On gives way to any link, also to an earlier one (S-014 Task B, H-005 Task 5,
+            // H-008 Tasks 11 and 38).
+            if kind == .finishNoEarlierThan || (kind == .mustFinishOn && !linked), let date { finishFloor = SchedulingRun.later(finishFloor, date) }
             (es, ef) = dates(of: task, startFloor, finishFloor)
         }
         shownEarlyStart[task] = nil
