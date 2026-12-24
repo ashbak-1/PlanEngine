@@ -665,7 +665,7 @@ DF-53). For plans from their finish they showed that a phase can have slack, tho
 | The 720 older cases | 6,047 | 5,957 |
 | The 14 new ones | 842 in the first six | 0 |
 | H-201 to H-300 (now a regression check, no longer unseen) | 3,247 | 3,231 |
-| Real plans of 3.16 (29 files; four that came with MPPKit are left out, see CLEANROOM.md) | 1,184 | 1,115 |
+| Real plans of 3.16 (28 files; five that came with MPPKit are left out, see CLEANROOM.md) | 1,170 | 1,101 |
 
 DF-41 to DF-55 have no difference left, and no older case got worse.
 
