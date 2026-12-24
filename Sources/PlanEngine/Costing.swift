@@ -64,8 +64,8 @@ enum Costing {
     /// `clock` is the working time it is scheduled on, `base` its task's.
     static func costs(of assignment: Assignment, resource: Resource?, task: PlanTask,
                       from start: WallTime, to finish: WallTime,
-                      clock: WorkingTime, base: WorkingTime) -> (cost: Double, actual: Double) {
-        let costs = prorated(assignment, resource: resource, task: task, taskStart: start, taskFinish: finish) {
+                      clock: WorkingTime, base: WorkingTime, share: Double? = nil) -> (cost: Double, actual: Double) {
+        let costs = prorated(assignment, resource: resource, task: task, taskStart: start, taskFinish: finish, share: share) {
             WorkProfile(clock: clock, start: assignment.start, finish: assignment.finish,
                         shape: assignment.shape, splits: task.splits)
         } stopTime: {
@@ -80,9 +80,9 @@ enum Costing {
     }
 
     private static func prorated(_ assignment: Assignment, resource: Resource?, task: PlanTask,
-                      taskStart: WallTime, taskFinish: WallTime,
+                      taskStart: WallTime, taskFinish: WallTime, share: Double?,
                       profile: () -> WorkProfile?, stopTime: () -> WallTime) -> (cost: Double, actual: Double) {
-        let percent = task.doneShare
+        let percent = share ?? task.doneShare
         let started = task.actualStart != nil || task.percentComplete > 0
         guard let resource, resource.type != .cost else {
             let cost = resource?.type == .cost ? assignment.costAmount : 0
@@ -105,7 +105,7 @@ enum Costing {
         }
         // An assignment that spans its task does its share of the work by % complete.
         let spansTask = assignment.start == taskStart && assignment.finish == taskFinish
-        if entries.count == 1 && assignment.isFlat && task.splits.isEmpty && spansTask { return flat(entries[0]) }
+        if entries.count == 1 && assignment.isFlat && (share != nil || task.splits.isEmpty && spansTask) { return flat(entries[0]) }
         guard let shape = profile(), shape.length > 0 else { return flat(first) }
         // Regular and overtime work are spread alike, so each dated rate is charged on
         // the share of the work inside its dates (O-002: $6,216.11), and the actual

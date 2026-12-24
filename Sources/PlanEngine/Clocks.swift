@@ -19,6 +19,46 @@ struct TaskClock {
     /// The people on a fixed-duration task whose work was set before, and how long it takes them:
     /// the task lasts at least until they are done when it moves (SPEC 6.13).
     var people: [(clock: WorkingTime, length: Int)]? = nil
+    /// Set while a task several people work at different times is under way: how much of it is done,
+    /// and the stop after that, both in time in which any of them works (SPEC 6.5).
+    var underWay: (done: Int, stop: Int)? = nil
+
+    /// Where a started task's progress has got to, when anyone's work counts.
+    func progress(from t: WallTime, done: Int) -> WallTime {
+        parts.count == 1 ? parts[0].addWorking(parts[0].nextWorkingStart(t), done) : ClockFactory.finish(of: parts, from: t, minutes: done)
+    }
+
+    /// When what is left of a started task goes on: at `reached`, or after the stop there.
+    func resume(after reached: WallTime, stop: Int) -> WallTime {
+        guard stop > 0 else { return reached }
+        let end = ClockFactory.finish(of: parts, from: reached, minutes: stop)
+        return parts.map { $0.nextWorkingStart(end) }.min() ?? end
+    }
+
+    /// Where each assignment of a task under way from `t` works, and the task's duration then.
+    func placed(from t: WallTime) -> (assignments: [(start: WallTime, finish: WallTime, done: Int, length: Int)], duration: Int)? {
+        guard let underWay else { return nil }
+        let reached = progress(from: t, done: underWay.done), next = resume(after: reached, stop: underWay.stop)
+        let rows = parts.indices.map { part in
+            let own = length(part, nominal), at = placed(part, length: own, from: t, reached: reached, resume: next)
+            return (at.start, at.finish, at.done, own)
+        }
+        let left = parts.indices.filter { rows[$0].2 < rows[$0].3 }
+        let end = left.map { rows[$0].1 }.max() ?? reached
+        let rest = ClockFactory.working(left.map { (parts[$0], max(rows[$0].0, next), rows[$0].1) }, from: next, to: end)
+        return (rows, underWay.done + rest)
+    }
+
+    /// When assignment `part` works on a task under way from `t`: what it had time for until the
+    /// progress point stays there, and the rest goes on when the task does (PP-09, PP-10).
+    func placed(_ part: Int, length: Int, from t: WallTime, reached: WallTime, resume: WallTime) -> (start: WallTime, finish: WallTime, done: Int) {
+        let clock = parts[part]
+        let first = clock.nextWorkingStart(t)
+        let done = min(length, max(0, clock.workingMinutes(from: t, to: reached)))
+        if done >= length || resume <= reached { return (first, clock.addWorking(first, length), done) }
+        let next = clock.nextWorkingStart(resume)
+        return (done > 0 ? first : next, clock.addWorking(next, length - done), done)
+    }
 
     /// From the task's start to the end of assignment `part`'s work.
     func reach(_ part: Int, _ duration: Int) -> Int { length(part, duration) + (waits?[part] ?? 0) }
@@ -41,6 +81,10 @@ struct TaskClock {
     func finish(from t: WallTime, duration: Int) -> WallTime {
         guard duration > 0 else { return t }
         if parts.count == 1 && waits == nil { return parts[0].addWorking(parts[0].nextWorkingStart(t), duration) }
+        if let underWay, underWay.stop > 0 {
+            let reached = progress(from: t, done: underWay.done), next = resume(after: reached, stop: underWay.stop)
+            return parts.indices.map { placed($0, length: length($0, nominal), from: t, reached: reached, resume: next).finish }.max() ?? t
+        }
         return parts.indices.map { parts[$0].addWorking(parts[$0].nextWorkingStart(t), reach($0, duration)) }.max() ?? t
     }
 
@@ -165,6 +209,26 @@ final class ClockFactory {
         return (finish, time)
     }
 
+    /// The time between two dates in which any of these clocks is working, each between its own dates.
+    static func working(_ clocks: [(clock: WorkingTime, from: WallTime, to: WallTime)], from start: WallTime, to finish: WallTime) -> Int {
+        guard finish > start, finish.dayIndex - start.dayIndex < WorkingTime.searchLimitDays else { return 0 }
+        var total = 0
+        for day in start.dayIndex...finish.dayIndex {
+            var reached = 0
+            let spans = clocks.flatMap { item in
+                let low = max(item.from, start), high = min(item.to, finish)
+                let from = low.dayIndex < day ? 0 : low.dayIndex > day ? 1440 : low.minuteOfDay
+                let to = high.dayIndex > day ? 1440 : high.dayIndex < day ? 0 : high.minuteOfDay
+                return item.clock.schedule(onDay: day).intervals.map { (max(from, $0.start), min(to, $0.end)) }.filter { $0.1 > $0.0 }
+            }
+            for span in spans.sorted(by: { $0.0 < $1.0 }) {
+                total += max(0, span.1 - max(reached, span.0))
+                reached = max(reached, span.1)
+            }
+        }
+        return total
+    }
+
     /// When any of these clocks has been working for this long.
     static func finish(of clocks: [WorkingTime], from start: WallTime, minutes: Int) -> WallTime {
         var left = minutes, at = start
@@ -205,6 +269,11 @@ final class ClockFactory {
         clock.lengths = lengths(of: scheduled, task: task, clocks: clock.parts)
         clock.nominal = task.duration.minutes
         clock.gaps = SchedulingRun.span(task) - task.duration.minutes
+        if task.actualStart != nil, !task.isFinished, task.percentComplete > 0, clock.parts.count > 1, clock.waits == nil,
+           clock.lengths != nil || clock.parts.contains(where: { $0 !== clock.parts[0] }) {
+            let done = Int(rounding: task.doneShare * Double(task.duration.minutes))
+            if task.splits.allSatisfy({ abs($0.offset - done) <= 1 }) { clock.underWay = (done, clock.gaps) }
+        }
         return clock
     }
 

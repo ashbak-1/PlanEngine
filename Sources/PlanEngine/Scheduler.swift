@@ -470,11 +470,13 @@ struct SchedulingRun: ~Copyable {
         stops[task] = gap
         stretched[task] = gap - had
         taskClock[task].gaps = span(task) - minutes(task)
+        taskClock[task].underWay?.stop = gap
     }
 
     /// How long what is left of a started task waits, for these limits on its start and finish.
     /// `had` is the stop already there, which does not count.
     func wait(of task: Int, from start: WallTime, had: Int, floor: WallTime?, finishFloor: WallTime?) -> Int {
+        if let underWay = taskClock[task].underWay { return wait(of: taskClock[task], from: start, done: underWay.done, floor: floor, finishFloor: finishFloor, due: dueWhereDatesWin(task)) }
         let clock = taskClock[task].parts[0]
         var gap = floor.map { max(0, clock.workingMinutes(from: finish(of: task, from: start, working: reached(task, own: true)), to: $0)) } ?? 0
         if let finishFloor {
@@ -483,11 +485,31 @@ struct SchedulingRun: ~Copyable {
         return withinDate(gap, of: task, from: start, length: span(task) - had)
     }
 
+    /// The same where people work on it at different times: what is left of it waits as one (PP-10).
+    func wait(of clock: TaskClock, from start: WallTime, done: Int, floor: WallTime?, finishFloor: WallTime?, due: WallTime?) -> Int {
+        let reached = clock.progress(from: start, done: done)
+        func time(_ from: WallTime, _ to: WallTime) -> Int { ClockFactory.working(clock.parts.map { ($0, from, to) }, from: from, to: to) }
+        var waiting = clock
+        waiting.underWay = (done, floor.map { time(reached, $0) } ?? 0)
+        func finish() -> WallTime { waiting.placed(from: start)?.assignments.map(\.finish).max() ?? start }
+        if let finishFloor {
+            let more = time(finish(), finishFloor)
+            waiting.underWay?.stop += more
+        }
+        guard let stop = waiting.underWay?.stop, stop > 0 else { return 0 }
+        return due.map { finish() > $0 } ?? false ? 0 : stop
+    }
+
+    /// The finish date a task is held to where dates win.
+    func dueWhereDatesWin(_ task: Int) -> WallTime? {
+        let limit = facts[task].constraint
+        return project.honorConstraints && (limit.kind == .finishNoLaterThan || limit.kind == .mustFinishOn) ? limit.date : nil
+    }
+
     /// Where dates win, a started task does not wait past the date it is due by: it goes straight on
     /// (PP-07, X-023 Task 13, H-006 Task 37).
     func withinDate(_ wait: Int, of task: Int, from start: WallTime, length: Int) -> Int {
-        let limit = facts[task].constraint
-        guard wait > 0, project.honorConstraints, limit.kind == .finishNoLaterThan || limit.kind == .mustFinishOn, let date = limit.date else { return wait }
+        guard wait > 0, let date = dueWhereDatesWin(task) else { return wait }
         return taskClock[task].parts[0].workingMinutes(from: finish(of: task, from: start, working: length), to: date) < wait ? 0 : wait
     }
 
@@ -938,7 +960,13 @@ struct SchedulingRun: ~Copyable {
                     if !isSummary[succ] && next.actualStart != nil {
                         // A started successor needs its predecessor by the time its own
                         // progress reaches (X-006 Task 3, X-028 Task 17).
-                        from = normalizedStart(of: succ, finish(of: succ, from: earlyStart[succ], working: reached(succ)))
+                        if let underWay = taskClock[succ].underWay {
+                            let clock = taskClock[succ]
+                            from = clock.resume(after: clock.progress(from: earlyStart[succ], done: underWay.done), stop: underWay.stop)
+                        } else {
+                            from = finish(of: succ, from: earlyStart[succ], working: reached(succ))
+                        }
+                        from = normalizedStart(of: succ, from)
                         // A started milestone still has until its late finish (run 1: X-002 Task 21, X-014 Task 14).
                         if minutes(succ) == 0 { from = max(lateFinish[succ], earlyFinish[succ]) }
                     } else if !isSummary[succ] && next.levelingDelay.minutes > 0 && !next.isManual {
@@ -1244,6 +1272,13 @@ struct SchedulingRun: ~Copyable {
             let item = project.tasks[task]
             let length = item.duration.minutes
             let gaps = SchedulingRun.span(item) - length
+            let underWay = taskClock[task].placed(from: earlyStart[task])
+            if let underWay, abs(underWay.duration - length) > 1, let done = taskClock[task].underWay?.done, underWay.duration > 0 {
+                // Someone who was away can now go on with the rest: 56 hours became 54 (PP-10).
+                project.tasks[task].duration.minutes = underWay.duration
+                project.tasks[task].percentComplete = Int(rounding: Double(100 * done) / Double(underWay.duration))
+                project.tasks[task].actualDuration = done
+            }
             var part = -1
             for index in assignmentsOf[task] {
                 let assignment = project.assignments[index]
@@ -1271,6 +1306,16 @@ struct SchedulingRun: ~Copyable {
                     project.assignments[index].finish = max(start, end)
                 } else if scheduled {
                     part += 1
+                    if let own = underWay?.assignments[part] {
+                        project.assignments[index].start = own.start
+                        project.assignments[index].finish = own.finish
+                        let costs = Costing.costs(of: project.assignments[index], resource: resource, task: item,
+                                                  from: earlyStart[task], to: earlyFinish[task], clock: clock, base: taskClock[task].base,
+                                                  share: own.length > 0 ? Double(own.done) / Double(own.length) : 0)
+                        project.assignments[index].cost = costs.cost
+                        project.assignments[index].actualCost = costs.actual
+                        continue
+                    }
                     // Its own delay is working time after the task's start (V-002: 4 days).
                     let wait = assignment.delay + assignment.levelingDelay
                     var start = clock.nextWorkingStart(earlyStart[task])
@@ -1411,7 +1456,7 @@ struct SchedulingRun: ~Copyable {
     /// hours, one away for two days; R-014: 96; R-018: 29 hours 20). Nil for other tasks.
     func unionOfAssignments(_ task: Int, in project: Project) -> Int? {
         let clock = taskClock[task]
-        guard clock.parts.count > 1, clock.gaps == 0,
+        guard clock.parts.count > 1, clock.gaps == 0, clock.underWay == nil,
               clock.lengths != nil || clock.waits != nil || clock.parts.contains(where: { $0 !== clock.parts[0] }) else { return nil }
         let own = assignmentsOf[task].map { project.assignments[$0] }.filter { clocks.isScheduled($0, of: project.tasks[task]) }
         guard own.count == clock.parts.count, let first = own.map(\.start).min(), let last = own.map(\.finish).max(),
