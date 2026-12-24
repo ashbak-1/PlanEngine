@@ -603,6 +603,11 @@ A deadline limits the late finish: LF ≤ deadline. It never moves the task.
 - **How much is done** is a time, the actual duration. % complete is a whole number, so once a task's
   duration has changed (a fixed-duration task that waited, a file Project wrote) the time is kept
   beside it: 16 of 56 hours are done, not 29% of 56 (G-007 Permit's late dates, PP-01).
+- Where several people work on a task at different times (6.16), what is done is counted in time in which
+  any of them works, and each has done what they had time for until then: 25% of 56 hours, with Ann on
+  leave, is 14 hours for Ben and none for Ann (PP-09). What is left of everyone's work waits as one and
+  goes on from one date; the duration is then what is done and the time anyone works after that
+  (PP-10: 54 hours, 26%, since Ann is back by then; PP-22; H-013 Task 6).
 - **Split in-progress tasks** (`splitsInProgressTasks`, on by default): once some of a started
   task is done (more than 0%), what is left of it waits for its finish-to-start and
   start-to-start links, those of the summaries above it too (T-008). When they let it go on later than its progress has reached, the task gets

@@ -253,4 +253,35 @@ final class Run3ProgressTests: XCTestCase {
         p.setPercentComplete(build, 50)
         XCTAssertNil(p.t(build).actualDuration)
     }
+
+    /// Survey (2 days), then Build with Ben and with Ann, who is on leave on 4 and 5 March; 25% done.
+    private func builtByTwo() -> (plan: Project, survey: Int, build: Int) {
+        var survey = 0, build = 0
+        var p = plan { p in
+            survey = p.add("Survey", 2)
+            build = p.add("Build", 5, after: [survey])
+        }
+        let ben = p.addResource(name: "Ben"), ann = p.addResource(name: "Ann")
+        p.addResourceException(ann, CalendarException(name: "Leave", firstDay: at(4, 0).dayIndex, lastDay: at(5, 0).dayIndex))
+        p.assign(resource: ben, to: build)
+        p.assign(resource: ann, to: build)
+        p.setPercentComplete(build, 25)
+        return (p, survey, build)
+    }
+
+    /// PP-09 and PP-10: two people, one of them on leave until after the progress point.
+    func testWhatIsLeftOfEveryonesWorkGoesOnFromOneDate() {
+        var (p, survey, build) = builtByTwo()
+        XCTAssertEqual(p.t(build).duration.minutes, 7 * 480)
+        XCTAssertEqual(p.t(survey).lateFinish, at(5, 15), "where Ben has got to")
+        setDays(6, survey, &p)
+        for _ in 0..<2 {
+            XCTAssertEqual(p.t(build).duration.minutes, 54 * 60)
+            XCTAssertEqual(p.t(build).percentComplete, 26)
+            XCTAssertEqual(p.t(build).finish, at(18, 17))
+            XCTAssertEqual(p.assignments.map(\.start), [at(4, 8), at(10, 8)])
+            XCTAssertEqual(p.assignments.map(\.finish), [at(13, 10), at(16, 17)])
+            p.reschedule()
+        }
+    }
 }
