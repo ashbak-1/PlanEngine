@@ -440,3 +440,15 @@ FN-34,percent,FNLT begun,50,,
 FN-34,percent,FNET begun,50,,
 FN-35,open,,,,deadlines before, on and after the plan's finish on late tasks
 FN-36,open,,,,as FN-35; dates win
+FN-37,open,,,,late tasks with a deadline after an FS or SS link, alone or in a group
+FN-38,open,,,,as FN-37 with several critical paths
+FN-39,percent,ALAP FS begun,50,,what is left of started tasks before a follower that has room
+FN-39,percent,ALAP FF begun,50,,
+FN-39,percent,SNLT FS begun,50,,
+FN-39,percent,SNLT FF begun,50,,
+FN-39,percent,MSO FS begun,50,,
+FN-39,percent,MSO FF begun,50,,
+FN-40,percent,Fixed duration,50,,what is left of started tasks: fixed duration, elapsed, two people
+FN-40,percent,Elapsed,50,,
+FN-40,percent,Two people,50,,
+FN-40,percent,Fixed with one,50,,
