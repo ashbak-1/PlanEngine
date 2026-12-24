@@ -582,6 +582,11 @@ private struct Reading {
         }
         assignment.start = node.date("Start") ?? task.start
         assignment.finish = node.date("Finish") ?? task.finish
+        if assignment.work == 0, !isCost, node.date("Start") == nil, node.date("Finish") == nil {
+            // Not worked out yet; with the task's dates it would count as having nothing to do (SPEC 6.13).
+            assignment.start = WallTime(minutes: 0)
+            assignment.finish = assignment.start
+        }
         assignment.cost = node.money("Cost") ?? 0
         assignment.actualCost = node.money("ActualCost") ?? 0
         assignment.passThrough = SchemaOrder.keep(node, order: MSPDISchema.assignmentOrder, owned: MSPDIReader.assignmentOwned,

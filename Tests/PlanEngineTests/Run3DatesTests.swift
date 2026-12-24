@@ -143,6 +143,213 @@ final class Run3DatesTests: XCTestCase {
         XCTAssertEqual(p.assignments.map(\.finish), [at(11, 17), at(11, 17)])
     }
 
+    /// H-007 Task 15, H-032 Tasks 31 and 40, H-094 Task 30, H-098 Task 27: with dates winning, "start no later than"
+    /// a Saturday starts on the Saturday; the work begins on Monday.
+    func testStartNoLaterThanASaturdayIsKeptAsTyped() {
+        var job = 0
+        let p = plan { p in
+            let before = p.add("Before", 10)
+            job = p.add("Job", 2, after: [before])
+            p.edit(job) { $0.constraint = Constraint(.startNoLaterThan, date: at(7, 8)) }
+        }
+        XCTAssertEqual(p.t(job).start, at(7, 8))
+        XCTAssertEqual(p.t(job).finish, at(10, 17))
+    }
+
+    /// H-031 Task 34, H-084 Task 24: a "finish no earlier than" task that its links hold past the date has no more
+    /// slack than an SS follower leaves it. G-010: on its date the follower doesn't count.
+    func testAStartFollowerLimitsATaskHeldPastItsFinishNoEarlierThanDate() {
+        for (first, slack) in [(5.0, 0), (1.0, 13 * 480)] {
+            var job = 0
+            let p = plan { p in
+                let before = p.add("Before", first)
+                job = p.add("Job", 2, after: [before])
+                p.edit(job) { $0.constraint = Constraint(.finishNoEarlierThan, date: at(5, 17)) }
+                let beside = p.add("Beside", 15)
+                p.edit(beside) { $0.predecessors = [Dependency(predecessorUID: job, type: .startToStart)] }
+            }
+            XCTAssertEqual(p.t(job).finish, first == 5 ? at(10, 17) : at(5, 17))
+            XCTAssertEqual(p.t(job).totalSlack, slack)
+        }
+    }
+
+    /// H-040 Task 31, H-041 Task 17: with several critical paths, an As Late As Possible task that nothing follows
+    /// goes to the finish of the summary directly above it; without one, or with one critical path, to the plan's.
+    func testAsLateAsPossibleGoesToItsSummarysFinishWithSeveralCriticalPaths() {
+        for (multiple, finish) in [(true, at(6, 17)), (false, at(20, 17))] {
+            var late = 0, top = 0
+            let p = plan { p in
+                p.multipleCriticalPaths = multiple
+                p.add("Phase", 1)
+                p.add("Work", 5, level: 2)
+                late = p.add("Late", 1, level: 2)
+                p.edit(late) { $0.constraint = Constraint(.asLateAsPossible) }
+                p.add("Outside", 15)
+                top = p.add("Top", 1)
+                p.edit(top) { $0.constraint = Constraint(.asLateAsPossible) }
+            }
+            XCTAssertEqual(p.t(late).finish, finish)
+            XCTAssertEqual(p.t(top).finish, at(20, 17))
+        }
+    }
+
+    /// H-001 Task 44, H-093 Task 21 and 12 more: someone a fixed-duration task once left nothing to do gets no work
+    /// again, also when it moves, and is shown at its start. The task then starts when its link says, 17:00.
+    func testSomeoneWithNoWorkOnAFixedDurationTaskKeepsNone() {
+        var job = 0
+        var p = plan { p in
+            let before = p.add("Before", 1)
+            job = p.add("Job", 2, after: [before])
+            p.edit(job) { $0.type = .fixedDuration }
+        }
+        let ann = p.addResource(name: "Ann"), ben = p.addResource(name: "Ben")
+        for person in [ann, ben] {
+            p.assignments.append(Assignment(uid: person, taskUID: job, resourceUID: person, units: 1, work: 0))
+        }
+        p.reschedule()
+        // Never scheduled before, both are given what they can do.
+        XCTAssertEqual(p.assignments.map(\.work), [16 * 60, 16 * 60])
+        XCTAssertEqual(p.t(job).start, at(3, 8))
+        p.assignments[1].work = 0
+        p.assignments[1].start = at(3, 8)
+        p.assignments[1].finish = at(3, 8)
+        p.reschedule()
+        XCTAssertEqual(p.t(job).start, at(2, 17))
+        XCTAssertEqual(p.t(job).finish, at(4, 17))
+        XCTAssertEqual(p.assignments.map(\.work), [16 * 60, 0])
+        XCTAssertEqual(p.assignments.map(\.start), [at(3, 8), at(2, 17)])
+        XCTAssertEqual(p.assignments[1].finish, at(2, 17))
+        p.setDuration(job, .days(3))
+        XCTAssertEqual(p.assignments.map(\.work), [24 * 60, 24 * 60])
+    }
+
+    /// H-065 Task 3, H-053 Task 1 and 5 more: what a started, late task leaves the ones its finish follows is counted
+    /// from the late finish it is shown with, its own finish, and not from the date it was needed by.
+    func testAStartedLateTasksShownFinishHoldsTheOnesBeforeIt() {
+        for type in [LinkType.finishToFinish, .startToFinish] {
+            var job = 0, begun = 0
+            let p = plan { p in
+                job = p.add("Job", 1)
+                begun = p.add("Begun", 5)
+                p.edit(begun) { $0.predecessors = [Dependency(predecessorUID: job, type: type)] }
+                p.setPercentComplete(begun, 20)
+                let visit = p.add("Visit", 1, after: [begun])
+                p.edit(visit) { $0.constraint = Constraint(.mustStartOn, date: at(4, 8)) }
+                p.add("Long", 20)
+            }
+            XCTAssertEqual(p.t(begun).lateFinish, at(6, 17))
+            XCTAssertEqual(p.t(begun).totalSlack, -3 * 480)
+            XCTAssertEqual(p.t(job).lateFinish, type == .finishToFinish ? at(6, 17) : at(9, 17))
+        }
+    }
+
+    /// H-032 Tasks 2 and 9, H-094 Task 2: an As Late As Possible task is late for a summary that is late and has started.
+    /// X-010 Task 5: for one that hasn't, it never is.
+    func testAStartedLateSummaryMakesAnAsLateAsPossibleTaskLate() {
+        for started in [false, true] {
+            var late = 0
+            let p = plan { p in
+                late = p.add("Late", 2)
+                p.edit(late) { $0.constraint = Constraint(.asLateAsPossible) }
+                p.add("Phase", 1, after: [late])
+                let first = p.add("First", 5, level: 2)
+                p.edit(first) { $0.deadline = at(6, 17) }
+                let other = p.add("Other", 5, level: 2)
+                if started { p.setPercentComplete(other, 20) }
+            }
+            XCTAssertEqual(p.t(late).start, at(2, 8))
+            XCTAssertEqual(p.t(late).totalSlack, started ? -2 * 480 : 0)
+        }
+    }
+
+    /// H-056 Task 5, H-094 Task 35: a material on a task that two people work on at different times is there from the
+    /// first one's start to the last one's finish, and the late start leaves it that long. H-014: without one, not.
+    func testAMaterialNeedsItsWholeTimeBeforeTheLateFinish() {
+        for material in [false, true] {
+            var job = 0
+            var p = plan { p in
+                job = p.add("Job", 2)
+                p.add("Long", 20)
+            }
+            let ann = p.addResource(name: "Ann"), ben = p.addResource(name: "Ben")
+            p.addResourceException(ben, CalendarException(name: "Leave", firstDay: at(2, 0).dayIndex, lastDay: at(3, 0).dayIndex))
+            for person in [ann, ben] {
+                p.assignments.append(Assignment(uid: person, taskUID: job, resourceUID: person, units: 1, work: 16 * 60))
+            }
+            if material {
+                let tiles = p.addResource(name: "Tiles", type: .material)
+                p.assignments.append(Assignment(uid: tiles, taskUID: job, resourceUID: tiles, units: 5, work: 300))
+            }
+            p.reschedule()
+            XCTAssertEqual(p.t(job).finish, at(5, 17))
+            XCTAssertEqual(p.t(job).lateFinish, at(27, 17))
+            XCTAssertEqual(p.t(job).lateStart, material ? at(24, 8) : at(26, 8))
+        }
+    }
+
+    /// DF-08, H-019 Task 20: the day off a manual task was put on counts as a working day.
+    func testAManualTaskWorksOnTheDayOffItStartsOn() {
+        for (start, days, finish) in [(at(7, 8), 2.0, at(9, 17)), (at(8, 13), 1.0, at(9, 12)), (at(7, 8), 0.5, at(7, 12)), (at(6, 8), 2.0, at(9, 17))] {
+            var job = 0
+            var p = plan { p in
+                job = p.add("Job", 4)
+                p.setManual(job, true)
+                p.setManualStart(job, start)
+            }
+            p.setDuration(job, .days(days))
+            XCTAssertEqual(p.t(job).start, start)
+            XCTAssertEqual(p.t(job).finish, finish)
+        }
+    }
+
+    /// DF-05, H-008 Task 29: a link that finishes a task on a Saturday. With a person and a material on it, its finish
+    /// is shown on the Friday; with either alone, or finished by its own date, on the Saturday.
+    func testAPersonAndAMaterialShowTheEndOfTheirWork() {
+        for (person, material, dated, finish) in [(true, true, false, at(6, 17)), (true, false, false, at(7, 8)),
+                                                  (false, true, false, at(7, 8)), (true, true, true, at(7, 8))] {
+            var job = 0
+            var p = plan { p in
+                let lead = p.add("Lead", 1)
+                job = p.add("Job", 3)
+                if dated {
+                    p.edit(job) { $0.constraint = Constraint(.finishNoEarlierThan, date: at(7, 8)) }
+                } else {
+                    p.edit(job) { $0.predecessors = [Dependency(predecessorUID: lead, type: .startToFinish, lag: PlanDuration(minutes: 5 * 1440, isElapsed: true))] }
+                }
+                p.add("Long", 20)
+            }
+            let ann = p.addResource(name: "Ann"), tiles = p.addResource(name: "Tiles", type: .material)
+            if person { p.assignments.append(Assignment(uid: 1, taskUID: job, resourceUID: ann, units: 1, work: 24 * 60)) }
+            if material { p.assignments.append(Assignment(uid: 2, taskUID: job, resourceUID: tiles, units: 5, work: 300)) }
+            p.reschedule()
+            XCTAssertEqual(p.t(job).start, at(4, 8))
+            XCTAssertEqual(p.t(job).finish, finish)
+            XCTAssertEqual(p.t(job).earlyFinish, at(7, 8))
+        }
+    }
+
+    /// DF-07: from the finish, an SS link from a summary doesn't make the subtasks after it count early.
+    func testAnSSLinkFromASummaryLeavesSubtasksWhereTheyWerePut() {
+        var next = 0, long = 0
+        let p = plan { p in
+            p.scheduleFromStart = false
+            p.honorConstraints = false
+            p.finishDate = at(27, 17)
+            let visit = p.add("Visit", 2)
+            p.edit(visit) { $0.constraint = Constraint(.mustStartOn, date: at(18, 8)) }
+            let stage = p.add("Stage", 1, after: [visit])
+            let late = p.add("Late", 3, level: 2)
+            p.edit(late) { $0.constraint = Constraint(.finishNoLaterThan, date: at(20, 17)) }
+            next = p.add("Next", 1)
+            p.edit(next) { $0.predecessors = [Dependency(predecessorUID: stage, type: .startToStart)] }
+            p.add("Mid", 6, level: 2)
+            long = p.add("Long", 10, level: 2)
+        }
+        XCTAssertEqual(p.t(long).start, at(16, 8))
+        XCTAssertEqual(p.t(next).start, at(16, 8))
+        XCTAssertEqual(p.t(next).finish, at(27, 17))
+    }
+
     /// PM-31: from the finish, a summary starts where its late subtask was put, also when that follows nothing
     /// itself. H-069 Task 2 (dates win, so Visit stays): put before the summary's link allows, it counts early.
     func testASummaryFromTheFinishCountsALateSubtaskWhereItWasPut() {
@@ -161,6 +368,135 @@ final class Run3DatesTests: XCTestCase {
             XCTAssertEqual(p.t(long).finish, at(27, 17))
             XCTAssertEqual(p.t(phase).start, start)
             XCTAssertEqual(p.t(phase).finish, finish)
+        }
+    }
+
+    /// DF-15: the plan's finish is not worked out again after an ALAP task has moved.
+    func testTheFinishStaysWhenAnALAPTaskPushesAFollowerPastIt() {
+        var end = 0
+        let p = plan { p in
+            let late = p.add("Late", 2)
+            p.edit(late) { $0.constraint = Constraint(.asLateAsPossible) }
+            let mid = p.add("Mid", 3, after: [late])
+            end = p.add("End", 1)
+            p.calendars.append(.twentyFourHours(uid: 50))
+            p.edit(end) {
+                $0.calendarUID = 50
+                $0.duration = PlanDuration(minutes: 64 * 60)
+                $0.predecessors = [Dependency(predecessorUID: mid, type: .startToStart, lag: PlanDuration(minutes: 480))]
+            }
+            p.add("Long", 19)
+        }
+        XCTAssertEqual(p.t(end).finish, at(27, 8))
+        XCTAssertEqual(p.finishDate, at(26, 17))
+        XCTAssertEqual(p.t(end).lateFinish, at(26, 17))
+    }
+
+    /// DF-16, H-095 Task 14: past the end of its people's work a fixed-duration task is finished.
+    func testAPercentagePastAllWorkFinishesAFixedDurationTask() {
+        for (percent, shown) in [(25, 25), (50, 50), (60, 100), (75, 100)] {
+            var job = 0, tiled = 0
+            var p = plan { p in
+                p.calendars.append(.twentyFourHours(uid: 50))
+                job = p.add("Job", 2)
+                tiled = p.add("Tiled", 2)
+                for uid in [job, tiled] { p.edit(uid) { $0.type = .fixedDuration; $0.calendarUID = 50 } }
+                p.add("Long", 5)
+            }
+            p.assign(resource: p.addResource(name: "Ann"), to: job)
+            p.assign(resource: p.addResource(name: "Tiles", type: .material), to: tiled)
+            XCTAssertEqual(p.assignments[0].finish, at(2, 17))
+            p.setPercentComplete(job, percent)
+            p.setPercentComplete(tiled, percent)
+            XCTAssertEqual(p.t(job).percentComplete, shown)
+            XCTAssertEqual(p.t(job).actualFinish, shown == 100 ? at(3, 0) : nil)
+            XCTAssertEqual(p.t(tiled).percentComplete, percent)
+        }
+    }
+
+    /// DF-16: a file that leaves a person's work out doesn't say they have none.
+    func testAnAssignmentWithoutWorkInTheFileIsWorkedOut() throws {
+        var job = 0
+        var p = plan { p in
+            job = p.add("Job", 2)
+            p.edit(job) { $0.type = .fixedDuration }
+        }
+        p.assign(resource: p.addResource(name: "Ann"), to: job)
+        var text = String(decoding: MSPDIWriter.data(p), as: UTF8.self)
+        let from = try XCTUnwrap(text.range(of: "<Assignments>")).lowerBound
+        for name in ["Work", "RemainingWork", "RegularWork", "Start", "Finish"] {
+            text = String(text[..<from]) + String(text[from...]).replacingOccurrences(of: "<\(name)>[^<]*</\(name)>", with: "", options: .regularExpression)
+        }
+        var read = try MSPDIReader.read(Data(text.utf8)).project
+        read.reschedule()
+        XCTAssertEqual(read.assignments.first?.work, 16 * 60)
+    }
+
+    /// From the finish (27 March, Must Start On 16 March), how far what follows a dated task pulls it: DF-22, DF-25,
+    /// H-010, H-021, H-092.
+    func testWhatPullsADatedTaskEarlierFromTheFinish() {
+        func start(_ honour: Bool, _ build: (inout Project, Int) -> Void) -> (WallTime, Int) {
+            var visit = 0
+            let p = plan { p in
+                p.scheduleFromStart = false
+                p.honorConstraints = honour
+                p.finishDate = at(27, 17)
+                visit = p.add("Visit", 2)
+                p.edit(visit) { $0.constraint = Constraint(.mustStartOn, date: at(16, 8)) }
+                build(&p, visit)
+            }
+            return (p.t(visit).start, p.t(visit).totalSlack)
+        }
+        func dated(_ p: inout Project, _ visit: Int) {
+            let dated = p.add("Dated", 2, after: [visit])
+            p.edit(dated) { $0.deadline = at(12, 17) }
+            p.add("Next", 1, after: [dated])
+        }
+        // A deadline on a task with a follower that has room doesn't pull it, whether another late one is there or not.
+        XCTAssertEqual(start(false, dated).0, at(16, 8))
+        XCTAssertEqual(start(false) { p, visit in
+            dated(&p, visit)
+            let alone = p.add("Alone", 2, after: [visit])
+            p.edit(alone) { $0.deadline = at(12, 17) }
+        }.0, at(16, 8))
+        // Every follower late: the one that needs it soonest does. One that isn't ASAP always does.
+        XCTAssertEqual(start(false) { p, visit in
+            let after = p.add("After", 9, after: [visit])
+            p.add("Last", 1, after: [after])
+        }.0, at(12, 8))
+        XCTAssertEqual(start(false) { p, visit in
+            dated(&p, visit)
+            let limited = p.add("Limited", 2, after: [visit])
+            p.edit(limited) { $0.constraint = Constraint(.finishNoLaterThan, date: at(13, 17)) }
+        }.0, at(10, 8))
+        // Where dates win it stays, as late as they make it (DF-23).
+        let kept = start(true, dated)
+        XCTAssertEqual(kept.0, at(16, 8))
+        XCTAssertEqual(kept.1, -40 * 60)
+    }
+
+    /// DF-01 to DF-04, DF-13, PM-21 to PM-24: from the finish, a late task with a deadline and a link of its own that
+    /// nothing follows stays at its early dates; its summary counts its late ones, and what it follows is as late as before.
+    func testALateTaskWithADeadlineAtTheEndStaysEarlyFromTheFinish() {
+        for honour in [false, true] {
+            for followed in [false, true] {
+                var visit = 0, phase = 0, build = 0
+                let p = plan { p in
+                    p.scheduleFromStart = false
+                    p.honorConstraints = honour
+                    p.finishDate = at(27, 17)
+                    visit = p.add("Visit", 2)
+                    p.edit(visit) { $0.constraint = Constraint(.mustStartOn, date: at(16, 8)) }
+                    phase = p.add("Phase", 1)
+                    build = p.add("Build", 2, level: 2, after: [visit])
+                    p.edit(build) { $0.deadline = at(12, 17) }
+                    if followed { p.add("Next", 1, after: [build]) }
+                }
+                XCTAssertEqual(p.t(build).start, followed ? at(11, 8) : at(18, 8))
+                XCTAssertEqual(p.t(build).lateStart, at(11, 8))
+                XCTAssertEqual(p.t(visit).totalSlack, followed && !honour ? 0 : -40 * 60)
+                if !followed { XCTAssertEqual(p.t(phase).start, at(11, 8)) }
+            }
         }
     }
 }

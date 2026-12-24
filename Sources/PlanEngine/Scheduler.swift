@@ -223,6 +223,10 @@ struct SchedulingRun: ~Copyable {
     /// From the finish: every task's late dates before anything was placed. A dated or As Late As
     /// Possible task is shown where it is scheduled, but its predecessors have until these.
     var openLateStart: [WallTime] = []
+    /// From the finish, the latest start the successors of a task on its own date allow.
+    var askedLateStart: [Int: WallTime] = [:]
+    /// From the finish where links win: As Soon As Possible tasks with room at the end of a chain of such tasks.
+    var hasRoom: [Bool] = []
     var openLateFinish: [WallTime] = []
     /// Set once that pass has placed the plan: `lateStart` then holds where.
     var placedFromFinish = false
@@ -614,6 +618,13 @@ struct SchedulingRun: ~Copyable {
             let kept = taskClock[task].keptWork?.filter { $0.clock === person }.map(\.length).max() ?? .max
             latest = min(latest, person.addWorking(finish, -min(kept, person.workingMinutes(from: earlyStart[task], to: earlyFinish[task]))))
         }
+        if taskClock[task].suppliesSeveral {
+            // A material is there from the first person's start to the last one's finish, and needs as long before
+            // the late finish (H-047 Task 1, H-056 Tasks 5 and 8, H-094 Task 35).
+            let parts = taskClock[task].parts
+            let length = ClockFactory.working(parts.map { ($0, earlyStart[task], earlyFinish[task]) }, from: earlyStart[task], to: earlyFinish[task])
+            latest = min(latest, ClockFactory.start(of: parts, toFinishAt: finish, minutes: length))
+        }
         return latest
     }
 
@@ -626,6 +637,22 @@ struct SchedulingRun: ~Copyable {
     func shownLateFinish(_ task: Int) -> WallTime {
         guard !isSummary[task], facts[task].actualStart != nil, facts[task].actualFinish == nil else { return lateFinish[task] }
         return max(lateFinish[task], finish(of: task, from: lateStart[task]))
+    }
+
+    /// Whether a task finishes on a Finish No Earlier Than or Must Finish On date of its own.
+    private func finishesOnDate(_ task: Int) -> Bool {
+        let constraint = facts[task].constraint
+        return (constraint.kind == .finishNoEarlierThan || constraint.kind == .mustFinishOn) && constraint.date == earlyFinish[task]
+    }
+
+    /// Whether both a person and a material are on a task with work to do.
+    private func hasPersonAndMaterial(_ task: Int) -> Bool {
+        var person = false, material = false
+        for index in assignmentsOf[task] {
+            let type = resourceOf[index].map { project.resources[$0].type }
+            if type == .work { person = true } else if type == .material { material = true }
+        }
+        return person && material && minutes(task) > 0 && !facts[task].duration.isElapsed && project.scheduleFromStart
     }
 
     /// Whether `placed` ends where a finish floor put it.
@@ -661,7 +688,7 @@ struct SchedulingRun: ~Copyable {
     /// The dates for a start floor and a finish floor: the later start wins, and a
     /// finish-driven task keeps the finish asked for, working time or not (S-026).
     func dates(of task: Int, _ startFloor: WallTime?, _ finishFloor: WallTime?) -> (WallTime, WallTime) {
-        let fromStart = startFloor.map { normalizedStart(of: task, $0) }
+        let fromStart = startFloor.map { taskClock[task].startsAsAsked ? $0 : normalizedStart(of: task, $0) }
         if let floor = finishFloor {
             let fromFinish = start(of: task, toFinishAt: floor)
             if fromStart == nil || fromFinish >= fromStart! { return (fromFinish, floor) }
@@ -697,7 +724,8 @@ struct SchedulingRun: ~Copyable {
 
         if !isSummary[task] && item.isManual {
             var es = item.manualStart ?? item.start
-            var ef = item.manualFinish.map { max(es, $0) } ?? finish(of: task, from: es)
+            var ef = item.manualFinish.map { max(es, $0) } ?? (item.splits.isEmpty && !item.duration.isElapsed
+                ? taskClock[task].base.finishOfManual(from: es, minutes: minutes(task)) : finish(of: task, from: es))
             if let actual = item.actualStart, actual != es {
                 es = actual
                 ef = finish(of: task, from: actual)
@@ -796,8 +824,8 @@ struct SchedulingRun: ~Copyable {
                 // Links that only set its finish don't move its start; the slack still counts what
                 // they ask for (H-017 Task 23, H-015 Tasks 11 and 13).
                 if project.scheduleFromStart { (es, ef) = dates(of: task, startFloor, nil) }
-                let limit = normalizedStart(of: task, date)
-                if es > limit { es = limit; ef = finish(of: task, from: limit) }
+                // The date is kept as typed, also outside working time (H-007 Task 15, H-032 Tasks 31 and 40).
+                if es > date { es = date; ef = finish(of: task, from: date) }
             default: // finish no later than
                 let limit = start(of: task, toFinishAt: date)
                 if es >= limit && ef >= date { es = limit; ef = date }
@@ -942,9 +970,13 @@ struct SchedulingRun: ~Copyable {
         }
         let multiple = project.multipleCriticalPaths && project.scheduleFromStart
         let fromFinish = !project.scheduleFromStart && !placingFromFinish
+        if fromFinish && !project.honorConstraints { hasRoom = Array(repeating: false, count: count) }
         for node in order.reversed() {
             defer {
-                if fromFinish && node < count && !isSummary[node] { placeFromFinish(node) }
+                if fromFinish && node < count && !isSummary[node] {
+                    placeFromFinish(node)
+                    if !hasRoom.isEmpty { hasRoom[node] = isOpen(node) && (lateStart[node] > earlyStart[node] || leadsToRoom(node)) }
+                }
             }
             if node < count && isSummary[node] {
                 let kids = rollupChildren(node)
@@ -987,6 +1019,12 @@ struct SchedulingRun: ~Copyable {
             // From the finish, everything but an As Soon As Possible task goes as late as its
             // successors allow where they are scheduled (S-016 Task B, S-020 and S-035 Task B).
             let givesWay = fromFinish && node < count && item.constraint.kind != .asSoonAsPossible
+            // Where links win, a dated one goes to where its As Soon As Possible successors need it, wherever they
+            // were put, unless one of them has room or leads to one that has (SPEC 6.11).
+            let needed = givesWay && !hasRoom.isEmpty && item.constraint.date != nil && item.actualStart == nil
+                && item.constraint.kind != .startNoLaterThan && item.constraint.kind != .finishNoLaterThan
+            let staysPut = needed && leadsToRoom(task)
+            let fixed = givesWay && project.honorConstraints && (item.constraint.kind == .mustStartOn || item.constraint.kind == .mustFinishOn)
             if let p = parent[task] { finishCeiling = givesWay ? rollupScheduledCeiling[p] : rollupFinishCeiling[p] }
             var scheduledCeiling = parent[task].map { rollupScheduledCeiling[$0] } ?? projectFinish
             var dateCeiling = parent[task].map { rollupDateCeiling[$0] } ?? projectFinish
@@ -1005,6 +1043,7 @@ struct SchedulingRun: ~Copyable {
             let started = item.actualStart != nil
             // An As Late As Possible task gives way to its successors as they are
             // scheduled, never to slack they have already lost (X-007 Task 2, X-010 Task 5).
+            // A started summary's late start holds it all the same (H-019 Task 2, H-032 Tasks 2 and 9, H-094 Task 2).
             let late = item.constraint.kind == .asLateAsPossible && !isSummary[task] && !placingFromFinish
             for linkIndex in outgoing[task] where !ignoredLinks.contains(linkIndex) {
                 let entry = links[linkIndex]
@@ -1030,8 +1069,12 @@ struct SchedulingRun: ~Copyable {
                 let lag = lagMinutes(entry.link, predecessor: task, seenBySuccessor: false)
                 // The others have as long as those have, not where they are scheduled (H-001 Tasks 7, 9, 14, 16, 17 and 20).
                 let open = fromFinish && next.actualStart == nil && (isSummary[succ] || next.constraint.kind != .asSoonAsPossible)
-                let succStart = givesWay ? scheduledStart[succ] : open ? openLateStart[succ] : late ? max(lateStart[succ], earlyStart[succ]) : lateStart[succ]
-                let succFinish = givesWay ? scheduledFinish[succ] : open ? openLateFinish[succ] : late ? max(lateFinish[succ], earlyFinish[succ]) : lateFinish[succ]
+                let asked = needed && isOpen(succ)
+                let givesWay = givesWay && !asked
+                let succStart = asked && staysPut ? earlyStart[succ] : fixed ? min(scheduledStart[succ], lateStart[succ]) : givesWay ? scheduledStart[succ] : open ? openLateStart[succ] : late && !(isSummary[succ] && next.actualStart != nil) ? max(lateStart[succ], earlyStart[succ]) : lateStart[succ]
+                let succFinish = asked && staysPut ? earlyFinish[succ] : fixed ? min(scheduledFinish[succ], lateFinish[succ]) : givesWay ? scheduledFinish[succ] : open ? openLateFinish[succ] : late ? max(lateFinish[succ], earlyFinish[succ])
+                    // A started one's as it is shown, when it is already late (H-029 Task 12, H-053 Task 1, H-061 Task 1, H-065 Task 3).
+                    : shownLateFinish(succ)
                 if fromFinish && node >= count {
                     switch entry.link.type {
                     case .finishToStart: scheduledCeiling = min(scheduledCeiling, time.addWorking(scheduledStart[succ], -lag))
@@ -1070,7 +1113,9 @@ struct SchedulingRun: ~Copyable {
                     // Only a task still to start is held by its start, and a summary does
                     // not pass the limit to its subtasks (X-021 Task 4, X-026 Task 7).
                     if node >= count || (started && project.scheduleFromStart) { continue }
-                    if item.constraint.kind == .finishNoEarlierThan && project.scheduleFromStart { continue }
+                    // Nor is a Finish No Earlier Than task on its date (G-010). One its links hold past it is.
+                    let hasDate = item.constraint.kind == .finishNoEarlierThan && project.scheduleFromStart
+                    if hasDate, let date = item.constraint.date, earlyFinish[task] <= date { continue }
                     if entry.link.type == .startToStart && !isSummary[succ] && next.actualStart != nil { continue }
                     var from = entry.link.type == .startToStart ? succStart : succFinish
                     // Its delay comes off here as well (PL-14, PL-15, PL-19 Dee).
@@ -1086,6 +1131,8 @@ struct SchedulingRun: ~Copyable {
                         }
                         // One that does makes the task late (H-006 Task 3, H-016 Task 6, H-020 Task 1).
                     }
+                    // It takes the task's slack, but never makes it late (H-031 Task 34, H-084 Task 24).
+                    if hasDate && limit < earlyStart[task] { continue }
                     startCeiling = SchedulingRun.earlier(startCeiling, limit)
                 }
             }
@@ -1107,6 +1154,11 @@ struct SchedulingRun: ~Copyable {
                     limitFinish(SchedulingRun.later(item.deadline, earlyFinish[task]))
                     deadlineAtStart = item.deadline
                 }
+            }
+            if multiple && endsIts && !started && item.constraint.kind == .asLateAsPossible, let p = parent[task] {
+                // Under a summary it goes no later than that finishes (H-028 Task 15, H-040 Task 31,
+                // H-041 Task 17, H-046 Task 31, H-070 Task 30).
+                limitFinish(earlyFinish[p])
             }
             if heldByDates, let date = item.constraint.date {
                 switch item.constraint.kind {
@@ -1177,6 +1229,9 @@ struct SchedulingRun: ~Copyable {
                 // not (S-002, S-010, S-018, S-021, S-041).
                 lateStart[task] = earlyStart[task]
                 lateFinish[task] = earlyFinish[task]
+                if fromFinish && item.actualFinish == nil {
+                    askedLateStart[task] = SchedulingRun.earlier(startCeiling, latestStart(of: task, toFinishAt: successorsFinish))
+                }
                 if fromFinish && item.actualFinish == nil && item.deadline != nil { lateFinish[task] = max(earlyFinish[task], finishCeiling) }
                 continue
             }
@@ -1190,6 +1245,9 @@ struct SchedulingRun: ~Copyable {
             if !project.scheduleFromStart && project.honorConstraints && item.constraint.kind == .finishNoEarlierThan,
                let date = item.constraint.date {
                 // Where dates win, the task still can't finish before its date (S-003 Task B).
+                if fromFinish && !started && finishCeiling < date {
+                    askedLateStart[task] = SchedulingRun.earlier(startCeiling, latestStart(of: task, toFinishAt: successorsFinish))
+                }
                 finishCeiling = max(finishCeiling, date)
             }
             if item.constraint.kind == .mustFinishOn && project.scheduleFromStart, let date = item.constraint.date {
@@ -1238,6 +1296,17 @@ struct SchedulingRun: ~Copyable {
         }
     }
 
+    /// An As Soon As Possible task that has not started.
+    private func isOpen(_ node: Int) -> Bool {
+        !isSummary[node] && facts[node].constraint.kind == .asSoonAsPossible && facts[node].actualStart == nil
+            && !facts[node].isManual && !isInactive[node]
+    }
+
+    /// Whether an As Soon As Possible successor of the task has room, itself or through its own successors.
+    private func leadsToRoom(_ task: Int) -> Bool {
+        outgoing[task].contains { !ignoredLinks.contains($0) && links[$0].succ < count && !isSummary[links[$0].succ] && hasRoom[links[$0].succ] }
+    }
+
     /// Where a plan scheduled from its finish puts a task once its late dates are known:
     /// an As Soon As Possible one at its early dates or, if they are earlier, its late
     /// ones; any other at its late start (SPEC 6.11: S-006, S-007, S-012, S-013, S-034).
@@ -1245,9 +1314,16 @@ struct SchedulingRun: ~Copyable {
         let item = facts[task]
         var at = earlyStart[task]
         if item.actualStart == nil && item.actualFinish == nil && !item.isManual && !isInactive[task],
-           item.constraint.kind != .asSoonAsPossible || lateStart[task] < at { at = lateStart[task] }
+           item.constraint.kind != .asSoonAsPossible || lateStart[task] < at && !keepsEarlyDates(task) { at = lateStart[task] }
         scheduledStart[task] = at
         scheduledFinish[task] = at == earlyStart[task] ? earlyFinish[task] : finish(of: task, from: at)
+    }
+
+    /// A late As Soon As Possible task with a deadline and links of its own, which nothing follows, stays at its
+    /// early dates (SPEC 6.11).
+    private func keepsEarlyDates(_ task: Int) -> Bool {
+        facts[task].deadline != nil && outgoing[task].allSatisfy(ignoredLinks.contains)
+            && incoming[task].contains { !ignoredLinks.contains($0) && !isInactive[links[$0].pred] }
     }
 
     /// Moves every task to where a plan scheduled from its finish has it; Early Start and
@@ -1258,6 +1334,13 @@ struct SchedulingRun: ~Copyable {
             let task = node - count
             var first: WallTime? = nil, last: WallTime? = nil
             for kid in rollupChildren(task) {
+                if !isSummary[kid] && scheduledStart[kid] > lateStart[kid] && isOpen(kid)
+                    && keepsEarlyDates(kid) {
+                    // A summary counts one kept at its early dates by its late ones (PM-21 to PM-24, DF-01 to DF-04).
+                    first = SchedulingRun.earlier(first, lateStart[kid])
+                    last = SchedulingRun.later(last, lateFinish[kid])
+                    continue
+                }
                 let early = countsEarly(kid)
                 first = SchedulingRun.earlier(first, early ? earlyStart[kid] : scheduledStart[kid])
                 last = SchedulingRun.later(last, early ? earlyFinish[kid] : scheduledFinish[kid])
@@ -1288,6 +1371,8 @@ struct SchedulingRun: ~Copyable {
             for index in incoming[row] where !ignoredLinks.contains(index) {
                 let entry = links[index]
                 if entry.link.type.toFinish || isInactive[entry.pred] { continue }
+                // An SS link from a summary doesn't (DF-07).
+                if entry.link.type == .startToStart && isSummary[entry.pred] { continue }
                 let limit = linkLimit(entry.link, from: entry.pred, to: row, start: scheduledStart[entry.pred], finish: scheduledFinish[entry.pred])
                 if scheduledStart[task] < limit { return true }
             }
@@ -1323,8 +1408,8 @@ struct SchedulingRun: ~Copyable {
             projectFinish = latestEarlyFinish
             backwardPass()
             if pinLateTasks() {
+                // The plan's finish stays what it was, also when a follower now ends later (DF-15, H-043).
                 forwardPass()
-                projectFinish = latestEarlyFinish
                 backwardPass()
             }
         } else {
@@ -1379,6 +1464,10 @@ struct SchedulingRun: ~Copyable {
             }
             project.tasks[task].start = earlyStart[task]
             project.tasks[task].finish = earlyFinish[task]
+            if finishDriven[task] && !isSummary[task] && !finishesOnDate(task) && hasPersonAndMaterial(task) {
+                // Finished by a link outside working time, it shows when the work on it ends; Early Finish keeps the link's time.
+                project.tasks[task].finish = max(earlyStart[task], taskClock[task].previousWorkingEnd(earlyFinish[task]))
+            }
             if project.tasks[task].isManual && project.tasks[task].manualStart == nil {
                 project.tasks[task].manualStart = earlyStart[task]
             }
@@ -1417,6 +1506,8 @@ struct SchedulingRun: ~Copyable {
                     project.tasks[task].lateFinish = earlyFinish[task]
                 }
             }
+            // One kept on its date is as late as its successors make it (DF-14, DF-23, H-079 Task 1).
+            if let asked = askedLateStart[task] { total = min(total, time.workingMinutes(from: slackStart, to: asked)) }
             var free = freeRoom(task, on: time)
             if !project.scheduleFromStart {
                 // Nor can it move past its own late finish (S-013 Task B).
@@ -1454,6 +1545,11 @@ struct SchedulingRun: ~Copyable {
                     // on a Saturday too, and whatever their work comes to (H-008 Task 12, H-045 Tasks 16 and 26).
                     project.assignments[index].start = earlyStart[task]
                     project.assignments[index].finish = earlyFinish[task]
+                } else if scheduled && clocks.hasNoWork(assignment, of: item) {
+                    // At the task's start, or its finish in a plan scheduled from its finish (16 of 16 in run 3).
+                    let at = project.scheduleFromStart ? earlyStart[task] : earlyFinish[task]
+                    project.assignments[index].start = at
+                    project.assignments[index].finish = at
                 } else if scheduled && item.type == .fixedDuration {
                     // A fixed-duration task keeps its dates on its own calendar; the
                     // assignment works inside them on the resource's, and its work is
@@ -1639,7 +1735,8 @@ struct SchedulingRun: ~Copyable {
         guard !isSummary[task], minutes(task) > 0, !facts[task].duration.isElapsed,
               let resource = clocks.resource(assignment.resourceUID), resource.type != .work else { return (start, finish) }
         var people: (WallTime, WallTime)? = nil
-        for index in assignmentsOf[task] where clocks.isScheduled(project.assignments[index], of: project.tasks[task]) {
+        for index in assignmentsOf[task] where clocks.isScheduled(project.assignments[index], of: project.tasks[task])
+            && !clocks.hasNoWork(project.assignments[index], of: project.tasks[task]) {
             let own = project.assignments[index]
             people = people.map { (min($0.0, own.start), max($0.1, own.finish)) } ?? (own.start, own.finish)
         }
