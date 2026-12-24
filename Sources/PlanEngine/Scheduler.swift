@@ -242,6 +242,9 @@ struct SchedulingRun: ~Copyable {
     /// Late tasks a plan scheduled from its finish has at their early dates.
     var worksLate: Set<Int> = []
     var openLateFinish: [WallTime] = []
+    /// From the finish with several critical paths: the earliest of these below each summary, before which none of its
+    /// subtasks starts.
+    var openGroupStart: [WallTime] = []
     /// Set once that pass has placed the plan: `lateStart` then holds where.
     var placedFromFinish = false
     /// Where an inactive task's successors see it: a zero-length task placed by its
@@ -799,6 +802,7 @@ struct SchedulingRun: ~Copyable {
                 default: break
                 }
             }
+            if !openGroupStart.isEmpty { startFloor = SchedulingRun.later(startFloor, openGroupStart[task]) }
             gateStart[task] = startFloor
             gateFinish[task] = finishFloor
             gateLinked[task] = linked
@@ -816,6 +820,10 @@ struct SchedulingRun: ~Copyable {
         let placedByDate = !linked && date != nil && (kind == .startNoEarlierThan || kind == .finishNoEarlierThan)
         if (!linked && !placedByDate) || finishLinkBeforeStart || !project.scheduleFromStart { startFloor = SchedulingRun.later(startFloor, planStart) }
         if kind == .startNoEarlierThan, let date { startFloor = SchedulingRun.later(startFloor, date) }
+        if !linked && !openGroupStart.isEmpty && (kind == .asLateAsPossible || kind == .startNoLaterThan || kind == .finishNoLaterThan) {
+            // With several critical paths each chain has its own: one that starts late starts it late (SPEC 6.11).
+            startFloor = SchedulingRun.later(startFloor, openLateStart[task])
+        }
 
         var es: WallTime
         var ef: WallTime
@@ -1614,6 +1622,13 @@ struct SchedulingRun: ~Copyable {
             var earliest = fixedFinish
             for task in 0..<count where !isSummary[task] && !isInactive[task] { earliest = min(earliest, lateStart[task]) }
             planStart = earliest
+            if project.multipleCriticalPaths {
+                openGroupStart = openLateStart
+                for node in order where node >= count {
+                    let kids = rollupChildren(node - count)
+                    if let first = kids.map({ openGroupStart[$0] }).min() { openGroupStart[node - count] = first }
+                }
+            }
             placedFromFinish = true
             if !project.honorConstraints { heldLate = Array(repeating: false, count: count) }
             forwardPass()
