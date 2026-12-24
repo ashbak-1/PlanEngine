@@ -114,4 +114,22 @@ final class Run3ProgressTests: XCTestCase {
         setDays(4, visit, &p)
         XCTAssertEqual(p.assignments.map(\.work), [3 * 480, 4 * 480], "a duration set by hand sets the work again (R-004, R-011)")
     }
+
+    /// T-009: a person on a summary.
+    func testASummarysOwnPersonHasTheirOwnEarnedValue() {
+        var stage = 0, step = 0
+        var p = plan { p in
+            stage = p.add("Stage", 1)
+            step = p.add("Step", 2, level: 2)
+            p.resources.append(Resource(uid: 1, name: "Manager", type: .work))
+            p.resources[0].standardRate = 90
+            p.assignments.append(Assignment(uid: 1, taskUID: stage, resourceUID: 1, units: 0.5, work: 480))
+        }
+        p.setPercentComplete(step, 50)
+        p.setStatusDate(at(20, 17))
+        XCTAssertEqual(p.assignments[0].earnedValue.acwp, 360, accuracy: 0.001)
+        XCTAssertEqual(p.resources[0].earnedValue.cv, -360, accuracy: 0.001)
+        XCTAssertEqual(p.t(stage).actualCost, 360, accuracy: 0.001)
+        XCTAssertEqual(p.t(stage).earnedValue.acwp, 0, accuracy: 0.001)
+    }
 }

@@ -427,7 +427,9 @@ as that share of the predecessor's duration: in K-001 an FF+100% link from a
   finishes, or as above (prorated, Project's default). Microsoft's *Accrue At* field
   page. **[verify]** (T-009)
 - A resource assigned to a summary works for as long as the summary lasts; its work and
-  cost are added to the subtasks'. **[verify]** (T-009)
+  cost are added to the subtasks', but its earned value is its own and the resource's: the summary's
+  ACWP does not have it (T-009: Manager's $360 is in Stage's actual cost of $2,800, not in its ACWP of
+  $2,440). Its BCWS and BCWP are taken the same way **[verify]**.
 - `Project.recalculateCosts()` does all of this from the dates a plan already has.
 - A resource's cost and work are the sums over its assignments.
 - Overtime and cost rate tables: 5.10.
