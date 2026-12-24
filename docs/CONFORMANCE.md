@@ -692,6 +692,73 @@ The recalculation test asked for no difference at all, which the random plans do
 comparison: `open-recalculations.txt` holds what each file still differs in, and none may get worse. An empty list
 stays part of the release gate (section 5).
 
+### 3.23 Run 4: levelling, day by day (24 December 2026)
+
+This round was only about levelled plans. H-201 to H-300 joined the answer key first. They were unseen in 3.20 and are now a regression
+check like the others.
+
+Project can level up to a date. `run_project.ps1` now takes one after the flags of a `level` action (`00 2026-04-15`), so a plan
+can be levelled again and again, each time a day further. The first day on which PlanEngine differs then shows the one
+decision that went wrong, instead of everything that follows from it. Project did this for 30 cases on 633 days. Those results are not
+in the repository; the cases they come from are. Three small questions became cases (PL-111 to PL-113).
+
+The rules found are in SPEC 6.10 (what a levelling delay counts from) and 7.1:
+
+- **Who stays on a full day,** and that each of the others has its turn before one moves again (points 2 and 13).
+- **As Late As Possible tasks never move** (5). Before, they were moved last.
+- **What a move may take along,** and that it must change the person's own work (4).
+- **Of two tasks that have both moved,** the one that starts first goes on (10 and 12).
+- **A shorter day:** where a task goes beside one whose calendar has fewer hours than the person's, and which of the two goes first (13).
+- **Within slack,** a task goes up to its late dates (9). What is left of a task under way moves whatever its date (6).
+
+| Values that differ, 835 cases | Before | After |
+|---|---|---|
+| Levelled, from the start | 6,074 | 4,654 |
+| Levelled, from the finish | 794 | 769 |
+| Not levelled | 2,320 | 2,320 |
+| All | 9,188 | 7,743 |
+
+Day by day, 2,781 task dates were wrong over the 633 days, and 1,973 are now; 192 days are exact instead of 150.
+
+**On plans nobody had seen.** Another 83 random plans, H-301 to H-352 and 31 levelled ones up to H-460, were run in Project at the start of
+the round and scored once, after the last change to the engine. H-361, H-376 and H-418 hung at levelling.
+
+| 80 unseen plans, 2,301 tasks | Before | After |
+|---|---|---|
+| Right start and finish | 84.0% | 85.3% |
+| Right dates and slack | 77.5% | 78.9% |
+| The 50 levelled: dates | 78.9% | 80.9% |
+| The 50 levelled: dates and slack | 70.2% | 72.5% |
+| The 50 levelled: plans with every date right | 15 | 21 |
+| Values that differ | 3,226 | 3,002 |
+
+Thirteen plans came closer and four went further, by five values in all. The gain is much smaller than in the cases the rules were
+found in (8% fewer differences in levelled plans, against 21%), so what is left is mostly rules not found yet. Half of it is in
+six plans of the 50.
+
+**Nine older cases rose,** by 144 values. H-192 is most of that (110 to 187): on the 34 days Project was asked about, PlanEngine has as many task
+dates wrong as before (153, was 154) and one more day exact, but it parts from Project in another place, and more follows from that. The others are
+H-119 (167 to 182; its days went from 94 wrong dates to 43), PL-33 (106 to 122), H-151 (53 to 65), H-165 (20 to 25), H-168 (29 to 32), PL-34, PL-98
+and PL-37 (one or two each).
+
+**Files.** Two of the new cases didn't survive being written as `.mpp` and read back. A split read from daily work was counted from
+where the first person begins, not from the task's start, so it came out too early where everyone on the task starts later (H-256 Task 11).
+Opening Project's own XML had the same fault. A stop in an `.mpp` file also began the evening before the one in the XML (H-239). Files Project wrote,
+opened and recalculated: 4,208 values differed, now 3,352, and none of the 651 files got worse.
+
+**Speed.** Levelling 5,000 tasks takes 45 ms (42 before the round), rescheduling them 10 ms as before. The real plans of 3.16 come out as before.
+
+**Open,** for the next round:
+
+- **Three or more tasks passing one another** where some have a shorter day (H-004, PL-28, PL-33 to PL-38: 882 values). PlanEngine
+  moves one task up to 66 times and ends months later than Project, which settles after a few moves. In Project a task that has moved
+  holds its place against newcomers with more people. This needs small questions with three tasks.
+- **With splitting on,** where a stop ends beside others whose load changes during the day (PL-98 to PL-100, H-143, H-151). Ending each step where
+  the load changes brings H-143 from 120 to 49 and H-151 to 16, but breaks PL-111 and PL-113.
+- **Plans from their finish:** H-231, H-237, H-034 and H-190 differ before they are levelled, where links win and work is under way. That is a
+  question of scheduling, not levelling.
+- **The plans scored here** can join the answer key. H-315, H-313, H-399, H-359, H-425 and H-431 hold half of what differs in the levelled ones.
+
 ## 4. Fields compared and tolerances
 
 | Item | Fields | Tolerance |
