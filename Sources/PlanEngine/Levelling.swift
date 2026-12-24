@@ -594,7 +594,7 @@ struct LevellingRun: ~Copyable {
             let starts = others.map { schedule.earlyStart[$0] }
             from = min(from, markFollowers(of: task))
             // Moving it must not take along a task it should give way to (H-026 Task 35, PL-14).
-            for (other, was) in zip(others, starts) where stale[other] && goesFirst(other, task, onDay: day) {
+            for (other, was) in zip(others, starts) where stale[other] && (alwaysCounts[other] || goesFirst(other, task, onDay: day)) {
                 bringUpToDate(other)
                 if schedule.earlyStart[other] > was { allowed = false }
             }

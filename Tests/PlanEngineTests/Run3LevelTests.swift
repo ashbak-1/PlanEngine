@@ -235,4 +235,19 @@ final class Run3LevelTests: XCTestCase {
             }
         }
     }
+
+    /// H-192 Tasks 2 and 7: a task does not give way when that would move a priority 1000 task that is in the way too.
+    func testAPriority1000FollowerHoldsATask() {
+        for priority in [500, 1000] {
+            var a = 0, b = 0, c = 0
+            var p = pats { p in
+                a = p.add("A", 2); b = p.add("B", 1); c = p.add("C", 1, after: [b], type: .startToStart)
+                p.edit(c) { $0.priority = priority }
+                return [a, b, c]
+            }
+            p.levelResources(LevelingOptions(order: .idOnly))
+            XCTAssertEqual(p.t(a).start, at(priority == 1000 ? 3 : 2, 8))
+            XCTAssertEqual(p.t(b).start, at(priority == 1000 ? 2 : 4, 8))
+        }
+    }
 }

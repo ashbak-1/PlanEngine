@@ -1083,7 +1083,8 @@ those that give Project's results in the L, V and PL families and the random pla
 3. A person's only task on a day stays, however much it asks for, unless the day is a day off
    (H-026 Task 30). A day no move can fix is reported.
 4. A task does not move when that would take along a task it should give way to: its
-   successor moves instead, or the clash stays (PL-14, PL-15, PL-19 Dee, H-026 Task 35).
+   successor moves instead, or the clash stays (PL-14, PL-15, PL-19 Dee, H-026 Task 35). One of priority
+   1000 on the same day counts too (H-192 Tasks 2 and 7); on another day it is taken along (PL-94).
 
 **What can move**
 
