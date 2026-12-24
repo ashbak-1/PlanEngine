@@ -12,6 +12,7 @@
 #
 #   -Cases   names separated by commas, * allowed (H-0*,G-001). Blank: every case
 #            except the interactive recurring ones.
+#   -Except  names to leave out, written the same way.
 #   -Again   also run cases that already have a result. Without it a second run
 #            picks up where the last one stopped.
 #   -Stall   seconds without progress before Project is stopped (120).
@@ -26,13 +27,14 @@ param(
     [Parameter(Mandatory = $true)][string]$Inputs,
     [Parameter(Mandatory = $true)][string]$Results,
     [string]$Cases = '',
+    [string]$Except = '',
     [int]$Stall = 120,
     [switch]$Again,
     [switch]$Worker
 )
 
 $ErrorActionPreference = 'Stop'
-$RunnerVersion = '3b'
+$RunnerVersion = '3e'
 $Invariant = [Globalization.CultureInfo]::InvariantCulture
 $Log = Join-Path $Results 'run-log.txt'
 $Queue = Join-Path $Results '_queue.txt'
@@ -62,7 +64,9 @@ function Invoke-Supervisor {
     New-Item -ItemType Directory -Force $Results | Out-Null
     $manifest = Read-Manifest
     $patterns = @($Cases.Split(',') | ForEach-Object { $_.Trim() } | Where-Object { $_ })
+    $without = @($Except.Split(',') | ForEach-Object { $_.Trim() } | Where-Object { $_ })
     $todo = @(foreach ($name in $manifest.Keys) {
+        if ($without | Where-Object { $name -like $_ }) { continue }
         if ($patterns.Count) { if (-not ($patterns | Where-Object { $name -like $_ })) { continue } }
         if ($manifest[$name][0][1] -eq 'recurring') { continue }
         if (-not $Again -and (Test-Path (Join-Path $Results "$name.xml")) -and (Test-Path (Join-Path $Results "$name.mpp"))) { continue }
@@ -79,7 +83,7 @@ function Invoke-Supervisor {
         [IO.File]::WriteAllText($Progress, "||start|0")
         $arguments = "-NoProfile -ExecutionPolicy Bypass -File `"$PSCommandPath`" -Worker -Inputs `"$Inputs`" -Results `"$Results`""
         $child = Start-Process powershell.exe -ArgumentList $arguments -PassThru -WindowStyle Hidden
-        $current = ''; $stage = 'start'; $project = 0
+        $current = ''; $stage = 'start'; $project = 0; $isStalled = $false
         while (-not $child.HasExited) {
             Start-Sleep -Milliseconds 500
             try {
@@ -87,18 +91,37 @@ function Invoke-Supervisor {
                 $current = $text[0]; $stage = $text[2]; $project = [int]$text[3]
             } catch { }
             $quiet = ((Get-Date) - (Get-Item $Progress).LastWriteTime).TotalSeconds
-            if ($quiet -gt $Stall) {
+            # Starting Project takes a few seconds whatever -Stall says.
+            $limit = if ($current) { $Stall } else { [Math]::Max($Stall, 60) }
+            if ($quiet -gt $limit) {
+                $isStalled = $true
                 Write-Log "$current`tSTALLED at $stage after $([int]$quiet) seconds; Project stopped"
                 $stalled += $current
                 Stop-Process -Id $child.Id -Force -ErrorAction SilentlyContinue
                 break
             }
         }
-        # Only the Project this run started.
+        if (-not $isStalled) {
+            # What the worker wrote last, which the loop may have missed.
+            try {
+                $text = [IO.File]::ReadAllText($Progress).Split('|')
+                $current = $text[0]; $stage = $text[2]; $project = [int]$text[3]
+            } catch { }
+        }
+        # Only the Project this run started. If the worker stopped before it could say which
+        # that is, it is the one COM started (/automation or -Embedding) after the worker.
+        if (-not $project) {
+            $own = Get-CimInstance Win32_Process -Filter "Name='WINPROJ.EXE'" | Where-Object {
+                $_.CreationDate -ge $child.StartTime -and $_.CommandLine -match '(?i)[-/]\s*(automation|embedding)' } | Select-Object -First 1
+            if ($own) { $project = [int]$own.ProcessId }
+        }
         if ($project) {
             $left = Get-Process -Id $project -ErrorAction SilentlyContinue
             if ($left -and $left.ProcessName -eq 'WINPROJ') {
-                if (-not $left.WaitForExit(15000)) { Stop-Process -Id $project -Force -ErrorAction SilentlyContinue }
+                if (-not $left.WaitForExit($(if ($isStalled) { 1000 } else { 15000 }))) {
+                    Stop-Process -Id $project -Force -ErrorAction SilentlyContinue
+                    [void]$left.WaitForExit(10000) # or the next worker finds it still open
+                }
             }
         }
         $done = @(if (Test-Path $Finished) { [IO.File]::ReadAllLines($Finished) }) + $stalled
@@ -132,7 +155,9 @@ function Set-Stage([string]$stage) {
 
 # Calls a method with named arguments, as VBA does.
 function Invoke-Named($target, [string]$method, [Collections.Specialized.OrderedDictionary]$named) {
+    # Bare values: Project refuses a string PowerShell has wrapped, as Join-Path's are.
     $values = [object[]]@($named.Values)
+    for ($i = 0; $i -lt $values.Count; $i++) { if ($null -ne $values[$i]) { $values[$i] = $values[$i].PSObject.BaseObject } }
     $names = [string[]]@($named.Keys)
     return $target.GetType().InvokeMember($method, [Reflection.BindingFlags]::InvokeMethod, $null, $target, $values, $null, $null, $names)
 }
@@ -232,7 +257,7 @@ function Repair-Import([string]$path) {
         return $null
     }
 
-    # 1. Remove cost assignments; they are added again in step 4.
+    # 1. Remove cost assignments; they are added again in step 7.
     foreach ($node in $assignmentNodes) {
         if (-not $cost[$node.ResourceUID]) { continue }
         $a = Get-Assignment $node.TaskUID $node.ResourceUID
@@ -259,7 +284,7 @@ function Repair-Import([string]$path) {
     }
 
     # 3. Durations of leaf tasks nobody works on. Those of tasks people work on are Project's
-    # to work out, apart from fixed-duration tasks (step 7).
+    # to work out, apart from fixed-duration tasks (step 6).
     $durationField = $app.FieldNameToFieldConstant('Duration', 0)
     foreach ($node in $taskNodes) {
         $t = $tasks[$node.UID]
@@ -310,18 +335,7 @@ function Repair-Import([string]$path) {
         } catch { & $refuse "$($t.Name) start" }
     }
 
-    # 6. Cost assignments, added again with their amounts.
-    foreach ($node in $assignmentNodes) {
-        if (-not $cost[$node.ResourceUID] -or -not $tasks[$node.TaskUID] -or -not $resources[$node.ResourceUID]) { continue }
-        $t = $tasks[$node.TaskUID]
-        try {
-            $a = $t.Assignments.Add([Type]::Missing, $resources[$node.ResourceUID].ID)
-            if ($node.Cost) { $a.Cost = (ConvertTo-Number $node.Cost) / 100 }
-            $counts['cost assignments']++
-        } catch { & $refuse "$($t.Name) cost assignment" }
-    }
-
-    # 7. Fixed-duration tasks with people, each worked out where it finally sits. Setting the
+    # 6. Fixed-duration tasks with people, each worked out where it finally sits. Setting the
     # duration can move the task again, so this repeats until each stays put.
     [void]$app.CalculateProject()
     $fixed = @($taskNodes | Where-Object { $_.Type -eq '1' -and $worked[$_.UID] -and $_.Duration -and $tasks[$_.UID] -and
@@ -358,6 +372,18 @@ function Repair-Import([string]$path) {
         if ($settled[$node.UID]) { continue }
         $t = $tasks[$node.UID]
         [void]$notes.Add("fixed duration not settled: $($t.Name) (start $($t.Start), duration $($t.Duration), work $($t.Work))")
+    }
+
+    # 7. Cost assignments, added again with their amounts. After step 6: setting a fixed
+    # duration again rescales the cost assignments a task has (R-005, R-019).
+    foreach ($node in $assignmentNodes) {
+        if (-not $cost[$node.ResourceUID] -or -not $tasks[$node.TaskUID] -or -not $resources[$node.ResourceUID]) { continue }
+        $t = $tasks[$node.TaskUID]
+        try {
+            $a = $t.Assignments.Add([Type]::Missing, $resources[$node.ResourceUID].ID)
+            if ($node.Cost) { $a.Cost = (ConvertTo-Number $node.Cost) / 100 }
+            $counts['cost assignments']++
+        } catch { & $refuse "$($t.Name) cost assignment" }
     }
 
     $text = @($counts.Keys | Where-Object { $counts[$_] } | ForEach-Object { "$_ $($counts[$_])" }) -join ', '
@@ -434,18 +460,28 @@ function Invoke-Action($f, [ref]$notes) {
         'split' { [void](Find-Task $f[2]).Split((ConvertTo-Date $f[3]), (ConvertTo-Date $f[4])) }
         'link' { [void](Find-Task $f[2]).TaskDependencies.Add((Find-Task $f[3]), 1) }
         'consolidate' { Add-Plans @($f[2], $f[3]) }
+        'manual' { $t = Find-Task $f[2]; $t.Manual = ($f[3] -eq '1') }
+        'start' { $t = Find-Task $f[2]; $t.Start = ConvertTo-Date $f[3] }
+        'add' { $t = $app.ActiveProject.Tasks.Add($f[2]); $t.OutlineLevel = [int]$f[3]; $t.Manual = ($f[4] -eq '1') }
+        'reopen' {
+            # Save as .mpp, close, open that file again. The final result still goes to <case>.mpp.
+            $file = Join-Path $Results "$($script:case)-reopened.mpp"
+            Save-Plan $file 'MSProject.mpp'
+            Close-Plan
+            if (-not (Invoke-Named $app 'FileOpenEx' ([ordered]@{ Name = $file; DoNotLoadFromEnterprise = $true }))) { throw "Project did not open $file" }
+        }
         default { throw "Unknown action: $($f[1])" }
     }
 }
 
 function Invoke-Case($name, $lines) {
     $script:case = $name
-    $input = Join-Path $Inputs "$name.xml"
+    $source = Join-Path $Inputs "$name.xml"
     $notes = ''
     Set-Stage 'open'
-    Open-Plan $input
+    Open-Plan $source
     Set-Stage 'put back values the import changed'
-    $repaired = Repair-Import $input
+    $repaired = Repair-Import $source
     if ($repaired) { $notes = "; $repaired" }
     Save-Copy 'opened' $name
     foreach ($f in $lines) {
@@ -453,7 +489,7 @@ function Invoke-Case($name, $lines) {
         Invoke-Action $f ([ref]$notes)
     }
     Set-Stage 'enter physical % complete again'
-    $physical = Set-PhysicalAgain $input
+    $physical = Set-PhysicalAgain $source
     if ($physical) { $notes += "; $physical" }
     Set-Stage 'calculate'
     [void]$app.CalculateProject()
