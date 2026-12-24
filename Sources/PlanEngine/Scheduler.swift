@@ -1221,6 +1221,11 @@ struct SchedulingRun: ~Copyable {
            item.constraint.kind != .asSoonAsPossible || lateStart[task] < at { at = lateStart[task] }
         scheduledStart[task] = at
         scheduledFinish[task] = at == earlyStart[task] ? earlyFinish[task] : finish(of: task, from: at)
+        if delays[task].minutes < 0 {
+            // Levelling moved it earlier, by so much time before its finish (PL-40, PL-53).
+            scheduledStart[task] = start(of: task, toFinishAt: scheduledFinish[task].adding(minutes: delays[task].minutes))
+            scheduledFinish[task] = finish(of: task, from: scheduledStart[task])
+        }
     }
 
     /// Moves every task to where a plan scheduled from its finish has it; Early Start and
@@ -1271,6 +1276,15 @@ struct SchedulingRun: ~Copyable {
     }
 
     mutating func run() {
+        passes()
+        if !project.scheduleFromStart { scheduleFromFinish() }
+        if clocks.projectTime.anyFellBack || taskClock.contains(where: { $0.fellBack }) {
+            warnings.append(PlanWarning("A calendar has no working time for ten years or more; dates on it were counted as 24 hours a day."))
+        }
+    }
+
+    /// The forward and backward passes. From the finish, each task's place is then in `scheduledStart` and `scheduledFinish`.
+    mutating func passes() {
         buildOrder()
         if project.scheduleFromStart {
             planStart = project.startDate
@@ -1299,10 +1313,6 @@ struct SchedulingRun: ~Copyable {
             placedFromFinish = true
             forwardPass()
             backwardPass()
-            scheduleFromFinish()
-        }
-        if clocks.projectTime.anyFellBack || taskClock.contains(where: { $0.fellBack }) {
-            warnings.append(PlanWarning("A calendar has no working time for ten years or more; dates on it were counted as 24 hours a day."))
         }
     }
 
