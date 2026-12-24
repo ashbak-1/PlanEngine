@@ -39,8 +39,27 @@ extension Scheduler {
         for assignment in project.assignments where workResources.contains(assignment.resourceUID) {
             byTask[assignment.taskUID, default: []].append(assignment)
         }
+        var clocks: ClockFactory? = nil
         for index in project.tasks.indices {
             let task = project.tasks[index]
+            if task.isManual, task.manualFinish == nil, !task.isSummary, !task.duration.isElapsed, task.duration.minutes > 0, task.actualFinish == nil,
+               let people = byTask[task.uid] {
+                // One without a finish of its own lasts until its people are done, on its own calendar
+                // (H-002 Task 9, H-006 Task 10, H-020 Task 36).
+                let factory = clocks ?? ClockFactory(project: project)
+                clocks = factory
+                let start = task.manualStart ?? task.start
+                let ends = people.compactMap { person -> WallTime? in
+                    guard person.work > 0, factory.isScheduled(person, of: task), let span = assignmentSpan(person) else { return nil }
+                    let clock = factory.clock(for: person, of: task)
+                    return clock.addWorking(clock.nextWorkingStart(start), span + SchedulingRun.span(task) - task.duration.minutes)
+                }
+                if let finish = ends.max() {
+                    project.tasks[index].duration.minutes = factory.base(task).workingMinutes(from: start, to: finish) - (SchedulingRun.span(task) - task.duration.minutes)
+                    project.tasks[index].manualFinish = finish
+                }
+                continue
+            }
             guard !task.isSummary, !task.isManual, task.type != .fixedDuration, !task.duration.isElapsed,
                   let own = byTask[task.uid], own.contains(where: { !$0.isFlat || $0.overtimeWork > 0 }),
                   let span = own.compactMap(assignmentSpan).max() else { continue }
@@ -1245,7 +1264,7 @@ struct SchedulingRun: ~Copyable {
                     let wait = assignment.delay + assignment.levelingDelay
                     var start = clock.nextWorkingStart(earlyStart[task])
                     if wait > 0 { start = clock.nextWorkingStart(clock.addWorking(start, wait)) }
-                    let own = taskClock[task].lengths?[part] ?? (!assignment.isFlat || assignment.overtimeWork > 0
+                    let own = taskClock[task].lengths?[part] ?? (!assignment.isFlat || assignment.overtimeWork > 0 || item.isManual
                         ? Scheduler.assignmentSpan(assignment) ?? length : length)
                     project.assignments[index].start = start
                     // Done, an assignment still ends when its own work does (R-002: the

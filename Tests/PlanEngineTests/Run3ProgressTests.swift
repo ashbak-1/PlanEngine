@@ -200,4 +200,21 @@ final class Run3ProgressTests: XCTestCase {
         p.reschedule()
         XCTAssertEqual(p.t(job).finish, at(6, 17), "it stays")
     }
+
+    /// H-019 Task 20 and H-020 Task 36: people on a manually scheduled task.
+    func testAManualTasksDurationIsItsOwnWorkingTime() {
+        var visit = 0
+        var p = plan { p in visit = p.add("Visit", 5) }
+        let ann = p.addResource(name: "Ann")
+        p.addResourceException(ann, CalendarException(name: "Leave", firstDay: at(4, 0).dayIndex, lastDay: at(5, 0).dayIndex))
+        p.assign(resource: ann, to: visit)
+        p.setManual(visit, true)
+        XCTAssertEqual(p.t(visit).finish, at(10, 17), "until Ann is done")
+        XCTAssertEqual(p.t(visit).duration.minutes, 7 * 480)
+        XCTAssertEqual(p.assignments[0].work, 5 * 480)
+        setDays(4, visit, &p)
+        XCTAssertEqual(p.t(visit).finish, at(5, 17))
+        XCTAssertEqual(p.t(visit).duration.minutes, 4 * 480)
+        XCTAssertEqual(p.assignments[0].work, 2 * 480)
+    }
 }

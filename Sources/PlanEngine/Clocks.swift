@@ -145,15 +145,18 @@ final class ClockFactory {
                        isFinished: task.isFinished)
     }
 
-    /// Where a task of this duration finishes from its start when its people's calendars differ, and the time each of them works in it, by assignment; nil when
+    /// Where a task of this duration finishes from its start when its people's calendars differ
+    /// or it is scheduled by hand, and the time each of them works in it, by assignment; nil when
     /// they all work as long as the task (SPEC 5.5).
     func fit(_ task: PlanTask, assignments: [Assignment]) -> (finish: WallTime, time: [Int: Int])? {
         let people = assignments.filter { isScheduled($0, of: task) }
-        guard !task.isManual, task.type != .fixedDuration, task.splits.isEmpty, !people.isEmpty else { return nil }
+        guard task.isManual || task.type != .fixedDuration, task.splits.isEmpty, !people.isEmpty else { return nil }
         let clocks = people.map { clock(for: $0, of: task) }
-        let start = task.start
+        let start = task.isManual ? task.manualStart ?? task.start : task.start
         let finish: WallTime
-        do {
+        if task.isManual {
+            finish = base(task).addWorking(start, task.duration.minutes)
+        } else {
             guard clocks.contains(where: { $0 !== clocks[0] }), people.allSatisfy({ $0.isFlat && $0.overtimeWork == 0 && $0.delay + $0.levelingDelay == 0 }) else { return nil }
             finish = ClockFactory.finish(of: clocks, from: start, minutes: task.duration.minutes)
         }
@@ -181,6 +184,8 @@ final class ClockFactory {
     func taskClock(_ task: PlanTask, assignments: [Assignment]) -> TaskClock {
         let base = self.base(task)
         if task.duration.isElapsed { return TaskClock(parts: [elapsed], base: base) }
+        // A manually scheduled task has the dates it was given; its people work inside them.
+        if task.isManual { return TaskClock(parts: [base], base: base) }
         // A fixed-duration task's dates are on its own calendar; its assignments fit
         // inside them (R-004, R-011).
         if task.type == .fixedDuration {

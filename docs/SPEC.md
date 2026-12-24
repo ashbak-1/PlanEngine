@@ -388,6 +388,10 @@ as that share of the predecessor's duration: in K-001 an FF+100% link from a
 - For fixed work tasks, a longer duration spreads the same work over it: units stay as they
   were, and the resource is loaded less than its units (H-015 Task 1, H-016 Task 6: 24 hours over
   40 at 100%, a load of 60%). After a shorter one, each assignment's units become work ÷ duration.
+- A **manually scheduled** task's duration is working time on its own calendar, whoever works on it.
+  Changing it sets the finish, and each one's work becomes units × the time they have in between
+  (H-019 Task 20: 44 hours, 21 and 16.5 of work). Opened without a finish of its own, it lasts until
+  its people have done their work (H-002 Task 9, H-006 Task 10, H-020 Task 36: 40 hours of work, 69 of duration).
 - **Effort-driven tasks** (marked effort-driven, or fixed work, which Project
   always treats as effort-driven: run 2 turned every fixed-work task's
   `EffortDriven` to 1). Adding or removing a work resource keeps the task's

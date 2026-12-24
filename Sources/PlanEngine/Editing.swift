@@ -118,6 +118,7 @@ extension Project {
         // What each person can do in the new duration, when they differ or the task has its own dates.
         let clocks = ClockFactory(project: self)
         let fitted = length.minutes > 0 && !length.isElapsed ? clocks.fit(tasks[index], assignments: assignments.filter { $0.taskUID == uid }) : nil
+        if tasks[index].isManual, let fitted { tasks[index].manualFinish = fitted.finish }
         for row in assignments.indices where assignments[row].taskUID == uid {
             if resource(uid: assignments[row].resourceUID)?.type == .cost {
                 // Project scales a cost resource's amount by old / new duration
