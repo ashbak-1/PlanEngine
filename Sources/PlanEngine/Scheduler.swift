@@ -1388,7 +1388,12 @@ struct SchedulingRun: ~Copyable {
     mutating func scheduleFromFinish() {
         if !project.honorConstraints { followHeldTasks() }
         // In dependency order, so that whatever a subtask or its summaries follow has its dates already.
-        for node in order where node >= count {
+        var early = Array(repeating: false, count: count)
+        for node in order {
+            if node < count {
+                if !isSummary[node] { early[node] = countsEarly(node, early) }
+                continue
+            }
             let task = node - count
             var first: WallTime? = nil, last: WallTime? = nil
             for kid in rollupChildren(task) {
@@ -1399,9 +1404,10 @@ struct SchedulingRun: ~Copyable {
                     last = SchedulingRun.later(last, lateFinish[kid])
                     continue
                 }
-                let early = countsEarly(kid)
-                first = SchedulingRun.earlier(first, early ? earlyStart[kid] : scheduledStart[kid])
-                last = SchedulingRun.later(last, early ? earlyFinish[kid] : scheduledFinish[kid])
+                let asEarly = early[kid] && !isSummary[kid]
+                if early[kid] { early[task] = true }
+                first = SchedulingRun.earlier(first, asEarly ? earlyStart[kid] : scheduledStart[kid])
+                last = SchedulingRun.later(last, asEarly ? earlyFinish[kid] : scheduledFinish[kid])
                 if isSummary[kid], facts[kid].isManual {
                     if let own = facts[kid].manualStart { first = SchedulingRun.earlier(first, own) }
                     if let own = facts[kid].manualFinish { last = SchedulingRun.later(last, own) }
@@ -1418,10 +1424,11 @@ struct SchedulingRun: ~Copyable {
         }
     }
 
-    /// Whether a summary counts this subtask with its early dates: it is As Soon As Possible and was put
+    /// Whether a summary counts this subtask with its early dates: it is As Soon As Possible, was put
     /// before the start that an FS or SS link, its own or on a summary above it, allows from where the
-    /// other task was put (SPEC 6.11).
-    private func countsEarly(_ task: Int) -> Bool {
+    /// other task was put, and either something that follows it still fits or the other task was itself put
+    /// or counted early (SPEC 6.11).
+    private func countsEarly(_ task: Int, _ early: [Bool]) -> Bool {
         guard !isSummary[task], facts[task].constraint.kind == .asSoonAsPossible, facts[task].actualStart == nil,
               !facts[task].isManual, !isInactive[task], scheduledStart[task] < earlyStart[task] else { return false }
         var above: Int? = task
@@ -1432,10 +1439,7 @@ struct SchedulingRun: ~Copyable {
                 // An SS link from a summary doesn't (DF-07).
                 if entry.link.type == .startToStart && isSummary[entry.pred] { continue }
                 let limit = linkLimit(entry.link, from: entry.pred, to: row, start: scheduledStart[entry.pred], finish: startedFinish[entry.pred] == nil ? scheduledFinish[entry.pred] : earlyFinish[entry.pred])
-                if scheduledStart[task] >= limit { continue }
-                // A summary's link counts only when the task's follower still fits, or when the other task was itself
-                // put early (DF-27 to DF-29, H-024 Tasks 43 and 44).
-                if row == task || followerFits(task) || wasPutEarly(entry.pred) { return true }
+                if scheduledStart[task] < limit && (early[entry.pred] || wasPutEarly(entry.pred) || followerFits(task)) { return true }
             }
             above = parent[row]
         }

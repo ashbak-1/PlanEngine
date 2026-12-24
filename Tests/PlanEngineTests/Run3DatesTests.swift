@@ -543,4 +543,30 @@ final class Run3DatesTests: XCTestCase {
             XCTAssertEqual(p.t(limited).start, at(27, 8))
         }
     }
+
+    /// DF-33, DF-34: a late subtask whose own link is broken counts early only when what follows it still fits.
+    func testALateSubtaskCountsEarlyWhenItsFollowerStillFits() {
+        for honour in [false, true] {
+            var fits = 0, tight = 0, long = 0
+            let p = plan { p in
+                p.scheduleFromStart = false
+                p.honorConstraints = honour
+                p.finishDate = at(27, 17)
+                let visit = p.add("Visit", 2)
+                p.edit(visit) { $0.constraint = Constraint(.mustStartOn, date: at(16, 8)) }
+                fits = p.add("Phase 2", 1)
+                let build = p.add("Build 2", 2, level: 2, after: [visit])
+                p.edit(build) { $0.deadline = at(12, 17) }
+                p.add("Next 2", 1, after: [build])
+                tight = p.add("Phase 3", 1)
+                let next = p.add("Next 3", 1, after: [p.add("Build 3", 2, level: 2, after: [visit])])
+                p.edit(next) { $0.deadline = at(12, 17); $0.outlineLevel = 1 }
+                long = p.add("Phase 4", 1)
+                p.add("Build 4", 9, level: 2, after: [visit])
+            }
+            XCTAssertEqual(p.t(fits).start, at(18, 8))
+            XCTAssertEqual(p.t(tight).start, at(10, 8))
+            XCTAssertEqual(p.t(long).start, at(17, 8))
+        }
+    }
 }

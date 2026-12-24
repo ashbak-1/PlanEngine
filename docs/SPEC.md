@@ -852,17 +852,17 @@ assignments) are working minutes after the task's start on the assignment's cale
    DF-13 Followed, H-021 Task 2, H-096 Task 4, H-100 Task 13). Its summary and what it follows go by its late dates.
 7. A summary spans its subtasks where they are put, whether or not they follow anything (PM-22,
    PM-24, PM-31 to PM-35). An ASAP subtask counts with its early dates instead when it was put
-   before the start that an FS or SS link of its own allows from where the other task was put
-   (S-007 Task B, H-024 Tasks 37 and 41, H-069 Tasks 4 and 25, H-079 Task 12, H-096 Task 4). A link on a summary
-   above it does so only when a task that follows the subtask still fits (its early dates are no later than its
-   late ones: DF-27 and DF-28 Stage 4, S-007, H-069 Task 8), or when the other task was itself put at its early
-   dates (H-024 Tasks 43 and 44, H-096 Task 12). Otherwise it counts late, also after a started task (DF-27
-   Stages 1, 2, 3 and 5, the same in DF-28, all five in DF-29, DF-09 to DF-12, DF-17, DF-18 and DF-26).
+   before the start that an FS or SS link, its own or on a summary above it, allows from where the
+   other task was put, and either a task that follows the subtask still fits (its early dates are no later than
+   its late ones: DF-27 and DF-28 Stage 4, DF-33 and DF-34 Phase 2, S-007 Task B, H-069 Tasks 4 and 8, H-079 Task 12),
+   or the other task was itself put at its early dates (H-024 Tasks 43 and 44, H-096 Task 12) or counted early (H-069
+   Task 11). Otherwise it counts late, also after a started task (DF-27 Stages 1, 2, 3 and 5, the same in
+   DF-28, all five in DF-29, DF-33 and DF-34 Phases 3 and 4, DF-09 to DF-12, DF-17, DF-18 and DF-26).
    An SS link from a summary doesn't do it (DF-06, DF-07 Next). SNLT subtasks count where they were put
    (H-021 Task 15, H-079 Task 14, H-096 Task 15). Where the links do allow the place, 34 deciding
-   subtasks count where they were put; 8 count early all the same, not explained (H-021 Tasks 26
+   subtasks count where they were put; 9 count early all the same, not explained (H-021 Tasks 26
    and 27, H-024 Task 4, H-034 Task 13, H-052 Task 18, H-069 Task 18, H-077 Task 6,
-   H-092 Task 31). Its late dates are its own dates, and its total slack is how
+   H-092 Tasks 4 and 31). Its late dates are its own dates, and its total slack is how
    much earlier than its early dates it was put, at its start or its finish, whichever is more;
    0 when it wasn't (H-021 Tasks 8, 13 and 20, H-022 Tasks 4, 8 and 16: up to 382 hours late).
 8. S-038 is not explained: an FF link with a lag out of a finished elapsed task does not
