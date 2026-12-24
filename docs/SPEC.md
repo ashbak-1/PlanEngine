@@ -18,7 +18,7 @@ what the same values mean here.
 
 | Supported | Not supported |
 |---|---|
-| Tasks, outline (summaries), milestones, manual (6.9), inactive (6.12) and recurring tasks (7.6) | Levelling a plan scheduled from its finish (7.1) |
+| Tasks, outline (summaries), milestones, manual (6.9), inactive (6.12) and recurring tasks (7.6) | Levelling individual assignments in a plan scheduled from its finish (7.1) |
 | FS, SS, FF, SF links with working, elapsed or percentage lag (5.4) | Entered actual work and cost per assignment |
 | All eight constraint types, with or without honouring dates (6.4); deadlines | Outline codes and custom field editing (kept on save) |
 | Project, task and resource calendars: work week, exceptions (single and recurring), alternate work weeks (6.6) | Links to other projects (kept on save) |
@@ -984,8 +984,9 @@ those that give Project's results in the L, V and PL families and the random pla
 
 1. Clear every levelling delay and reschedule. "Before levelling" below means these dates.
 2. Go through the plan day by day, and on each day through the people in the order of the
-   resource sheet. Where someone's work that day is more than the day holds, the task that
-   ranks last and can move does; then look again from the first day anything moved from.
+   resource sheet. Where someone's work that day is more than the day holds, the best tasks
+   stay as long as the day has room and the next one moves, or, where that one cannot, the
+   last that can (PL-44 Dee, H-009, PL-68); then look again from the first day anything moved from.
    A move is not taken back, even when what it made room for moves too.
 3. A person's only task on a day stays, however much it asks for, unless the day is a day off
    (H-026 Task 30). A day no move can fix is reported.
@@ -995,31 +996,38 @@ those that give Project's results in the L, V and PL families and the random pla
 **What can move**
 
 5. Not finished, elapsed or priority 1000 tasks, nor Must Start On and Must Finish On where
-   dates win. Where links win those two move like any other (PL-27).
+   dates win. Where links win those two move like any other (PL-27). With splitting on, Must
+   Start On can still be stopped after it has begun where dates win; Must Finish On cannot (PL-45).
+   Of two As Late As Possible tasks neither moves for the other (PL-62 Gus).
 6. Of a task under way only what is left moves: it stops where its progress has got to and
    goes on later (PL-24).
 7. Manually scheduled tasks move too (PL-17 Ann and Cai, PL-19 Ann); their own start changes,
-   and clearing puts it back **[verify]**. One that starts on a day off of its people goes to their
+   and clearing puts it back **[verify]**: no probe can clear levelling yet. One that starts on a day off of its people goes to their
    next working day even with nothing to give way to (H-002 Task 9, H-009 Task 11).
 8. Where dates win, a delay takes a task no further than its latest date. For Start No Later
    Than a first step past the date is not taken at all (PL-11, PL-22 Cai and Dee); after a
    step that was, the delay goes on growing by each day it clashes on while the start stays
    on the date (PL-22 Eve, H-015 Task 9). Finish No Later Than stops at the latest start its
    date allows (PL-11 and PL-23 Ben).
-9. *Level only within available slack* refuses a move, or a stop, longer than what is left of
-   the total slack; moves already made stay (H-003, H-059, H-091 Task 9).
+9. With *Level only within available slack* a task goes no further than its total slack, though
+   the clash stays (PL-46 Dee); a stop longer than what is left of it is refused, and a task
+   under way does not move at all (PL-46 Ann, H-036 Task 12). Moves already made stay (H-059,
+   H-091 Task 9).
 
 **Who goes first**, the first difference deciding:
 
-10. *Standard*: more people, whatever their units (L-003, L-005, L-008, V-003, PL-16; units:
-    L-002, L-010); manually scheduled (PL-18); under way, only with splitting off (PL-08,
-    PL-18); the earlier late finish (PL-18, PL-20, PL-21); the earlier start (L-002, L-007,
-    V-010, PL-02 Dee); the earlier late start; higher priority; the higher row. All dates are
-    those before levelling. Total slack, a deadline in itself and the kind of constraint do not
-    count (PL-02, PL-20, PL-21).
-11. *Priority, standard*: priority first (PL-19), then the same, but a task with a constraint
-    goes before one without ahead of the late finish (H-027 Task 14, H-046 Task 32, H-082
-    Task 5) **[verify]**: no probe has asked it directly.
+10. *Standard*: As Late As Possible, before everything below (PL-31, PL-52, PL-62); more
+    people, whatever their units (L-003, L-005, L-008, V-003, PL-16; units: L-002, L-010);
+    manually scheduled (PL-18); under way, only with splitting off (PL-08, PL-18); then, of two
+    tasks, the one that would have less slack left after going behind the other. That is the
+    smaller sum of total slack, start and finish, all in the plan's working time and as they
+    were before levelling (138 of the 139 pairs of PL-31 to PL-39, PL-47 to PL-52 and PL-64;
+    PL-61 for the task types). Alike, the earlier start (L-002, L-007, V-010, PL-02 Dee); the
+    earlier late start; higher priority; the higher row. A deadline and a constraint count only
+    through the slack they leave (PL-02, PL-20, PL-21, PL-31).
+11. *Priority, standard*: priority first (PL-19), then the same (PL-31, PL-32, PL-64, PL-65).
+    A constraint does not go first by itself: No Earlier Than and No Later Than tasks lose
+    where their sum is larger (PL-31, PL-32).
 12. *ID only*: a task under way since an earlier day (PL-17 Ben, Dee and Eve: on its first day
     it gives way); one with a latest date (Start or Finish No Later Than, Must Start or Finish
     On) (PL-01); the higher row (V-011).
@@ -1028,7 +1036,8 @@ those that give Project's results in the L, V and PL families and the random pla
 
 13. To the next moment, from its first work on that day, with room for its units beside the
     tasks that rank better. Each of those is busy from its first to its last work of a day: a
-    break in it is not used (PL-26, H-057 Task 19, H-006 Task 35). Priority 1000 tasks always
+    break in it is not used (PL-26, H-057 Task 19, H-006 Task 35), but by a task that can be
+    split (PL-44). Priority 1000 tasks always
     count (PL-12 Ben, PL-26, H-002 Task 26); finished ones and other work that ranks worse but
     cannot move do not (H-007 Task 37).
 14. With room there at once, because what fills the day is work that cannot move, it waits as
@@ -1037,7 +1046,14 @@ those that give Project's results in the L, V and PL families and the random pla
 15. With *Leveling can create splits*, a task that has work before the clash stops there and
     goes on at that moment (PL-12 Ann and Ben, H-009 Task 13, H-046 Task 16), also what is left of a
     task under way and a manually scheduled one (PL-25). One that clashes at its start is delayed
-    whole (PL-12 Cai, H-046 Task 32).
+    whole (PL-12 Cai, H-046 Task 32). A task of fixed duration is never split: it goes past the
+    other's finish (H-057 Task 19, probably H-046 Task 27).
+
+Not settled **[verify]**: in Standard and Priority order a task sometimes also passes one that ranks
+below it, where that one starts just where it would land (PL-59 P02, P09, P12; seven clashes of PL-67)
+or has been delayed before without having given way to it (PL-59 P10, P14). It does not in L-002,
+L-007 and the 14 clashes of PL-68, which have no deadlines. No rule found fits all of them.
+Nor is it known how two tasks on calendars of different day lengths compare (PL-51 P02, PL-63).
 
 A task's delay is stored in elapsed days from its start before levelling.
 
@@ -1047,8 +1063,16 @@ under way through another assignment first (V-002, V-004, V-009), then the earli
 slack, higher priority, the higher row; one that no longer fits goes to the day after the last
 day it clashes. An assignment's delay is stored in working time. Splitting is not combined with it.
 
-A plan scheduled from its finish is not levelled. Project moved nothing in four of the five
-random plans of that kind (H-021, H-022, H-034, H-052); in H-092 it moved two tasks earlier.
+**From the finish.** In a plan scheduled from its finish tasks move earlier (PL-40, PL-41, PL-53 to
+PL-58, H-092), by a negative delay counted from the finish before levelling. The plan is gone
+through from its last day back, by the same rules the other way round: the task stays that would
+have less slack left after going before the other, which is the smaller sum of total slack and the
+working time from its start and from its finish to the plan's finish (43 pairs of PL-53 to PL-58).
+Alike, the higher priority or the higher row moves. As Soon As Possible tasks, those under way,
+Must Start On and Must Finish On stay, a No Earlier Than date is kept, and nothing is split
+(PL-57, PL-58). Where three tasks of a person clash, PL-40 and PL-41 still differ (Eve)
+**[verify]**. Individual assignments are not levelled in such a plan.
+
 Clearing levelling sets every delay back to 0.
 
 ### 7.6 Recurring tasks (phase 6)

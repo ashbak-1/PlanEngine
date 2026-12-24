@@ -25,8 +25,8 @@ final class Run3LevelTests: XCTestCase {
 
     private let standard = LevelingOptions(order: .standard)
 
-    /// PL-18, PL-20: the earlier late finish goes first, whatever the row and the slack.
-    func testTheEarlierLateFinishGoesFirst() {
+    /// PL-18, PL-20, PL-31: less slack left after giving way goes first, whatever the row.
+    func testLessSlackLeftGoesFirst() {
         var a = 0, b = 0
         var p = pats { p in
             a = p.add("A", 2); b = p.add("B", 2)
@@ -38,22 +38,67 @@ final class Run3LevelTests: XCTestCase {
         XCTAssertEqual(p.t(a).start, at(4, 8))
     }
 
-    /// PL-02 against H-027 Task 14 and H-046 Task 32: a date counts only when levelling by priority.
-    func testADateGoesFirstOnlyByPriority() {
+    /// PL-31, PL-32: a date does not go first by itself, in Standard or in Priority order.
+    func testADateDoesNotGoFirstByItself() {
+        for order in [LevelingOptions.Order.standard, .priorityStandard] {
+            var a = 0, b = 0
+            var p = pats { p in
+                a = p.add("A", 2); b = p.add("B", 2)
+                p.edit(b) { $0.constraint = Constraint(.startNoEarlierThan, date: at(2, 8)) }
+                return [a, b]
+            }
+            p.levelResources(LevelingOptions(order: order))
+            XCTAssertEqual(p.t(a).start, at(2, 8))
+            XCTAssertEqual(p.t(b).start, at(4, 8))
+        }
+    }
+
+    /// PL-68: of three on a day the second best is placed before the third.
+    func testTheBestStayAndTheNextMoves() {
+        var tasks: [Int] = []
+        var p = pats { p in
+            tasks = [p.add("A", 1), p.add("B", 2), p.add("C", 3)]
+            return tasks
+        }
+        p.levelResources(standard)
+        XCTAssertEqual(tasks.map { p.t($0).start }, [at(9, 8), at(5, 8), at(2, 8)])
+    }
+
+    /// PL-46: within slack a task goes as far as its slack, though the clash stays.
+    func testWithinSlackGoesAsFarAsTheSlack() {
         var a = 0, b = 0
-        let before = pats { p in
-            a = p.add("A", 2); b = p.add("B", 2)
-            p.edit(b) { $0.constraint = Constraint(.startNoEarlierThan, date: at(2, 8)) }
+        var p = pats { p in
+            a = p.add("A", 4); b = p.add("B", 4)
+            p.edit(a) { $0.deadline = at(5, 17) }
+            p.edit(b) { $0.deadline = at(9, 17) }
             return [a, b]
         }
-        var p = before
-        p.levelResources(standard)
+        XCTAssertEqual(p.t(b).totalSlack, 2 * 480)
+        p.levelResources(LevelingOptions(order: .standard, onlyWithinSlack: true))
         XCTAssertEqual(p.t(a).start, at(2, 8))
         XCTAssertEqual(p.t(b).start, at(4, 8))
-        p = before
-        p.levelResources(LevelingOptions(order: .priorityStandard))
-        XCTAssertEqual(p.t(b).start, at(2, 8))
-        XCTAssertEqual(p.t(a).start, at(4, 8))
+    }
+
+    /// PL-53 to PL-58: from the finish a task moves earlier, and the higher row does when they are alike.
+    func testFromTheFinishTasksMoveEarlier() {
+        var a = 0, b = 0
+        var p = pats { p in
+            a = p.add("A", 2); b = p.add("B", 2)
+            return [a, b]
+        }
+        p.scheduleFromStart = false
+        p.finishDate = at(27, 17)
+        for uid in [a, b] { p.edit(uid) { $0.constraint = Constraint(.asLateAsPossible) } }
+        p.reschedule()
+        XCTAssertEqual(p.t(a).start, at(26, 8))
+        let report = p.levelResources(standard)
+        XCTAssertEqual(report.delayedTasks, [a])
+        XCTAssertEqual(p.t(a).start, at(24, 8))
+        XCTAssertEqual(p.t(a).finish, at(25, 17))
+        XCTAssertLessThan(p.t(a).levelingDelay.minutes, 0)
+        XCTAssertEqual(p.t(b).start, at(26, 8))
+        p.clearLeveling()
+        XCTAssertEqual(p.t(a).start, at(26, 8))
     }
 
     /// PL-17 Ben: by ID a task under way gives way on its first day, and holds its place from the next.
