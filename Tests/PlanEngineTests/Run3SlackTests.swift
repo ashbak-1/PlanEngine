@@ -71,4 +71,29 @@ final class Run3SlackTests: XCTestCase {
         XCTAssertEqual(late(at(5, 8)).lateStart, at(4, 8))
         XCTAssertEqual(late(at(5, 8)).lateFinish, at(4, 17))
     }
+
+    /// A start-to-start link with a day's lead: it limits the late start only when that makes the task
+    /// late (H-020 Task 1); otherwise the task just finishes late with its successor (X-009 Task 5).
+    func testALeadLimitsTheLateStartOfALateTaskOnly() {
+        func late(_ deadline: WallTime) -> PlanTask {
+            var job = 0
+            return plan { p in
+                job = p.add("Job", 5)
+                let next = p.add("Next", 3, after: [job], type: .startToStart, lag: .days(-1, sizes: p.unitSizes))
+                p.edit(next) {
+                    $0.constraint = Constraint(.startNoEarlierThan, date: at(9, 8))
+                    $0.deadline = deadline
+                }
+                p.add("End", 20)
+            }.t(job)
+        }
+        // Next is due on the 12th, so at the latest it starts on the 10th; Job could start on the 11th
+        // for the link, but finishes on the 12th with it.
+        XCTAssertEqual(late(at(12, 17)).lateFinish, at(12, 17))
+        XCTAssertEqual(late(at(12, 17)).lateStart, at(6, 8))
+        // Next is due on 27 February, so it should start on the 25th and Job on the 26th.
+        XCTAssertEqual(late(at(27, 17, month: 2)).lateStart, at(26, 8, month: 2))
+        XCTAssertEqual(late(at(27, 17, month: 2)).lateFinish, at(4, 17))
+        XCTAssertEqual(late(at(27, 17, month: 2)).totalSlack, -960)
+    }
 }

@@ -859,12 +859,18 @@ struct SchedulingRun: ~Copyable {
                     if node >= count || (started && project.scheduleFromStart) { continue }
                     if item.constraint.kind == .finishNoEarlierThan && project.scheduleFromStart { continue }
                     if entry.link.type == .startToStart && !isSummary[succ] && next.actualStart != nil { continue }
+                    var limit = time.addWorking(entry.link.type == .startToStart ? succStart : succFinish, -lag)
                     if lag < 0 && project.scheduleFromStart {
-                        // After a lead only the successor's late finish counts (X-009 Task 5, X-012 Task 24, X-007 Task 18).
-                        limitFinish(succFinish)
-                    } else {
-                        startCeiling = SchedulingRun.earlier(startCeiling, time.addWorking(entry.link.type == .startToStart ? succStart : succFinish, -lag))
+                        if entry.link.type == .startToStart { limit = time.nextWorkingStart(limit) }
+                        if limit >= earlyStart[task] {
+                            // After a lead that asks for no earlier a start than the task has, only the
+                            // successor's late finish counts (X-009 Task 5, X-012 Task 24, X-007 Task 18).
+                            limitFinish(succFinish)
+                            continue
+                        }
+                        // One that does makes the task late (H-006 Task 3, H-016 Task 6, H-020 Task 1).
                     }
+                    startCeiling = SchedulingRun.earlier(startCeiling, limit)
                 }
             }
             if isInactive[task] { shadowLate[task] = startCeiling.map { SchedulingRun.earlier(passedOn, $0) } ?? passedOn }
