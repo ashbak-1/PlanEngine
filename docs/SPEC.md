@@ -557,6 +557,10 @@ For a leaf task with duration d on its calendar:
 5. ES = the later of the start floor, moved to working time, and the latest start that
    reaches the finish floor. When the finish floor decides, EF is exactly that floor,
    working time or not (S-026); otherwise EF = `addWorking(ES, d)`; for d = 0, EF = ES.
+   From the start, a task with a person and a material on it, finished by an FF or SF link outside working time,
+   shows the end of its last working time as its Finish; EF keeps the link's (DF-05: By link, Material first, Link later;
+   H-008 Task 29, H-084 Task 6, H-085 Task 28, X-005 Task 22). With only one of the two on it, or finished by its own
+   date (DF-05, H-063 Task 6), Finish = EF.
 6. Progress (6.5) overrides the result.
 
 A summary gate takes the same link rules and SNET, MSO, FNET and MFO dates, applied as

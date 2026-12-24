@@ -302,6 +302,32 @@ final class Run3DatesTests: XCTestCase {
         }
     }
 
+    /// DF-05, H-008 Task 29: a link that finishes a task on a Saturday. With a person and a material on it, its finish
+    /// is shown on the Friday; with either alone, or finished by its own date, on the Saturday.
+    func testAPersonAndAMaterialShowTheEndOfTheirWork() {
+        for (person, material, dated, finish) in [(true, true, false, at(6, 17)), (true, false, false, at(7, 8)),
+                                                  (false, true, false, at(7, 8)), (true, true, true, at(7, 8))] {
+            var job = 0
+            var p = plan { p in
+                let lead = p.add("Lead", 1)
+                job = p.add("Job", 3)
+                if dated {
+                    p.edit(job) { $0.constraint = Constraint(.finishNoEarlierThan, date: at(7, 8)) }
+                } else {
+                    p.edit(job) { $0.predecessors = [Dependency(predecessorUID: lead, type: .startToFinish, lag: PlanDuration(minutes: 5 * 1440, isElapsed: true))] }
+                }
+                p.add("Long", 20)
+            }
+            let ann = p.addResource(name: "Ann"), tiles = p.addResource(name: "Tiles", type: .material)
+            if person { p.assignments.append(Assignment(uid: 1, taskUID: job, resourceUID: ann, units: 1, work: 24 * 60)) }
+            if material { p.assignments.append(Assignment(uid: 2, taskUID: job, resourceUID: tiles, units: 5, work: 300)) }
+            p.reschedule()
+            XCTAssertEqual(p.t(job).start, at(4, 8))
+            XCTAssertEqual(p.t(job).finish, finish)
+            XCTAssertEqual(p.t(job).earlyFinish, at(7, 8))
+        }
+    }
+
     /// PM-31: from the finish, a summary starts where its late subtask was put, also when that follows nothing
     /// itself. H-069 Task 2 (dates win, so Visit stays): put before the summary's link allows, it counts early.
     func testASummaryFromTheFinishCountsALateSubtaskWhereItWasPut() {

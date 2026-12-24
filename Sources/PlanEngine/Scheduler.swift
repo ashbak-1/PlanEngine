@@ -634,6 +634,22 @@ struct SchedulingRun: ~Copyable {
         return max(lateFinish[task], finish(of: task, from: lateStart[task]))
     }
 
+    /// Whether a task finishes on a Finish No Earlier Than or Must Finish On date of its own.
+    private func finishesOnDate(_ task: Int) -> Bool {
+        let constraint = facts[task].constraint
+        return (constraint.kind == .finishNoEarlierThan || constraint.kind == .mustFinishOn) && constraint.date == earlyFinish[task]
+    }
+
+    /// Whether both a person and a material are on a task with work to do.
+    private func hasPersonAndMaterial(_ task: Int) -> Bool {
+        var person = false, material = false
+        for index in assignmentsOf[task] {
+            let type = resourceOf[index].map { project.resources[$0].type }
+            if type == .work { person = true } else if type == .material { material = true }
+        }
+        return person && material && minutes(task) > 0 && !facts[task].duration.isElapsed && project.scheduleFromStart
+    }
+
     /// Whether `placed` ends where a finish floor put it.
     func finishDrivenBy(_ placed: (WallTime, WallTime), floor: WallTime?) -> Bool { floor == placed.1 }
 
@@ -1385,6 +1401,10 @@ struct SchedulingRun: ~Copyable {
             }
             project.tasks[task].start = earlyStart[task]
             project.tasks[task].finish = earlyFinish[task]
+            if finishDriven[task] && !isSummary[task] && !finishesOnDate(task) && hasPersonAndMaterial(task) {
+                // Finished by a link outside working time, it shows when the work on it ends; Early Finish keeps the link's time.
+                project.tasks[task].finish = max(earlyStart[task], taskClock[task].previousWorkingEnd(earlyFinish[task]))
+            }
             if project.tasks[task].isManual && project.tasks[task].manualStart == nil {
                 project.tasks[task].manualStart = earlyStart[task]
             }
