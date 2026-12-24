@@ -676,10 +676,9 @@ LF = project finish. In reverse topological order:
   Finish No Later Than or Must Finish On date *replaces* the project finish for
   its subtasks where links win, even when it is later (K-012, K-014: a subtask without
   successors finishes late on the summary's date, after the plan's finish).
-- A manually scheduled summary's own finish replaces the project finish for its subtasks that
-  nothing follows and that have no deadline: the automatic ones without a constraint, and the
-  manual ones, down to their own finish (real plans saved since December 2016; ones saved up to
-  November 2016 show no such limit, so Project changed; G-001 to G-004).
+- A manually scheduled summary limits none of its subtasks: their late dates come from their
+  own links and the plan's finish, even when they run past the dates it was given (G-001 to
+  G-004; 12 probes, PM-01 to PM-12, with the summary made manual in every way there is).
 - **Multiple critical paths** (`MultipleCriticalPaths` 1): a task that ends a
   chain (no successors, nor any on a summary above it) has LF = its EF (K-004,
   K-020), so every chain's last task is critical. One with a limit of its own answers to that
@@ -692,7 +691,10 @@ LF = project finish. In reverse topological order:
   14 and 17, H-007 Tasks 5 to 7 and 13, H-015 Tasks 16 and 17); one without does answer to that
   (H-007 Tasks 10, 14, 27 and 28, H-004 Task 32, H-015 Task 19). Plans scheduled from their finish ignore the setting.
 - A summary gate's late dates are its children's earliest LS and latest LF,
-  used for links into the summary. A manual subtask counts by its own dates (real plans; G-004).
+  used for links into the summary. A started child counts with the late finish it is
+  shown with, no earlier than its actual start plus its duration (H-011 Task 10, H-014 Task 6,
+  H-004 Task 30: slack 0 above a subtask 1,176 hours late). A manual subtask counts by its own dates (real plans; G-004), and a
+  manual summary by the dates it was given as well as its late ones (G-004 Programme).
 - Constraints and deadlines (6.4).
 - LS = the earlier of (LF − d) and the start ceiling, with
   LF recomputed as LS + d.
@@ -740,10 +742,14 @@ In a plan scheduled from its start, a manual task is never late: its late dates 
 earlier than its own (real plans), and its slack is the slack at its finish, since its start
 need not be in working time.
 
-A manually scheduled **summary** shows its subtasks' span as its dates, and the dates it was
-given beside them. Its late start is no earlier than the start it was given, its late finish no
-earlier than the finish it was given, and its slack is counted from those given dates. It is
-never critical when its subtasks go beyond them (real plans; G-001 to G-004).
+A manually scheduled **summary** shows the dates it was given as its start, finish and early
+dates, and the length of its subtasks' span as its duration (G-001 to G-004). Project XML has
+those dates in `Start`, `Finish`, `EarlyStart` and `EarlyFinish`; `ManualDuration` is the working
+time between them. An `.mpp` file has the subtasks' span as start and finish instead, with the
+given dates as the early and manual ones (Project's own G-001 to G-004). Its late start is no
+earlier than the start it was given, its late finish no earlier than the finish it was given,
+and its slack is counted from those given dates. It is never critical when its subtasks go
+beyond them (real plans; G-001 to G-004).
 
 A manual task keeps the start it was given (`manualStart`) whatever its links
 and constraints say; its finish is the one it was given with it (`manualFinish`), or that start plus its duration on its calendars (6.6)
@@ -777,9 +783,13 @@ assignments) are working minutes after the task's start on the assignment's cale
    dates win, an FNET date raises its late finish over an earlier deadline (S-003 Task B).
 5. A started task's late dates are its own (S-020, S-028 Task A).
 6. Slack counts from the early dates (S-006 Task B); free slack is no more than the room to
-   the task's own late finish (S-013 Task B). A summary's late dates are its own dates and
-   its slack 0 (all 12 summaries in such plans).
-7. S-038 is not explained: an FF link with a lag out of a finished elapsed task does not
+   the task's own late finish (S-013 Task B).
+7. A summary spans its subtasks where they are put (all 23 summaries in such plans), but an ASAP
+   subtask that follows nothing counts with its early dates even when it was put earlier (S-007
+   Task B, H-021 Tasks 26 and 27). Its late dates are its own dates, and its total slack is how
+   much earlier than its early dates it was put, at its start or its finish, whichever is more;
+   0 when it wasn't (H-021 Tasks 8, 13 and 20, H-022 Tasks 4, 8 and 16: up to 382 hours late).
+8. S-038 is not explained: an FF link with a lag out of a finished elapsed task does not
    hold its successor (`known-differences.txt`). The hold-out batch has more such cases.
 
 ### 6.12 Inactive tasks (phase 2)

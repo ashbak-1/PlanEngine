@@ -83,6 +83,8 @@ every version moves them.
 **Field numbers** are Project's own (`PjField`), less 188743680 for tasks and 205520896
 for resources. Those Microsoft doesn't publish are in `Fields.swift`. Two mislead: whether a
 task is active is 1332 and whether it is manual 1408, not the numbers with those names.
+A manually scheduled summary task has its subtasks' span as start, finish and duration; the
+dates it was given, which Project shows and writes to XML, are its early and manual ones.
 
 **Kinds of row** in `VarMeta`: tasks `0x0B40`, resources `0x0C40`, calendars `0x0D40`,
 links `0x0E40`, assignments `0x0F40`, outline codes `0x1640`.

@@ -501,6 +501,13 @@ there in plans with manual summaries.
 This comparison found the rules marked *real plans* in SPEC 6.3 to 6.9. Family **G** (10
 small made-up plans) asks Project the same questions in run 3.
 
+One of them did not hold: that a manually scheduled summary's own finish limits its subtasks'
+late dates in plans saved since December 2016. G-001 to G-004 show no limit, and neither do 12
+small probes (Project 16.0.20625, 24 December 2026) whose stage was manual in the file, switched
+to manual, switched back and forth, given a longer duration, overrun by a subtask, typed in from
+nothing, or saved as `.mpp` and opened again. Whatever limits those subtasks in the private
+plans is something else in them, so their late dates and slack have to be compared again.
+
 ### 3.17 A cost resource's amount does not follow the duration (24 December 2026)
 
 Run 2f's R-005 and R-019 are the only results in which Project changed a cost
