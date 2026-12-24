@@ -831,6 +831,11 @@ struct SchedulingRun: ~Copyable {
             // earlier (S-014 Task B, H-005 Task 5, H-008 Tasks 11 and 38), not to finish links alone (PS-08).
             if kind == .finishNoEarlierThan || (kind == .mustFinishOn && !startLinked), let date { finishFloor = SchedulingRun.later(finishFloor, date) }
             (es, ef) = dates(of: task, startFloor, finishFloor)
+            if kind == .mustFinishOn && project.scheduleFromStart && ef == date && es < ef && !item.duration.isElapsed {
+                // On its date, such a task finishes with the working time before it (H-028 Task 1,
+                // H-045 Task 47, H-064 Task 10, H-074 Task 1, H-081 Task 9: a Saturday or a Sunday).
+                ef = taskClock[task].previousWorkingEnd(ef)
+            }
         }
         shownEarlyStart[task] = nil
         shownEarlyFinish[task] = nil

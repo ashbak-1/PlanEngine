@@ -103,4 +103,23 @@ final class Run3DatesTests: XCTestCase {
             p.reschedule()
         }
     }
+
+    /// H-028 Task 1, H-045 Task 47, H-064 Task 10, H-074 Task 1, H-081 Task 9: with links winning, "must finish on"
+    /// a Saturday finishes on Friday evening. "Finish no earlier than", and dates winning, keep the date.
+    func testMustFinishOnASaturdayFinishesOnFridayWhenLinksWin() {
+        for (honour, kind, finish) in [
+            (false, ConstraintKind.mustFinishOn, at(6, 17)), (false, .finishNoEarlierThan, at(7, 17)), (true, .mustFinishOn, at(7, 17)),
+        ] {
+            var job = 0
+            let p = plan { p in
+                job = p.add("Job", 2)
+                p.edit(job) { $0.constraint = Constraint(kind, date: at(7, 17)) }
+                p.add("Outside", 15)
+                p.honorConstraints = honour
+            }
+            XCTAssertEqual(p.t(job).start, at(5, 8))
+            XCTAssertEqual(p.t(job).finish, finish)
+            XCTAssertEqual(p.t(job).earlyFinish, finish)
+        }
+    }
 }
