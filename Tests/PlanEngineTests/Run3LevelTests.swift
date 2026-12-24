@@ -267,4 +267,21 @@ final class Run3LevelTests: XCTestCase {
         XCTAssertEqual(p.t(b).start, at(3, 8))
         XCTAssertEqual(p.t(b).finish, at(6, 17))
     }
+
+    /// PL-90: a task under way goes first in Standard order, with splitting on as well.
+    func testATaskUnderWayGoesFirst() {
+        for splits in [false, true] {
+            var a = 0, b = 0
+            var p = pats { p in
+                a = p.add("A", 3); b = p.add("B", 2)
+                return [a, b]
+            }
+            p.edit(b) { $0.actualStart = $0.start; $0.percentComplete = 25 }
+            p.edit(a) { $0.deadline = at(4, 17) }
+            p.reschedule()
+            p.levelResources(LevelingOptions(order: .standard, splitsTasks: splits))
+            XCTAssertEqual(p.t(a).start, at(4, 8))
+            XCTAssertEqual(p.t(b).finish, at(3, 17))
+        }
+    }
 }

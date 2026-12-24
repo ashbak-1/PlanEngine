@@ -1111,7 +1111,7 @@ those that give Project's results in the L, V and PL families and the random pla
 
 10. *Standard*: As Late As Possible, before everything below (PL-31, PL-52, PL-62); more
     people, whatever their units (L-003, L-005, L-008, V-003, PL-16; units: L-002, L-010);
-    manually scheduled (PL-18); under way, only with splitting off (PL-08, PL-18); then, of two
+    manually scheduled (PL-18); under way (PL-08, PL-18; PL-90 with splitting on); then, of two
     tasks, the one that would have less slack left after going behind the other. That is the
     smaller sum of the late finish before levelling and the start *as it is now*, delays
     included, in the plan's working time (138 of the 139 pairs of PL-31 to PL-39, PL-47 to PL-52

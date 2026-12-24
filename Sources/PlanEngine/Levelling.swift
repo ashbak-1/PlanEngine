@@ -237,8 +237,8 @@ struct LevellingRun: ~Copyable {
         let priorityFirst = options.order == .priorityStandard
         keys = project.tasks.indices.map { task in
             let item = project.tasks[task]
-            // With splitting off, what is left of a task under way holds its place (PL-08, PL-18).
-            let underWay = item.actualStart != nil && !options.splitsTasks
+            // What is left of a task under way holds its place (PL-08, PL-18, PL-90).
+            let underWay = item.actualStart != nil
             let kind = (item.isManual ? 0 : 2) + (underWay ? 0 : 1)
             // As Late As Possible goes before all of those (PL-62).
             let people = item.constraint.kind == .asLateAsPossible ? -1000 : -rowsOf[task].count
