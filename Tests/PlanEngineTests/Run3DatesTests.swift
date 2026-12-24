@@ -104,8 +104,8 @@ final class Run3DatesTests: XCTestCase {
         }
     }
 
-    /// H-028 Task 1, H-045 Task 47, H-064 Task 10, H-074 Task 1, H-081 Task 9: with links winning, "must finish on"
-    /// a Saturday finishes on Friday evening. "Finish no earlier than", and dates winning, keep the date.
+    /// H-002 Task 2, H-028 Task 1, H-045 Task 47, H-074 Task 1: with links winning, "must finish on" a Saturday
+    /// finishes on Friday evening. "Finish no earlier than", and dates winning, keep the date.
     func testMustFinishOnASaturdayFinishesOnFridayWhenLinksWin() {
         for (honour, kind, finish) in [
             (false, ConstraintKind.mustFinishOn, at(6, 17)), (false, .finishNoEarlierThan, at(7, 17)), (true, .mustFinishOn, at(7, 17)),
@@ -121,6 +121,26 @@ final class Run3DatesTests: XCTestCase {
             XCTAssertEqual(p.t(job).finish, finish)
             XCTAssertEqual(p.t(job).earlyFinish, finish)
         }
+    }
+
+    /// H-064 Task 10, H-081 Task 9: the date falls on a day off of someone on the task, so the work
+    /// counted back from it is done on Wednesday, and so is the task.
+    func testMustFinishOnFinishesWhenThePeopleOnItAreDone() {
+        var job = 0
+        let p = plan { p in
+            let ann = p.addResource(name: "Ann"), ben = p.addResource(name: "Ben")
+            p.addResourceException(ann, CalendarException(name: "Leave", firstDay: at(12, 0).dayIndex, lastDay: at(13, 0).dayIndex))
+            job = p.add("Job", 3)
+            p.edit(job) { $0.constraint = Constraint(.mustFinishOn, date: at(13, 17)) }
+            for person in [ann, ben] {
+                p.assignments.append(Assignment(uid: person, taskUID: job, resourceUID: person, units: 1, work: 24 * 60))
+            }
+            p.add("Outside", 15)
+            p.honorConstraints = false
+        }
+        XCTAssertEqual(p.t(job).start, at(9, 8))
+        XCTAssertEqual(p.t(job).finish, at(11, 17))
+        XCTAssertEqual(p.assignments.map(\.finish), [at(11, 17), at(11, 17)])
     }
 
     /// PM-31: from the finish, a summary starts where its late subtask was put, also when that follows nothing

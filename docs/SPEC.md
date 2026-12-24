@@ -593,7 +593,7 @@ Task 15, H-018 Task 7, H-020 Task 26).
 | Constraint | Forward pass | Backward pass |
 |---|---|---|
 | MSO | with a start floor (FS or SS link, or no links): that floor, or the date if later, kept as typed (X-010 Task 35); placed only by FF or SF links it ignores the date (S-040, X-005 Task 5) | LS = date whatever its successors need (X-003 Task 13, X-024 Task 2) |
-| MFO | a finish floor, unless an FS or SS link, its own or on a summary above, places it, even to finish before the date (S-014 Task B, H-005 Task 5; with FF or SF links as well H-008 Tasks 11 and 38; run 3 probe PS-08: FF or SF alone leave it on its date). A date outside the task's working time counts as the end of the working time before it: a Saturday finish is shown on Friday at 17:00 (H-028 Task 1, H-045 Task 47, H-064 Task 10, H-074 Task 1, H-081 Task 9; FNET, and MFO with dates winning, keep the date as typed) | LF = date likewise |
+| MFO | a finish floor, unless an FS or SS link, its own or on a summary above, places it, even to finish before the date (S-014 Task B, H-005 Task 5; with FF or SF links as well H-008 Tasks 11 and 38; run 3 probe PS-08: FF or SF alone leave it on its date. The date only says when the task starts, counted back from it; the task finishes when its work does, which is earlier when the date falls at a weekend (H-002 Task 2, H-028 Task 1, H-045 Task 47, H-074 Task 1) or on days off of the people on it (H-064 Task 10, H-081 Task 9). A milestone stays on the date (H-051 Task 26); so do FNET, and MFO with dates winning) | LF = date likewise |
 | SNLT, FNLT | none | LS or LF ≤ date |
 
 ALAP: after the first forward and backward pass, each ALAP leaf task is pinned at its
