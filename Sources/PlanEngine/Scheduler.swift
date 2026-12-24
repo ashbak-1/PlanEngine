@@ -825,7 +825,7 @@ struct SchedulingRun: ~Copyable {
         let placedByDate = !linked && date != nil && (kind == .startNoEarlierThan || kind == .finishNoEarlierThan)
         if (!linked && !placedByDate) || finishLinkBeforeStart || !project.scheduleFromStart { startFloor = SchedulingRun.later(startFloor, planStart) }
         if kind == .startNoEarlierThan, let date { startFloor = SchedulingRun.later(startFloor, date) }
-        if !linked && !openGroupStart.isEmpty && (kind == .asLateAsPossible || kind == .startNoLaterThan || kind == .finishNoLaterThan) {
+        if !linked && !openGroupStart.isEmpty && (kind == .asLateAsPossible || kind == .startNoLaterThan || kind == .finishNoLaterThan || kind == .startNoEarlierThan) {
             // With several critical paths each chain has its own: one that starts late starts it late (SPEC 6.11).
             startFloor = SchedulingRun.later(startFloor, openLateStart[task])
         }
@@ -1477,8 +1477,8 @@ struct SchedulingRun: ~Copyable {
 
     /// From the finish with several critical paths, an As Soon As Possible task that ends a chain shows its early finish
     /// as its late one, or a later deadline. What comes before it still has until the plan's finish (SPEC 6.11).
-    mutating func endChainsEarly() {
-        for task in 0..<count where !isSummary[task] && isOpen(task) && lateStart[task] > earlyStart[task]
+    mutating func endChainsEarly(late: Bool = false) {
+        for task in 0..<count where !isSummary[task] && isOpen(task) && (late ? lateStart[task] < earlyStart[task] && keepsEarlyDates(task) : lateStart[task] > earlyStart[task])
             && outgoing[task].allSatisfy(ignoredLinks.contains) {
             var above = parent[task], limited = false
             while let summary = above, !limited {
@@ -1677,6 +1677,8 @@ struct SchedulingRun: ~Copyable {
             scheduledStart[task] = first ?? earlyStart[task]
             scheduledFinish[task] = last ?? earlyFinish[task]
         }
+        // One that keeps its early dates for its deadline does so too, but its summaries still count its late ones (FN-38).
+        if project.multipleCriticalPaths { endChainsEarly(late: true) }
         for task in 0..<count {
             shownEarlyStart[task] = earlyStart[task]
             if !isSummary[task] && scheduledStart[task] < earlyStart[task] && facts[task].actualStart == nil
