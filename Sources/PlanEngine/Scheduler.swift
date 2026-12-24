@@ -795,8 +795,8 @@ struct SchedulingRun: ~Copyable {
                 // Links that only set its finish don't move its start; the slack still counts what
                 // they ask for (H-017 Task 23, H-015 Tasks 11 and 13).
                 if project.scheduleFromStart { (es, ef) = dates(of: task, startFloor, nil) }
-                let limit = normalizedStart(of: task, date)
-                if es > limit { es = limit; ef = finish(of: task, from: limit) }
+                // The date is kept as typed, also outside working time (H-007 Task 15, H-032 Tasks 31 and 40).
+                if es > date { es = date; ef = finish(of: task, from: date) }
             default: // finish no later than
                 let limit = start(of: task, toFinishAt: date)
                 if es >= limit && ef >= date { es = limit; ef = date }

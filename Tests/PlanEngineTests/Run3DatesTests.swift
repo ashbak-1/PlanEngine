@@ -143,6 +143,19 @@ final class Run3DatesTests: XCTestCase {
         XCTAssertEqual(p.assignments.map(\.finish), [at(11, 17), at(11, 17)])
     }
 
+    /// H-007 Task 15, H-032 Tasks 31 and 40, H-094 Task 30, H-098 Task 27: with dates winning, "start no later than"
+    /// a Saturday starts on the Saturday; the work begins on Monday.
+    func testStartNoLaterThanASaturdayIsKeptAsTyped() {
+        var job = 0
+        let p = plan { p in
+            let before = p.add("Before", 10)
+            job = p.add("Job", 2, after: [before])
+            p.edit(job) { $0.constraint = Constraint(.startNoLaterThan, date: at(7, 8)) }
+        }
+        XCTAssertEqual(p.t(job).start, at(7, 8))
+        XCTAssertEqual(p.t(job).finish, at(10, 17))
+    }
+
     /// PM-31: from the finish, a summary starts where its late subtask was put, also when that follows nothing
     /// itself. H-069 Task 2 (dates win, so Visit stays): put before the summary's link allows, it counts early.
     func testASummaryFromTheFinishCountsALateSubtaskWhereItWasPut() {

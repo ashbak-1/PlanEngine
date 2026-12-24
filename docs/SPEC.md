@@ -575,7 +575,7 @@ SNET and FNET are floors either way. **Dates win** (on, the default):
 | Constraint | Forward pass | Backward pass |
 |---|---|---|
 | MSO, MFO | on the date as typed, links ignored | late dates are its own (S-002, S-010, S-018) |
-| SNLT, FNLT | no later than the date, links ignored beyond it; a SNLT task's finish links never place it: with nothing else it starts with the plan (PP-14, H-015 Task 11, H-017 Task 23) | LS or LF ≤ date |
+| SNLT, FNLT | no later than the date as typed, also outside working time (all 11 SNLT tasks held by a date on a day off, such as H-007 Task 15, H-032 Tasks 31 and 40 and H-098 Task 27), links ignored beyond it; a SNLT task's finish links never place it: with nothing else it starts with the plan (PP-14, H-015 Task 11, H-017 Task 23) | LS or LF ≤ date |
 
 An SNLT task does not wait for a finish its FF or SF links ask for: it starts where its other
 links let it, or with the plan (H-017 Task 23, H-015 Tasks 11 and 13). Its slack counts from the
