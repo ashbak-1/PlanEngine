@@ -607,6 +607,9 @@ are scheduled, never to slack they have already lost (X-007 Task 2, X-010 Task 5
 A summary that has started holds it by its late start all the same, also when that is
 before the summary's start (SS: H-019 Task 2, H-032 Tasks 2 and 9; FS: H-094 Task 2, H-046 Task 13).
 
+The plan's finish stays the one of the first round, also when a follower now ends later
+(DF-15 End, −7 hours of slack; H-043 Task 21, −9 hours).
+
 A deadline limits the late finish: LF ≤ deadline. It never moves the task.
 
 ### 6.5 Progress

@@ -370,4 +370,25 @@ final class Run3DatesTests: XCTestCase {
             XCTAssertEqual(p.t(phase).finish, finish)
         }
     }
+
+    /// DF-15: the plan's finish is not worked out again after an ALAP task has moved.
+    func testTheFinishStaysWhenAnALAPTaskPushesAFollowerPastIt() {
+        var end = 0
+        let p = plan { p in
+            let late = p.add("Late", 2)
+            p.edit(late) { $0.constraint = Constraint(.asLateAsPossible) }
+            let mid = p.add("Mid", 3, after: [late])
+            end = p.add("End", 1)
+            p.calendars.append(.twentyFourHours(uid: 50))
+            p.edit(end) {
+                $0.calendarUID = 50
+                $0.duration = PlanDuration(minutes: 64 * 60)
+                $0.predecessors = [Dependency(predecessorUID: mid, type: .startToStart, lag: PlanDuration(minutes: 480))]
+            }
+            p.add("Long", 19)
+        }
+        XCTAssertEqual(p.t(end).finish, at(27, 8))
+        XCTAssertEqual(p.finishDate, at(26, 17))
+        XCTAssertEqual(p.t(end).lateFinish, at(26, 17))
+    }
 }

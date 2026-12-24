@@ -1347,8 +1347,8 @@ struct SchedulingRun: ~Copyable {
             projectFinish = latestEarlyFinish
             backwardPass()
             if pinLateTasks() {
+                // The plan's finish stays what it was, also when a follower now ends later (DF-15, H-043).
                 forwardPass()
-                projectFinish = latestEarlyFinish
                 backwardPass()
             }
         } else {
