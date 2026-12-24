@@ -690,11 +690,18 @@ LF = project finish. In reverse topological order:
   for SS (H-002, H-009, PS-09: 13:00) and the time itself for SF (H-006, PS-09: 12:00). Otherwise the link
   limits only the late finish, to the successor's (X-009 Task 5, S-021 Task A, H-018 Task 26,
   X-012 Task 24, X-007 Task 18). A started task is not limited by SS
-  or SF links, nor is one that finishes on its Finish No Earlier Than date (real plans; G-010), and a
-  summary does not pass such a limit to its subtasks (X-021 Task 4, X-026 Task 7). One that its links
-  hold past that date is limited as any other task (H-031 Task 34, H-084 Task 24, H-044 Task 26), but
-  never made late: a limit before its early start counts for nothing (H-018 Task 15, H-037 Task 30,
-  H-039 Task 17, H-043 Task 13, H-098 Task 17).
+  or SF links, and a summary does not pass such a limit to its subtasks (X-021 Task 4, X-026 Task 7).
+- From the start, SS and SF successors ask nothing of a Finish No Earlier Than task on its date (real plans; G-010;
+  DF-30 to DF-32), nor of one that only its summary's link holds past it (DF-35 and DF-36, both phases; H-041 Task 12). One that a link
+  of its own holds past the date (FS, FF or SS, with or without a lag, whether links or dates win):
+  - goes by its FS and FF successors alone when it, or a summary above it, has any, in whatever order the links
+    are (DF-35 and DF-36, four tasks each; H-033 Task 17, H-063 Task 13);
+  - otherwise has the earliest limit of its SS and SF successors as its late start, whatever its deadline, and also
+    after the plan's finish (DF-30 to DF-32 all, DF-35 and DF-36 Own deadline, Milestone follows; H-031 Task 34, H-084 Task 24);
+  - is never made late by them: a limit before its early start counts for nothing (H-018 Task 15, H-037 Task 30,
+    H-039 Task 17, H-043 Task 13, H-098 Task 17).
+  With several critical paths, one that nothing limits then finishes late when it finishes early, as the last task of
+  a chain does (H-040 Tasks 11 and 14, H-041 Tasks 12 and 22).
 - A finished successor limits nothing (X-005 Task 9, X-021 Task 17). A started one limits an
   FS link by the point its progress has reached (X-006 Task 3, X-028 Task 17), a started
   milestone by its late finish (run 1: X-002, X-014). One of fixed duration, which was not
@@ -828,7 +835,16 @@ assignments) are working minutes after the task's start on the assignment's cale
    as its successors allow *where they are scheduled* (S-016 Task B, S-020, S-035).
 4. FNLT and MFO decide where a task goes, not its shown late finish (S-020, S-035); where
    dates win, an FNET date raises its late finish over an earlier deadline (S-003 Task B).
-5. A started task's late dates are its own (S-020, S-028 Task A).
+5. A started task's late dates are its own (S-020, S-028 Task A). Its early finish is no earlier than its links
+   ask, though it finishes when its duration says, so its slack is negative (all 8: H-022 Task 19, H-024 Task 8, H-034
+   Tasks 22 and 37, H-069 Task 19, H-096 Task 3, H-100 Task 17, DF-26 Begun).
+   Where links win, a task whose own link from a started task doesn't allow its late dates, counted from that early
+   finish, goes to its early dates whatever its constraint, and so does what follows it for the same reason (DF-09,
+   DF-10, DF-17, DF-18, DF-24, DF-26: 32 tasks; H-024, H-034, H-100: 27 of 28, not H-096 Task 4). A Must Start On or Must
+   Finish On task then gives way to it (H-024 Tasks 16 and 24, H-034 Task 44, H-096 Task 10). A summary's link
+   doesn't do it (DF-09 Inside, H-024 Tasks 43 and 44), nor do dates that win (DF-11, DF-12).
+   The people and materials of a late task put at its early dates stay at its late ones (H-024 Tasks 15, 33
+   and 45, H-034 Task 29, PM-24 Tied).
 6. Slack counts from the early dates (S-006 Task B); free slack is no more than the room to
    the task's own late finish (S-013 Task B).
    Where links win, a task with a date (MSO, MFO, SNET, FNET) that has not started goes to where its
@@ -842,16 +858,22 @@ assignments) are working minutes after the task's start on the assignment's cale
    whether links or dates win (PM-21 to PM-24, PM-39, PM-40, DF-01 to DF-04, DF-13, DF-14, DF-22, DF-23, DF-25
    Last 13: 20 tasks); with a successor, or with only its summary's link, it goes to its late ones (DF-01 Date,
    DF-13 Followed, H-021 Task 2, H-096 Task 4, H-100 Task 13). Its summary and what it follows go by its late dates.
+   A Start or Finish No Later Than date never holds a task's early dates, also where dates win: they are where its
+   links allow, its followers go by them, and the task itself goes to its late dates for the date (DF-23 Limited 7, H-069
+   Tasks 17 and 38, H-079 Tasks 14 and 28).
 7. A summary spans its subtasks where they are put, whether or not they follow anything (PM-22,
    PM-24, PM-31 to PM-35). An ASAP subtask counts with its early dates instead when it was put
    before the start that an FS or SS link, its own or on a summary above it, allows from where the
-   other task was put (24 of the 24 subtasks that decide it, whether links or dates win: S-007
-   Task B, PM-36 Overdue, H-069 Task 8, H-079 Task 12; by its own link alone H-024 Tasks 37 and 41,
-   H-069 Tasks 4 and 25, H-096 Task 4). An SS link from a summary doesn't do it (DF-06, DF-07 Next). SNLT subtasks count where they were put
+   other task was put, and either a task that follows the subtask still fits (its early dates are no later than
+   its late ones: DF-27 and DF-28 Stage 4, DF-33 and DF-34 Phase 2, S-007 Task B, H-069 Tasks 4 and 8, H-079 Task 12),
+   or the other task was itself put at its early dates (H-024 Tasks 43 and 44, H-096 Task 12) or counted early (H-069
+   Task 11). Otherwise it counts late, also after a started task (DF-27 Stages 1, 2, 3 and 5, the same in
+   DF-28, all five in DF-29, DF-33 and DF-34 Phases 3 and 4, DF-09 to DF-12, DF-17, DF-18 and DF-26).
+   An SS link from a summary doesn't do it (DF-06, DF-07 Next). SNLT subtasks count where they were put
    (H-021 Task 15, H-079 Task 14, H-096 Task 15). Where the links do allow the place, 34 deciding
-   subtasks count where they were put; 10 count early all the same, not explained (H-021 Tasks 26
-   and 27, H-024 Tasks 4, 43 and 44, H-034 Task 13, H-052 Task 18, H-069 Task 18, H-077 Task 6,
-   H-092 Task 31). Its late dates are its own dates, and its total slack is how
+   subtasks count where they were put; 9 count early all the same, not explained (H-021 Tasks 26
+   and 27, H-024 Task 4, H-034 Task 13, H-052 Task 18, H-069 Task 18, H-077 Task 6,
+   H-092 Tasks 4 and 31). Its late dates are its own dates, and its total slack is how
    much earlier than its early dates it was put, at its start or its finish, whichever is more;
    0 when it wasn't (H-021 Tasks 8, 13 and 20, H-022 Tasks 4, 8 and 16: up to 382 hours late).
 8. S-038 is not explained: an FF link with a lag out of a finished elapsed task does not

@@ -48,8 +48,8 @@ final class Run3SummaryTests: XCTestCase {
         XCTAssertTrue(saved.contains("<ManualDuration>PT64H0M0S</ManualDuration>"), "8 days, as given")
     }
 
-    /// PM-21, H-021 Tasks 8 and 13, H-022 Tasks 4, 8 and 16. Links win, so Visit moves too. Where dates win
-    /// it would stay, and Build, put before its own link allows, would count with its early dates (H-069 Task 2).
+    /// PM-21, H-021 Tasks 8 and 13, H-022 Tasks 4, 8 and 16, DF-33 and DF-34 Phase 1: a summary goes by its
+    /// subtask's late dates. Links win, so Visit, which something late follows, may move too.
     func testFromTheFinishASummaryIsWhereItsSubtasksWerePut() {
         var phase = 0, build = 0
         let p = plan { p in
@@ -62,7 +62,10 @@ final class Run3SummaryTests: XCTestCase {
             build = p.add("Build", 2, level: 2, after: [visit])
             p.edit(build) { $0.deadline = at(12, 17) }
         }
-        XCTAssertEqual(p.t(build).start, at(11, 8), "late against its deadline, so put before Visit")
+        // DF-33 and DF-34 Phase 1, DF-14 and DF-23: with a deadline, a link of its own and nothing after it, Build
+        // stays at its early dates, and only its summary goes by its late ones.
+        XCTAssertEqual(p.t(build).start, at(18, 8))
+        XCTAssertEqual(p.t(build).lateStart, at(11, 8))
         XCTAssertEqual(p.t(phase).start, at(11, 8))
         XCTAssertEqual(p.t(phase).finish, at(12, 17))
         XCTAssertEqual(p.t(phase).earlyStart, at(18, 8))

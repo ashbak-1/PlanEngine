@@ -350,11 +350,11 @@ final class Run3DatesTests: XCTestCase {
         XCTAssertEqual(p.t(next).finish, at(27, 17))
     }
 
-    /// PM-31: from the finish, a summary starts where its late subtask was put, also when that follows nothing
-    /// itself. H-069 Task 2 (dates win, so Visit stays): put before the summary's link allows, it counts early.
+    /// PM-31, DF-27: from the finish, a summary starts where its late subtask was put, whether links or dates win.
+    /// Only when what follows the subtask still fits does the summary's own broken link make it count early.
     func testASummaryFromTheFinishCountsALateSubtaskWhereItWasPut() {
-        for (honour, start, finish) in [(false, at(16, 8), at(27, 17)), (true, at(18, 8), at(31, 17))] {
-            var phase = 0, long = 0
+        for honour in [false, true] {
+            var phase = 0, long = 0, stage = 0, dated = 0
             let p = plan { p in
                 p.scheduleFromStart = false
                 p.honorConstraints = honour
@@ -363,11 +363,19 @@ final class Run3DatesTests: XCTestCase {
                 p.edit(visit) { $0.constraint = Constraint(.mustStartOn, date: at(16, 8)) }
                 phase = p.add("Phase", 1, after: [visit])
                 long = p.add("Long", 10, level: 2)
+                guard honour else { return }
+                stage = p.add("Stage", 1, after: [visit])
+                dated = p.add("Dated", 2, level: 2)
+                p.edit(dated) { $0.deadline = at(12, 17) }
+                p.add("Next", 1, after: [dated])
             }
             XCTAssertEqual(p.t(long).start, at(16, 8))
-            XCTAssertEqual(p.t(long).finish, at(27, 17))
-            XCTAssertEqual(p.t(phase).start, start)
-            XCTAssertEqual(p.t(phase).finish, finish)
+            XCTAssertEqual(p.t(phase).start, at(16, 8))
+            XCTAssertEqual(p.t(phase).finish, at(27, 17))
+            guard honour else { continue }
+            XCTAssertEqual(p.t(dated).start, at(11, 8))
+            XCTAssertEqual(p.t(stage).start, at(18, 8))
+            XCTAssertEqual(p.t(stage).finish, at(19, 17))
         }
     }
 
@@ -497,6 +505,123 @@ final class Run3DatesTests: XCTestCase {
                 XCTAssertEqual(p.t(visit).totalSlack, followed && !honour ? 0 : -40 * 60)
                 if !followed { XCTAssertEqual(p.t(phase).start, at(11, 8)) }
             }
+        }
+    }
+
+    /// DF-26, DF-09, DF-24, H-024: from the finish where links win, what follows a started task that its own links hold
+    /// back goes to its early dates, and what follows that; its people stay at its late ones.
+    func testWhatFollowsAStartedTaskGoesToItsEarlyDates() {
+        for honour in [false, true] {
+            var visit = 0, begun = 0, plain = 0, next = 0, limited = 0
+            var p = plan { p in
+                p.scheduleFromStart = false
+                p.honorConstraints = honour
+                p.finishDate = at(27, 17)
+                visit = p.add("Visit", 2)
+                p.edit(visit) { $0.constraint = Constraint(.mustStartOn, date: at(23, 8)) }
+                begun = p.add("Begun", 5)
+                p.edit(begun) { $0.predecessors = [Dependency(predecessorUID: visit, lag: PlanDuration(minutes: 960))] }
+                plain = p.add("Plain", 2, after: [begun])
+                next = p.add("Next", 1, after: [plain])
+                limited = p.add("Limited", 3, after: [begun])
+                p.edit(limited) { $0.constraint = Constraint(.finishNoLaterThan, date: at(27, 17)) }
+            }
+            p.assign(resource: p.addResource(name: "Ann"), to: plain)
+            XCTAssertEqual(p.t(plain).start, at(25, 8))
+            p.setPercentComplete(begun, 10)
+            if honour {
+                XCTAssertEqual(p.t(plain).start, at(25, 8))
+                continue
+            }
+            XCTAssertEqual(p.t(begun).finish, at(24, 17))
+            XCTAssertEqual(p.t(begun).earlyFinish, at(26, 17))
+            XCTAssertEqual(p.t(begun).totalSlack, -16 * 60)
+            XCTAssertEqual(p.t(plain).start, at(27, 8))
+            XCTAssertEqual(p.t(plain).lateStart, at(25, 8))
+            XCTAssertEqual(p.assignments[0].start, at(25, 8))
+            XCTAssertEqual(p.t(next).start, at(31, 8))
+            XCTAssertEqual(p.t(limited).start, at(27, 8))
+        }
+    }
+
+    /// DF-33, DF-34: a late subtask whose own link is broken counts early only when what follows it still fits.
+    func testALateSubtaskCountsEarlyWhenItsFollowerStillFits() {
+        for honour in [false, true] {
+            var fits = 0, tight = 0, long = 0
+            let p = plan { p in
+                p.scheduleFromStart = false
+                p.honorConstraints = honour
+                p.finishDate = at(27, 17)
+                let visit = p.add("Visit", 2)
+                p.edit(visit) { $0.constraint = Constraint(.mustStartOn, date: at(16, 8)) }
+                fits = p.add("Phase 2", 1)
+                let build = p.add("Build 2", 2, level: 2, after: [visit])
+                p.edit(build) { $0.deadline = at(12, 17) }
+                p.add("Next 2", 1, after: [build])
+                tight = p.add("Phase 3", 1)
+                let next = p.add("Next 3", 1, after: [p.add("Build 3", 2, level: 2, after: [visit])])
+                p.edit(next) { $0.deadline = at(12, 17); $0.outlineLevel = 1 }
+                long = p.add("Phase 4", 1)
+                p.add("Build 4", 9, level: 2, after: [visit])
+            }
+            XCTAssertEqual(p.t(fits).start, at(18, 8))
+            XCTAssertEqual(p.t(tight).start, at(10, 8))
+            XCTAssertEqual(p.t(long).start, at(17, 8))
+        }
+    }
+
+    /// DF-30, DF-35, DF-36: what SS and SF followers ask of a "finish no earlier than" task held past its date.
+    func testWhatFollowersAskOfATaskHeldPastItsFinishNoEarlierThanDate() {
+        for honour in [false, true] {
+            var plain = 0, deadline = 0, beyond = 0, followed = 0, inside = 0
+            let p = plan { p in
+                p.honorConstraints = honour
+                p.add("Long", 40) // 24 April
+                let before = p.add("Before", 8)
+                func job(_ name: String, after: [Int] = [before], level: Int = 1) -> Int {
+                    let job = p.add(name, 2, level: level, after: after)
+                    p.edit(job) { $0.constraint = Constraint(.finishNoEarlierThan, date: at(5, 17)) }
+                    return job
+                }
+                func follow(_ job: Int, _ type: LinkType) {
+                    let next = p.add("After", 10)
+                    p.edit(next) { $0.predecessors = [Dependency(predecessorUID: job, type: type)]; $0.outlineLevel = 1 }
+                }
+                plain = job("Plain"); follow(plain, .startToStart)
+                deadline = job("Deadline"); follow(deadline, .startToStart)
+                p.edit(deadline) { $0.deadline = at(20, 17) }
+                beyond = job("Beyond"); follow(beyond, .startToFinish)
+                followed = job("Followed"); follow(followed, .startToStart)
+                p.add("Next", 5, after: [followed])
+                p.add("Phase", 1, after: [before])
+                inside = job("Inside", after: [], level: 2); follow(inside, .startToStart)
+            }
+            XCTAssertEqual(p.t(plain).totalSlack, 176 * 60)
+            XCTAssertEqual(p.t(deadline).totalSlack, 176 * 60)
+            XCTAssertEqual(p.t(beyond).totalSlack, 256 * 60)
+            XCTAssertEqual(p.t(followed).totalSlack, 200 * 60)
+            XCTAssertEqual(p.t(inside).totalSlack, 240 * 60)
+        }
+    }
+
+    /// DF-23, H-069 Tasks 17 and 38: from the finish a "no later than" date moves the task, not its early dates.
+    func testFromTheFinishANoLaterThanDateLeavesTheEarlyDates() {
+        for kind in [ConstraintKind.finishNoLaterThan, .startNoLaterThan] {
+            var limited = 0, next = 0
+            let p = plan { p in
+                p.scheduleFromStart = false
+                p.honorConstraints = true
+                p.finishDate = at(27, 17)
+                let visit = p.add("Visit", 2)
+                p.edit(visit) { $0.constraint = Constraint(.mustStartOn, date: at(16, 8)) }
+                limited = p.add("Limited", 2, after: [visit])
+                p.edit(limited) { $0.constraint = Constraint(kind, date: kind == .startNoLaterThan ? at(11, 8) : at(12, 17)) }
+                next = p.add("Next", 1, after: [limited])
+            }
+            XCTAssertEqual(p.t(limited).start, at(11, 8))
+            XCTAssertEqual(p.t(limited).earlyStart, at(18, 8))
+            XCTAssertEqual(p.t(limited).totalSlack, -5 * 480)
+            XCTAssertEqual(p.t(next).start, at(20, 8))
         }
     }
 }
