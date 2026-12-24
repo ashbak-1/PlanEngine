@@ -130,13 +130,15 @@ struct EarnedValueCalculator {
         for index in project.tasks.indices.reversed() where project.tasks[index].isSummary {
             var total = (children[index] ?? []).reduce(EarnedValue.zero) { $0 + project.tasks[$1].earnedValue }
             if let cost = project.tasks[index].baselines[number]?.cost { total.bac = cost }
-            project.tasks[index].earnedValue = total
-            // What its own people have earned and cost counts for them, not for the summary (T-009:
-            // Manager 360, in Stage's actual cost but not in its ACWP).
+            // What its own people were to do and have done counts for the summary too, but what they
+            // have cost only for them (T-009: Manager 360, not in Stage's ACWP; PP-11).
             for row in byTask[project.tasks[index].uid] ?? [] {
-                project.assignments[row].earnedValue = assignmentValue(project.assignments[row], of: project.tasks[index],
-                                                                       baseline: number, at: date)
+                let own = assignmentValue(project.assignments[row], of: project.tasks[index], baseline: number, at: date)
+                project.assignments[row].earnedValue = own
+                total.bcws += own.bcws
+                total.bcwp += own.bcwp
             }
+            project.tasks[index].earnedValue = total
         }
 
         // Resources: their assignments added up.
