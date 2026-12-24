@@ -699,7 +699,8 @@ LF = project finish. In reverse topological order:
   chain (no successors, nor any on a summary above it) has LF = its EF (K-004,
   K-020), so every chain's last task is critical. One with a limit of its own answers to that
   instead: a Start or Finish No Later Than date, earlier or later than its own dates (PS-04, PS-05,
-  PS-07), and an As Late As Possible one goes to the project finish or its deadline (PS-03, H-007
+  PS-07), and an As Late As Possible one goes to the finish of the summary directly above it (H-028 Task 15,
+  H-040 Task 31, H-041 Task 17, H-046 Task 31, H-070 Task 30), or without one to the project finish, or to its deadline (PS-03, H-007
   Task 33, H-015 Task 29). With a deadline LF is the later of EF and the deadline (PS-02), and LS no
   later than the deadline itself, 17:00 included (PS-01: before the task −8 hours of slack, inside
   it 0; H-015 Tasks 34 and 36, H-004 Task 36). A task with successors of its own answers to

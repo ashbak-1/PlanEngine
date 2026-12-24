@@ -1098,6 +1098,11 @@ struct SchedulingRun: ~Copyable {
                     deadlineAtStart = item.deadline
                 }
             }
+            if multiple && endsIts && !started && item.constraint.kind == .asLateAsPossible, let p = parent[task] {
+                // Under a summary it goes no later than that finishes (H-028 Task 15, H-040 Task 31,
+                // H-041 Task 17, H-046 Task 31, H-070 Task 30).
+                limitFinish(earlyFinish[p])
+            }
             if heldByDates, let date = item.constraint.date {
                 switch item.constraint.kind {
                 // One that has started no longer has a latest start (PP-07, H-013 Task 6).

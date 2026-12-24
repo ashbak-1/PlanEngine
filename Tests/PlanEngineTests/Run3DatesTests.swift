@@ -173,6 +173,26 @@ final class Run3DatesTests: XCTestCase {
         }
     }
 
+    /// H-040 Task 31, H-041 Task 17: with several critical paths, an As Late As Possible task that nothing follows
+    /// goes to the finish of the summary directly above it; without one, or with one critical path, to the plan's.
+    func testAsLateAsPossibleGoesToItsSummarysFinishWithSeveralCriticalPaths() {
+        for (multiple, finish) in [(true, at(6, 17)), (false, at(20, 17))] {
+            var late = 0, top = 0
+            let p = plan { p in
+                p.multipleCriticalPaths = multiple
+                p.add("Phase", 1)
+                p.add("Work", 5, level: 2)
+                late = p.add("Late", 1, level: 2)
+                p.edit(late) { $0.constraint = Constraint(.asLateAsPossible) }
+                p.add("Outside", 15)
+                top = p.add("Top", 1)
+                p.edit(top) { $0.constraint = Constraint(.asLateAsPossible) }
+            }
+            XCTAssertEqual(p.t(late).finish, finish)
+            XCTAssertEqual(p.t(top).finish, at(20, 17))
+        }
+    }
+
     /// PM-31: from the finish, a summary starts where its late subtask was put, also when that follows nothing
     /// itself. H-069 Task 2 (dates win, so Visit stays): put before the summary's link allows, it counts early.
     func testASummaryFromTheFinishCountsALateSubtaskWhereItWasPut() {
