@@ -110,6 +110,12 @@ struct LevellingRun: ~Copyable {
     private var rowsOfPerson: [[Int]]
     private var taskOf: [Int]
 
+    /// Tasks levelling leaves where they are, and those that count as rivals whatever their rank.
+    private var fixed: [Bool]
+    private var alwaysCounts: [Bool]
+    /// Whether an assignment is scheduled on its person's calendar, and whether its work is set.
+    private var scheduled: [Bool]
+    private var keepsWork: [Bool]
     private var bookings: [Booking?]
     /// Each assignment's working time, with the stops its task had before levelling.
     private var lengths: [Int]
@@ -120,8 +126,11 @@ struct LevellingRun: ~Copyable {
     private var stale: [Bool]
     /// Each person's assignments still to come, by the first day they could be on, and those
     /// that had begun by the day being looked at.
-    private var coming: [[Int: [Int]]]
+    private var coming: [DayQueue]
     private var begun: [[Int]]
+    /// The people whose day needs no more looking at, until something on it changes.
+    private var settled: [Bool]
+    private var today = Int.min
 
     /// The days a task was found unable to leave.
     private struct Stay: Hashable { var task, person, day: Int }
@@ -140,22 +149,34 @@ struct LevellingRun: ~Copyable {
         rowsOf = Array(repeating: [], count: count)
         rowsOfPerson = Array(repeating: [], count: project.resources.count)
         taskOf = Array(repeating: 0, count: project.assignments.count)
+        fixed = Array(repeating: false, count: count)
+        alwaysCounts = Array(repeating: false, count: count)
+        scheduled = Array(repeating: false, count: project.assignments.count)
+        keepsWork = Array(repeating: false, count: project.assignments.count)
         bookings = Array(repeating: nil, count: project.assignments.count)
         lengths = Array(repeating: 0, count: project.assignments.count)
         firstGaps = Array(repeating: 0, count: count)
         sources = Array(repeating: [], count: count * 2)
         stale = Array(repeating: false, count: count * 2)
-        coming = Array(repeating: [:], count: project.resources.count)
+        coming = Array(repeating: DayQueue(), count: project.resources.count)
+        settled = Array(repeating: false, count: project.resources.count)
         begun = Array(repeating: [], count: project.resources.count)
         moves = Array(repeating: 0, count: count)
         for (node, followers) in schedule.followers.enumerated() {
             for next in followers { sources[next].append(node) }
         }
         for task in 0..<count where !schedule.isSummary[task] && !schedule.isInactive[task] {
-            firstGaps[task] = SchedulingRun.span(project.tasks[task]) - project.tasks[task].duration.minutes
+            let item = project.tasks[task]
+            firstGaps[task] = SchedulingRun.span(item) - item.duration.minutes
+            let must = item.constraint.kind == .mustStartOn || item.constraint.kind == .mustFinishOn
+            fixed[task] = item.isFinished || item.priority >= 1000 || item.duration.isElapsed || item.duration.minutes == 0
+                || project.honorConstraints && must
+            alwaysCounts[task] = item.priority >= 1000
             for row in schedule.assignmentsOf[task] {
                 guard project.assignments[row].units > 0, let person = schedule.resourceOf[row], project.resources[person].type == .work else { continue }
-                let booking = schedule.clocks.booking(project.assignments[row], of: project.tasks[task])
+                let booking = schedule.clocks.booking(project.assignments[row], of: item)
+                scheduled[row] = schedule.clocks.isScheduled(project.assignments[row], of: item)
+                keepsWork[row] = schedule.clocks.keepsWork(project.assignments[row], of: item)
                 rowsOf[task].append(row)
                 rowsOfPerson[person].append(row)
                 taskOf[row] = task
@@ -204,91 +225,100 @@ struct LevellingRun: ~Copyable {
     }
 
     private func holdsPlace(_ task: Int, _ day: Int) -> Bool {
-        project.tasks[task].actualStart.map { $0.dayIndex < day } ?? false
-    }
-
-    /// A task levelling leaves where it is.
-    private func isFixed(_ task: Int) -> Bool {
-        let item = project.tasks[task]
-        if item.isFinished || item.priority >= 1000 || item.duration.isElapsed || item.duration.minutes == 0 { return true }
-        return project.honorConstraints && (item.constraint.kind == .mustStartOn || item.constraint.kind == .mustFinishOn)
+        schedule.facts[task].actualStart.map { $0.dayIndex < day } ?? false
     }
 
     // MARK: Going through the plan
 
     mutating func run() {
-        for person in people { sortByDay(rowsOfPerson[person], person) }
+        for person in people { queue(rowsOfPerson[person], person) }
         leaveDaysOff()
-        guard var day = people.compactMap({ coming[$0].keys.min() }).min() else { return }
+        guard let first = people.compactMap({ coming[$0].first?.day }).min() else { return }
+        today = first
         while true {
-            var next: Int? = nil
             var again: Int? = nil
-            for person in people {
-                again = level(person, day)
+            for person in people where !settled[person] {
+                again = level(person, today)
                 if again != nil { break }
-                if !begun[person].isEmpty { next = day + 1 } else if next != day + 1, let first = coming[person].keys.min() { next = min(next ?? first, first) }
+                settled[person] = true
             }
             if let again {
-                if again < day { reopen(from: again) }
-                day = again
-            } else if let next {
-                day = next
-            } else {
-                return
+                if again < today { reopen(from: again) }
+                continue
             }
+            var next: Int? = nil
+            for person in people {
+                if !begun[person].isEmpty { next = today + 1; break }
+                if let first = coming[person].first?.day { next = min(next ?? first, first) }
+            }
+            guard let next else { return }
+            today = max(next, today + 1)
+            for person in people { settled[person] = false }
         }
     }
 
-    private mutating func sortByDay(_ rows: [Int], _ person: Int) {
-        for row in rows where lengths[row] > 0 { coming[person][bookings[row]!.start.dayIndex, default: []].append(row) }
+    private mutating func queue(_ rows: [Int], _ person: Int) {
+        for row in rows where lengths[row] > 0 { coming[person].insert(row, day: bookings[row]!.start.dayIndex) }
     }
 
     /// Goes back to a day already looked at.
     private mutating func reopen(from day: Int) {
+        today = day
         for person in people {
-            coming[person] = [:]
+            coming[person] = DayQueue()
             begun[person] = []
-            sortByDay(rowsOfPerson[person], person)
-        }
-    }
-
-    /// Brings the assignments that could begin by `day` up to date and moves them to `begun`.
-    private mutating func open(_ person: Int, upTo day: Int) {
-        while let first = coming[person].keys.min(), first <= day {
-            for row in coming[person].removeValue(forKey: first) ?? [] {
-                bringUpToDate(taskOf[row])
-                let start = bookings[row]!.start.dayIndex
-                if start <= day { begun[person].append(row) } else { coming[person][start, default: []].append(row) }
+            settled[person] = false
+            for row in rowsOfPerson[person] where lengths[row] > 0 {
+                let task = taskOf[row]
+                coming[person].insert(row, day: stale[task] ? schedule.earlyStart[task].dayIndex : bookings[row]!.start.dayIndex)
             }
         }
     }
 
-    /// The person's assignments with work on a day, up to date.
-    private mutating func atWork(_ person: Int, _ day: Int) -> [Int] {
-        open(person, upTo: day)
-        var rows: [Int] = []
+    /// The first day an assignment can be at work on. Exact when that is by `day`; one later than
+    /// that only needs to be late enough, so what it follows is not worked out for it.
+    private mutating func firstDay(_ row: Int, by day: Int) -> Int {
+        let task = taskOf[row]
+        if stale[task] {
+            if followsStale(task) {
+                placeLoosely(task)
+                let start = schedule.earlyStart[task].dayIndex
+                if start > day { return start }
+            }
+            bringUpToDate(task)
+        }
+        return bookings[row]!.start.dayIndex
+    }
+
+    /// The person's assignments that have begun by a day, up to date.
+    private mutating func open(_ person: Int, upTo day: Int) {
         var index = 0
         while index < begun[person].count {
             let row = begun[person][index]
-            if stale[taskOf[row]] { bringUpToDate(taskOf[row]) }
-            if bookings[row]!.start.dayIndex > day {
-                begun[person].remove(at: index)
-                coming[person][bookings[row]!.start.dayIndex, default: []].append(row)
-                continue
+            let start = firstDay(row, by: day)
+            if start > day {
+                begun[person].swapAt(index, begun[person].count - 1)
+                begun[person].removeLast()
+                coming[person].insert(row, day: start)
+            } else {
+                index += 1
             }
-            rows.append(row)
-            index += 1
         }
-        return rows
+        while let first = coming[person].first, first.day <= day {
+            coming[person].removeFirst()
+            let start = firstDay(first.row, by: day)
+            if start <= day { begun[person].append(first.row) } else { coming[person].insert(first.row, day: start) }
+        }
     }
 
     /// Looks at one person's day. Returns the day to go on from when a task moved.
     private mutating func level(_ person: Int, _ day: Int) -> Int? {
-        begun[person].removeAll { !stale[taskOf[$0]] && bookings[$0]!.finish <= WallTime(day: day) }
+        open(person, upTo: day)
+        begun[person].removeAll { bookings[$0]!.finish <= WallTime(day: day) }
         let resource = project.resources[person]
         let units = resource.availability.isEmpty ? resource.maxUnits : resource.availableUnits(at: WallTime(day: day))
         var on: [Int] = [], total = 0.0
-        for row in atWork(person, day) {
+        for row in begun[person] {
             let work = bookings[row]!.work(onDay: day)
             if work > 0.01 { on.append(row); total += work }
         }
@@ -297,7 +327,7 @@ struct LevellingRun: ~Copyable {
         guard total > room + 0.5, on.count > 1 || room == 0 else { return nil }
         var left = on.filter { row in
             let task = taskOf[row]
-            guard !isFixed(task), moves[task] < 50 + 2 * rowsOfPerson[person].count, !stays.contains(Stay(task: task, person: person, day: day)) else { return false }
+            guard !fixed[task], moves[task] < 50 + 2 * rowsOfPerson[person].count, !stays.contains(Stay(task: task, person: person, day: day)) else { return false }
             // What is done of a task stays where it is.
             guard let rest = restStart(task) else { return true }
             return bookings[row]!.finish > rest && rest < WallTime(day: day + 1)
@@ -318,7 +348,7 @@ struct LevellingRun: ~Copyable {
     private mutating func leaveDaysOff() {
         for task in 0..<schedule.count where !rowsOf[task].isEmpty {
             let item = project.tasks[task]
-            guard item.isManual, item.actualStart == nil, !isFixed(task) else { continue }
+            guard item.isManual, item.actualStart == nil, !fixed[task] else { continue }
             let calendars = rowsOf[task].map { schedule.clocks.calendar(project.resources[schedule.resourceOf[$0]!].calendarUID) }
             var start = schedule.earlyStart[task]
             for _ in 0..<100 {
@@ -338,7 +368,7 @@ struct LevellingRun: ~Copyable {
 
     /// Where what is left of a task under way starts.
     private func restStart(_ task: Int) -> WallTime? {
-        guard let actual = project.tasks[task].actualStart, let row = rowsOf[task].first else { return nil }
+        guard let actual = schedule.facts[task].actualStart, let row = rowsOf[task].first else { return nil }
         let clock = schedule.taskClock[task]
         if let underWay = clock.underWay {
             return clock.resume(after: clock.progress(from: actual, done: underWay.done), stop: underWay.stop)
@@ -386,7 +416,9 @@ struct LevellingRun: ~Copyable {
                 until = min(until ?? span.to, span.to)
             }
             guard used > units + 0.000_5 else { return at }
-            guard let until else { return nil }
+            guard var until else { return nil }
+            // One on the same calendar that leaves no room is in the way until it finishes.
+            for span in spans where span.from <= at && span.to > at && own + span.units > units + 0.000_5 { until = max(until, span.through) }
             at = clock.nextWorkingStart(until)
         }
         return nil
@@ -394,15 +426,22 @@ struct LevellingRun: ~Copyable {
 
     /// The tasks that rank better than an assignment's on a day, each from its first to its last
     /// work of the day: a break in it is not used (PL-26). Priority 1000 always counts (H-002 Task 26).
-    private mutating func busy(_ person: Int, _ day: Int, besides row: Int) -> [(from: WallTime, to: WallTime, units: Double)] {
-        let task = taskOf[row]
-        var out: [(from: WallTime, to: WallTime, units: Double)] = []
-        for other in atWork(person, day) where other != row {
+    private mutating func busy(_ person: Int, _ day: Int, besides row: Int) -> [(from: WallTime, to: WallTime, through: WallTime, units: Double)] {
+        let task = taskOf[row], clock = bookings[row]!.clock
+        var out: [(from: WallTime, to: WallTime, through: WallTime, units: Double)] = []
+        func counts(_ other: Int) -> Bool {
             let rival = taskOf[other]
-            guard !project.tasks[rival].isFinished, project.tasks[rival].priority >= 1000 || goesFirst(rival, task, onDay: day) else { continue }
+            return other != row && !schedule.facts[rival].isFinished && (alwaysCounts[rival] || goesFirst(rival, task, onDay: day))
+        }
+        // Only the better ones among those still to come need their dates, which are worked out from many others.
+        let ahead = day > today ? coming[person].rows(upTo: day).filter { counts($0.row) } : []
+        for (at, other) in begun[person].lazy.map({ (Int.min, $0) }) + ahead.map({ ($0.day, $0.row) }) where counts(other) {
+            let start = firstDay(other, by: day)
+            if start > max(at, day) { if at > Int.min { coming[person].raise(other, to: start) }; continue }
             let booking = bookings[other]!
             guard booking.finish > WallTime(day: day), let (from, to) = booking.span(onDay: day) else { continue }
-            out.append((from, to, booking.units))
+            let steady = booking.profile == nil && booking.clock === clock && options.order != .idOnly
+            out.append((from, to, steady ? booking.finish : to, booking.units))
         }
         return out
     }
@@ -455,6 +494,7 @@ struct LevellingRun: ~Copyable {
         }
         schedule.place(task)
         for row in rowsOf[task] { book(row) }
+        unsettle(task)
         let newStart = schedule.earlyStart[task], newFinish = schedule.earlyFinish[task]
         var allowed = held || newStart >= start && (newStart, newFinish) != (start, finish)
         if allowed && !held { allowed = !breaksDate(task, delay) && (!options.onlyWithinSlack || isWithinSlack(task, from: start, to: finish)) }
@@ -509,10 +549,29 @@ struct LevellingRun: ~Copyable {
             for next in schedule.followers[node] where !stale[next] {
                 stale[next] = true
                 queue.append(next)
-                if next < schedule.count && !rowsOf[next].isEmpty { first = min(first, schedule.earlyStart[next].dayIndex) }
+                guard next < schedule.count, !rowsOf[next].isEmpty else { continue }
+                let day = schedule.earlyStart[next].dayIndex
+                first = min(first, day)
+                if day <= today { unsettle(next) }
             }
         }
         return first
+    }
+
+    private mutating func unsettle(_ task: Int) {
+        for row in rowsOf[task] { settled[schedule.resourceOf[row]!] = false }
+    }
+
+    private func followsStale(_ node: Int) -> Bool {
+        for source in sources[node] where stale[source] { return true }
+        return false
+    }
+
+    /// Gives a stale task the dates it has by those of what it follows as they stand. As nothing
+    /// moves back, it cannot start before them.
+    private mutating func placeLoosely(_ node: Int) {
+        for source in sources[node] where stale[source] && (source >= schedule.count || schedule.isSummary[source]) { placeLoosely(source) }
+        schedule.place(node)
     }
 
     /// Works out a stale task's dates again, after those of everything it follows.
@@ -520,8 +579,11 @@ struct LevellingRun: ~Copyable {
         guard stale[task] else { return }
         var stack = [task]
         while let node = stack.last {
-            let waiting = sources[node].filter { stale[$0] }
-            if stale[node] && !waiting.isEmpty && stack.count <= stale.count { stack.append(contentsOf: waiting); continue }
+            let height = stack.count
+            if stale[node] && height <= stale.count {
+                for source in sources[node] where stale[source] { stack.append(source) }
+                if stack.count > height { continue }
+            }
             stack.removeLast()
             guard stale[node] else { continue }
             stale[node] = false
@@ -533,27 +595,27 @@ struct LevellingRun: ~Copyable {
     /// Works out when an assignment works from its task's dates.
     private mutating func book(_ row: Int) {
         let task = taskOf[row]
-        let item = project.tasks[task], assignment = project.assignments[row]
+        let isFixedDuration = schedule.facts[task].isFixedDuration
         var booking = bookings[row]!
         let start = schedule.earlyStart[task], clock = booking.clock
-        let scheduled = schedule.clocks.isScheduled(assignment, of: item)
-        if scheduled, let placed = schedule.taskClock[task].placed(from: start) {
-            let part = schedule.assignmentsOf[task].filter { schedule.clocks.isScheduled(project.assignments[$0], of: item) }.firstIndex(of: row)!
+        if scheduled[row], let placed = schedule.taskClock[task].placed(from: start) {
+            let part = schedule.assignmentsOf[task].filter { scheduled[$0] }.firstIndex(of: row)!
             booking.start = placed.assignments[part].start
             booking.finish = placed.assignments[part].finish
         } else {
-            let gaps = schedule.span(task) - schedule.minutes(task) - (item.type == .fixedDuration ? 0 : firstGaps[task])
+            let gaps = schedule.span(task) - schedule.minutes(task) - (isFixedDuration ? 0 : firstGaps[task])
             booking.start = clock.nextWorkingStart(start)
-            if scheduled { booking.start = clock.nextWorkingStart(clock.addWorking(booking.start, assignment.delay)) }
+            let delay = project.assignments[row].delay
+            if scheduled[row] && delay > 0 { booking.start = clock.nextWorkingStart(clock.addWorking(booking.start, delay)) }
             booking.finish = clock.addWorking(booking.start, lengths[row] + gaps)
-            if item.type == .fixedDuration {
+            if isFixedDuration {
                 let end = clock.previousWorkingEnd(schedule.earlyFinish[task])
-                booking.finish = max(booking.start, schedule.clocks.keepsWork(assignment, of: item) ? min(end, booking.finish) : end)
+                booking.finish = max(booking.start, keepsWork[row] ? min(end, booking.finish) : end)
             }
         }
         let splits = schedule.splits(of: task)
-        booking.profile = assignment.isFlat && splits.isEmpty ? nil
-            : WorkProfile(clock: clock, start: booking.start, finish: booking.finish, shape: assignment.shape, splits: splits)
+        booking.profile = project.assignments[row].isFlat && splits.isEmpty ? nil
+            : WorkProfile(clock: clock, start: booking.start, finish: booking.finish, shape: project.assignments[row].shape, splits: splits)
         bookings[row] = booking
     }
 
@@ -623,5 +685,47 @@ extension WorkProfile {
         var minutes = clock.workingMinutes(from: start, to: t)
         for gap in gaps.reversed() where gap.from < minutes && gap.to >= minutes { minutes = gap.from }
         return min(t, clock.addWorking(start, minutes))
+    }
+}
+
+/// Assignment rows by day, the earliest first.
+struct DayQueue {
+    private var heap: [(day: Int, row: Int)] = []
+
+    var first: (day: Int, row: Int)? { heap.first }
+
+    func rows(upTo day: Int) -> [(day: Int, row: Int)] { heap.filter { $0.day <= day } }
+
+    /// Puts a row off to a later day.
+    mutating func raise(_ row: Int, to day: Int) {
+        guard let index = heap.firstIndex(where: { $0.row == row }) else { return }
+        heap[index].day = day
+        siftDown(index)
+    }
+
+    mutating func insert(_ row: Int, day: Int) {
+        heap.append((day, row))
+        var at = heap.count - 1
+        while at > 0, heap[(at - 1) / 2].day > heap[at].day {
+            heap.swapAt(at, (at - 1) / 2)
+            at = (at - 1) / 2
+        }
+    }
+
+    mutating func removeFirst() {
+        heap.swapAt(0, heap.count - 1)
+        heap.removeLast()
+        siftDown(0)
+    }
+
+    private mutating func siftDown(_ start: Int) {
+        var at = start
+        while true {
+            var least = at
+            for child in (2 * at + 1)...(2 * at + 2) where child < heap.count && heap[child].day < heap[least].day { least = child }
+            if least == at { return }
+            heap.swapAt(at, least)
+            at = least
+        }
     }
 }
