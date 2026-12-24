@@ -222,6 +222,8 @@ struct SchedulingRun: ~Copyable {
     /// From the finish: every task's late dates before anything was placed. A dated or As Late As
     /// Possible task is shown where it is scheduled, but its predecessors have until these.
     var openLateStart: [WallTime] = []
+    /// From the finish, the latest start the successors of a task on its own date allow.
+    var askedLateStart: [Int: WallTime] = [:]
     var openLateFinish: [WallTime] = []
     /// Set once that pass has placed the plan: `lateStart` then holds where.
     var placedFromFinish = false
@@ -1199,6 +1201,9 @@ struct SchedulingRun: ~Copyable {
                 // not (S-002, S-010, S-018, S-021, S-041).
                 lateStart[task] = earlyStart[task]
                 lateFinish[task] = earlyFinish[task]
+                if fromFinish && item.actualFinish == nil {
+                    askedLateStart[task] = SchedulingRun.earlier(startCeiling, latestStart(of: task, toFinishAt: successorsFinish))
+                }
                 if fromFinish && item.actualFinish == nil && item.deadline != nil { lateFinish[task] = max(earlyFinish[task], finishCeiling) }
                 continue
             }
@@ -1212,6 +1217,9 @@ struct SchedulingRun: ~Copyable {
             if !project.scheduleFromStart && project.honorConstraints && item.constraint.kind == .finishNoEarlierThan,
                let date = item.constraint.date {
                 // Where dates win, the task still can't finish before its date (S-003 Task B).
+                if fromFinish && !started && finishCeiling < date {
+                    askedLateStart[task] = SchedulingRun.earlier(startCeiling, latestStart(of: task, toFinishAt: successorsFinish))
+                }
                 finishCeiling = max(finishCeiling, date)
             }
             if item.constraint.kind == .mustFinishOn && project.scheduleFromStart, let date = item.constraint.date {
@@ -1445,6 +1453,8 @@ struct SchedulingRun: ~Copyable {
                     project.tasks[task].lateFinish = earlyFinish[task]
                 }
             }
+            // One kept on its date is as late as its successors make it (DF-14, DF-23, H-079 Task 1).
+            if let asked = askedLateStart[task] { total = min(total, time.workingMinutes(from: slackStart, to: asked)) }
             var free = freeRoom(task, on: time)
             if !project.scheduleFromStart {
                 // Nor can it move past its own late finish (S-013 Task B).
