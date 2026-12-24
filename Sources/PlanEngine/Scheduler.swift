@@ -595,6 +595,7 @@ struct SchedulingRun: ~Copyable {
         }
         let task = node
         let item = facts[task]
+        stretched[task] = 0
 
         if !isSummary[task] && item.isManual {
             var es = item.manualStart ?? item.start
@@ -754,6 +755,14 @@ struct SchedulingRun: ~Copyable {
             if item.actualStart == nil, actual < es { es = start(of: task, toFinishAt: actual) }
         }
         if item.actualStart != nil || item.actualFinish != nil { shownEarlyStart[task] = nil; shownEarlyFinish[task] = nil }
+        if let people = taskClock[task].people, es != project.tasks[task].start {
+            // A fixed-duration task that moves lasts until its people have done the work they had.
+            let end = people.map { $0.clock.addWorking($0.clock.nextWorkingStart(es), $0.length) }.max() ?? ef
+            if end > ef {
+                ef = end
+                stretched[task] = taskClock[task].base.workingMinutes(from: es, to: ef) - minutes(task)
+            }
+        }
         earlyStart[task] = es
         earlyFinish[task] = ef
         finishDriven[task] = ef != finish(of: task, from: es)
@@ -1112,6 +1121,9 @@ struct SchedulingRun: ~Copyable {
         for task in 0..<count {
             project.tasks[task].isSummary = isSummary[task]
             if stops[task] != nil { project.tasks[task].splits = splits(of: task) }
+            if !isSummary[task] && facts[task].isFixedDuration && stretched[task] > 0 {
+                project.tasks[task].duration.minutes = minutes(task) + stretched[task]
+            }
             project.tasks[task].earlyStart = shownEarlyStart[task] ?? earlyStart[task]
             project.tasks[task].earlyFinish = shownEarlyFinish[task] ?? earlyFinish[task]
             project.tasks[task].lateStart = lateStart[task]
@@ -1187,13 +1199,19 @@ struct SchedulingRun: ~Copyable {
                     // what the resource can do there (R-004, R-011: a day of leave
                     // takes a day's work off).
                     let start = clock.nextWorkingStart(earlyStart[task])
-                    let end = clock.previousWorkingEnd(item.actualFinish ?? earlyFinish[task])
-                    project.assignments[index].start = start
-                    project.assignments[index].finish = max(start, end)
+                    var end = clock.previousWorkingEnd(item.actualFinish ?? earlyFinish[task])
                     if assignment.isFlat && assignment.overtimeWork == 0 && !item.isManual {
                         let available = clock.workingMinutes(from: earlyStart[task], to: earlyFinish[task])
-                        project.assignments[index].work = Int(rounding: assignment.units * Double(available))
+                        var work = Int(rounding: assignment.units * Double(available))
+                        if clocks.keepsWork(assignment, of: item) && assignment.work < work {
+                            // Its work was set when the duration was, and stays when the task moves or grows.
+                            work = assignment.work
+                            end = min(end, clock.addWorking(start, Int(rounding: Double(work) / assignment.units)))
+                        }
+                        project.assignments[index].work = work
                     }
+                    project.assignments[index].start = start
+                    project.assignments[index].finish = max(start, end)
                 } else if scheduled {
                     part += 1
                     // Its own delay is working time after the task's start (V-002: 4 days).

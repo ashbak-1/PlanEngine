@@ -833,6 +833,14 @@ resource calendar starts at that resource's first working time in them, ends at
 its last, and has units × its working time in them as work (flat assignments
 without overtime). R-011: 3 days at 200% with a day of leave is 32 hours.
 
+That work is worked out when the duration, the units or the people change. After that it stays: when the
+task moves, each person starts at their first working time in it and is done when their own work is, which
+may be before the task (H-009 Task 30 Eve, H-017 Task 12 Eve), and the task's duration grows when someone
+needs longer than it lasts (H-009 Task 30: 20 hours became 33 over Ann's leave; H-017 Task 6: 40 to 129;
+H-021 Task 11: 16 to 32; H-001 Task 12: 64 to 70). A duration that grew stays grown (H-006 Task 31, H-009
+Task 35, H-017 Task 12). All 79 assignments with work on fixed-duration tasks in the H and R results start and end
+this way.
+
 ### 6.14 Work contours (phase 5)
 
 An assignment's `WorkContour` shapes its work over its time in ten equal parts,

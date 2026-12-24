@@ -75,4 +75,28 @@ final class Run3ProgressTests: XCTestCase {
             XCTAssertEqual(p.t(build).finish, at(13, 17), "\(kind), where links win")
         }
     }
+
+    /// H-009 Task 30, H-017 Tasks 6 and 12, H-021 Task 11: moved over someone's leave, a fixed-duration
+    /// task keeps the work its people had and lasts until they have done it.
+    func testAFixedDurationTaskThatMovesKeepsItsWork() {
+        var before = 0, visit = 0
+        var p = plan { p in
+            before = p.add("Before", 1)
+            visit = p.add("Visit", 2, after: [before])
+            p.edit(visit) { $0.type = .fixedDuration }
+        }
+        let ann = p.addResource(name: "Ann"), ben = p.addResource(name: "Ben")
+        p.addResourceException(ann, CalendarException(name: "Leave", firstDay: at(10, 0).dayIndex, lastDay: at(10, 0).dayIndex))
+        p.assign(resource: ann, to: visit)
+        p.assign(resource: ben, to: visit)
+        XCTAssertEqual(p.t(visit).work, 4 * 480)
+        setDays(5, before, &p)
+        XCTAssertEqual(p.t(visit).start, at(9, 8))
+        XCTAssertEqual(p.t(visit).finish, at(11, 17), "Ann is away on the 10th")
+        XCTAssertEqual(p.t(visit).duration.minutes, 3 * 480)
+        XCTAssertEqual(p.assignments.map(\.work), [960, 960])
+        XCTAssertEqual(p.assignments.map(\.finish), [at(11, 17), at(10, 17)])
+        setDays(4, visit, &p)
+        XCTAssertEqual(p.assignments.map(\.work), [3 * 480, 4 * 480], "a duration set by hand sets the work again (R-004, R-011)")
+    }
 }

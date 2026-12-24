@@ -16,6 +16,9 @@ struct TaskClock {
     var gaps = 0
     /// How long each assignment waits after the task starts, when any does.
     var waits: [Int]? = nil
+    /// The people on a fixed-duration task whose work was set before, and how long it takes them:
+    /// the task lasts at least until they are done when it moves (SPEC 6.13).
+    var people: [(clock: WorkingTime, length: Int)]? = nil
 
     /// From the task's start to the end of assignment `part`'s work.
     func reach(_ part: Int, _ duration: Int) -> Int { length(part, duration) + (waits?[part] ?? 0) }
@@ -101,6 +104,13 @@ final class ClockFactory {
         return true
     }
 
+    /// Whether the work of an assignment on a fixed-duration task is already set, and stays when the
+    /// task moves; one never scheduled has no dates yet.
+    func keepsWork(_ assignment: Assignment, of task: PlanTask) -> Bool {
+        task.type == .fixedDuration && !task.isManual && assignment.isFlat && assignment.overtimeWork == 0
+            && assignment.units > 0 && assignment.finish > assignment.start
+    }
+
     func ignoresResourceCalendars(_ task: PlanTask) -> Bool {
         guard task.ignoresResourceCalendars, let uid = task.calendarUID else { return false }
         return project.calendar(uid: uid) != nil
@@ -134,7 +144,16 @@ final class ClockFactory {
         if task.duration.isElapsed { return TaskClock(parts: [elapsed], base: base) }
         // A fixed-duration task's dates are on its own calendar; its assignments fit
         // inside them (R-004, R-011).
-        if task.type == .fixedDuration { return TaskClock(parts: [base], base: base) }
+        if task.type == .fixedDuration {
+            var clock = TaskClock(parts: [base], base: base)
+            if project.scheduleFromStart, !task.isFinished {
+                for assignment in assignments where keepsWork(assignment, of: task) && isScheduled(assignment, of: task) {
+                    let own = self.clock(for: assignment, of: task)
+                    if own !== base { clock.people = (clock.people ?? []) + [(own, Int(rounding: Double(assignment.work) / assignment.units))] }
+                }
+            }
+            return clock
+        }
         let scheduled = assignments.filter { isScheduled($0, of: task) }
         if scheduled.isEmpty { return TaskClock(parts: [base], base: base) }
         var clock = TaskClock(parts: scheduled.map { self.clock(for: $0, of: task) }, base: base)

@@ -132,6 +132,7 @@ extension Project {
                 }
             } else {
                 assignments[row].work = Int(rounding: assignments[row].units * Double(length.minutes))
+                forgetDates(ofAssignment: row)
             }
         }
         reschedule()
@@ -408,11 +409,19 @@ extension Project {
         if tasks[index].type == .fixedDuration {
             let length = tasks[index].duration.minutes
             guard length > 0 else { return }
-            for row in rows { assignments[row].units = Double(assignments[row].work) / Double(length) }
+            for row in rows {
+                assignments[row].units = Double(assignments[row].work) / Double(length)
+                forgetDates(ofAssignment: row)
+            }
         } else {
             tasks[index].duration.minutes = Int(rounding: Double(total) / units)
             tasks[index].isMilestone = false
         }
+    }
+
+    /// Has the scheduler work out again what a person can do in a fixed-duration task (SPEC 6.13).
+    private mutating func forgetDates(ofAssignment row: Int) {
+        if let task = task(uid: assignments[row].taskUID), task.type == .fixedDuration { assignments[row].finish = assignments[row].start }
     }
 
     /// Overtime on an assignment (SPEC 5.10): part of its work, done outside the
@@ -529,6 +538,7 @@ extension Project {
         if let task = self.task(uid: assignments[index].taskUID),
            resource(uid: assignments[index].resourceUID)?.type == .work {
             assignments[index].work = Int(rounding: value * Double(task.duration.minutes))
+            forgetDates(ofAssignment: index)
         }
         reschedule()
     }
