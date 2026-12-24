@@ -1556,8 +1556,10 @@ struct SchedulingRun: ~Copyable {
         }
         if delays[task].minutes < 0 {
             // Levelling moved it earlier, by so much time before its finish (PL-40, PL-53).
-            scheduledStart[task] = start(of: task, toFinishAt: scheduledFinish[task].adding(minutes: delays[task].minutes))
+            let end = scheduledFinish[task].adding(minutes: delays[task].minutes)
+            scheduledStart[task] = start(of: task, toFinishAt: end)
             scheduledFinish[task] = finish(of: task, from: scheduledStart[task])
+            if worksUpToFinish(task) { scheduledFinish[task] = max(scheduledFinish[task], taskClock[task].previousWorkingEnd(end)) }
             // That is its late start then; its late finish stays the one it had (PL-40, PL-41, PL-53 to PL-58).
             lateStart[task] = scheduledStart[task]
         }
@@ -1565,7 +1567,7 @@ struct SchedulingRun: ~Copyable {
 
     /// Whether the people on a task still to start work up to its finish, in a plan scheduled from its finish, where
     /// their calendars or work differ (SPEC 6.11).
-    private func worksUpToFinish(_ task: Int) -> Bool {
+    func worksUpToFinish(_ task: Int) -> Bool {
         let clock = taskClock[task]
         return !project.scheduleFromStart && facts[task].actualStart == nil && clock.parts.count > 1 && clock.waits == nil && clock.gaps == 0
             && (clock.lengths != nil || clock.parts.contains { $0 !== clock.parts[0] })

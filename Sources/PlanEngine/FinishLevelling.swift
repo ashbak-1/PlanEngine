@@ -186,7 +186,8 @@ struct FinishLevellingRun: ~Copyable {
         guard !project.tasks[task].isFinished, project.tasks[task].actualStart == nil else { return }
         for row in rowsOf[task] {
             var booking = bookings[row]!
-            let at = booking.clock.nextWorkingStart(start)
+            var at = booking.clock.nextWorkingStart(start)
+            if schedule.worksUpToFinish(task) { at = max(at, booking.clock.addWorking(schedule.scheduledFinish[task], -lengths[row])) }
             guard at != booking.start else { continue }
             booking.start = at
             booking.finish = booking.clock.addWorking(at, lengths[row])
