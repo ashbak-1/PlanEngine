@@ -223,7 +223,7 @@ struct LevellingRun: ~Copyable {
                 }
             }
         }
-        rankTasks()
+        keys = ranks()
     }
 
     // MARK: Who goes first
@@ -238,9 +238,9 @@ struct LevellingRun: ~Copyable {
     }
 
     /// Works out what each task has for Project's order, but for what depends on the day and on moves.
-    private mutating func rankTasks() {
+    private func ranks() -> [Key] {
         let priorityFirst = options.order == .priorityStandard
-        keys = project.tasks.indices.map { task in
+        return project.tasks.indices.map { task in
             let item = project.tasks[task]
             // What is left of a task under way holds its place (PL-08, PL-18, PL-90).
             let underWay = item.actualStart != nil
