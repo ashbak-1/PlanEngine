@@ -1326,7 +1326,10 @@ struct SchedulingRun: ~Copyable {
             }
             let successorsFinish = finishCeiling
             if heldByDates, let deadline = item.deadline {
-                if deadlineAtStart == nil && !lateOnDate { limitFinish(deadline) }
+                if fromFinish && node < count && !limited && finishCeiling == projectFinish && deadline > projectFinish && !lateOnDate {
+                    // The last of a chain has until its deadline, also after the plan's finish (FN-35, FN-36).
+                    finishCeiling = deadline
+                } else if deadlineAtStart == nil && !lateOnDate { limitFinish(deadline) }
                 dateCeiling = min(dateCeiling, deadline)
             }
 
@@ -1510,7 +1513,10 @@ struct SchedulingRun: ~Copyable {
         let gap: Int
         if let underWay = clock.underWay {
             let reached = clock.progress(from: earlyStart[task], done: underWay.done)
-            let resume = ClockFactory.start(of: clock.parts, toFinishAt: end, minutes: length - underWay.done)
+            let resume = clock.parts.indices.map { part in
+                let own = clock.length(part, clock.nominal)
+                return clock.parts[part].addWorking(end, min(0, clock.parts[part].workingMinutes(from: earlyStart[task], to: reached) - own))
+            }.min() ?? end
             gap = resume > reached ? ClockFactory.working(clock.parts.map { ($0, reached, resume) }, from: reached, to: resume) : 0
         } else {
             let time = clock.parts[0]
@@ -1615,7 +1621,10 @@ struct SchedulingRun: ~Copyable {
         // One with a Start No Earlier Than date does so for a deadline before the plan's finish (FN-01 to FN-04, H-069 Task 31; not H-052 Task 28).
         guard facts[task].deadline != nil, facts[task].constraint.kind == .asSoonAsPossible || facts[task].constraint.kind == .startNoEarlierThan else { return false }
         return outgoing[task].allSatisfy(ignoredLinks.contains)
-            && incoming[task].contains { !ignoredLinks.contains($0) && !isInactive[links[$0].pred] }
+            && incoming[task].contains {
+                // A summary's start holds nothing (DF-07, H-052 Task 28).
+                !ignoredLinks.contains($0) && !isInactive[links[$0].pred] && !(isSummary[links[$0].pred] && links[$0].link.type == .startToStart)
+            }
     }
 
     /// Where links win, puts a late task at its early dates when a link of its own from a started task, or from one
@@ -1927,7 +1936,7 @@ struct SchedulingRun: ~Copyable {
                         if clocks.keepsWork(assignment, of: item) && assignment.work < work {
                             // Its work was set when the duration was, and stays when the task moves or grows.
                             work = assignment.work
-                            end = min(end, clock.addWorking(start, Int(rounding: Double(work) / assignment.units)))
+                            if restLate[task] == nil { end = min(end, clock.addWorking(start, Int(rounding: Double(work) / assignment.units))) }
                         }
                         project.assignments[index].work = work
                     }
