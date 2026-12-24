@@ -633,6 +633,7 @@ struct SchedulingRun: ~Copyable {
     /// (H-005 Tasks 3 and 24, H-020 Task 45, H-002 Task 20, H-007 Task 27).
     func latestStart(of task: Int, toFinishAt finish: WallTime) -> WallTime {
         var latest = start(of: task, toFinishAt: finish)
+        if !project.scheduleFromStart { return latest }
         for person in taskClock[task].people {
             // Someone whose work was set before needs the time for that, no more (H-020 Task 45).
             let kept = taskClock[task].keptWork?.filter { $0.clock === person }.map(\.length).max() ?? .max
