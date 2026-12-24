@@ -901,6 +901,12 @@ struct SchedulingRun: ~Copyable {
 
     // MARK: Backward pass (SPEC 6.7)
 
+    /// A start with the task's levelling delay taken off.
+    func beforeDelay(_ start: WallTime, of task: Int) -> WallTime {
+        let delay = facts[task].levelingDelay
+        return (delay.isElapsed ? clocks.elapsed : taskClock[task].base).addWorking(start, -delay.minutes)
+    }
+
     mutating func backwardPass() {
         for task in 0..<count {
             rollupFinishCeiling[task] = projectFinish
@@ -1025,8 +1031,7 @@ struct SchedulingRun: ~Copyable {
                         if minutes(succ) == 0 { from = max(lateFinish[succ], earlyFinish[succ]) }
                     } else if !isSummary[succ] && next.levelingDelay.minutes > 0 && !next.isManual {
                         // The successor's levelling delay comes off too (L-002, V-010).
-                        let delayClock = next.levelingDelay.isElapsed ? clocks.elapsed : taskClock[succ].base
-                        from = delayClock.addWorking(from, -next.levelingDelay.minutes)
+                        from = beforeDelay(from, of: succ)
                     }
                     var limit = time.addWorking(from, -lag)
                     if node < count, !isSummary[succ], next.actualStart != nil, next.isFixedDuration, project.scheduleFromStart {
@@ -1042,7 +1047,10 @@ struct SchedulingRun: ~Copyable {
                     if node >= count || (started && project.scheduleFromStart) { continue }
                     if item.constraint.kind == .finishNoEarlierThan && project.scheduleFromStart { continue }
                     if entry.link.type == .startToStart && !isSummary[succ] && next.actualStart != nil { continue }
-                    var limit = time.addWorking(entry.link.type == .startToStart ? succStart : succFinish, -lag)
+                    var from = entry.link.type == .startToStart ? succStart : succFinish
+                    // Its delay comes off here as well (PL-14, PL-15, PL-19 Dee).
+                    if entry.link.type == .startToStart && !isSummary[succ] && next.levelingDelay.minutes > 0 && !next.isManual { from = beforeDelay(from, of: succ) }
+                    var limit = time.addWorking(from, -lag)
                     if lag < 0 && project.scheduleFromStart {
                         if entry.link.type == .startToStart { limit = time.nextWorkingStart(limit) }
                         if limit > earlyStart[task] {
