@@ -31,7 +31,8 @@ swift build
 swift test
 ```
 
-It needs Swift 5.9 or later and builds on macOS, iOS and Linux.
+It needs Swift 5.9 or later and builds on macOS, iOS and Linux. The tests also need
+Python 3: they unpack Microsoft Project's results from `Conformance/archives`.
 
 ### Continuous integration
 

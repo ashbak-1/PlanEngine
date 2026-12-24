@@ -26,7 +26,8 @@ Tools/conformance/generate.py      writes the test plans and manifest.csv
 Microsoft Project + the macro      opens each plan, applies the case's edits
 Tools/conformance/                 (progress, a new duration, a new resource,
 PlanEngineConformance.bas             levelling), calculates, saves .xml and .mpp
-        │                          (Conformance/project/, committed: synthetic data only)
+        │                          (Conformance/project/, committed as Conformance/archives/:
+        │                          synthetic data only)
         ▼
 ConformanceTests (CI, Linux)       PlanEngine reads the same input, applies the same
                                    edits, calculates, and compares every field
@@ -40,6 +41,15 @@ Conformance/known-differences.txt  differences explained and accepted, one per l
 The same input file goes to both engines, so neither one's output is fed to the
 other. Edits are applied by each engine itself, so the rules Project follows
 when something changes (task types, effort-driven, % complete) are tested too.
+
+Project's results are some 190 MB of XML that compress to under 3 MB, so Git holds
+them as archives, one for each folder and case family (`Conformance/archives/`). The
+folders they unpack to are ignored by Git: `Conformance/project/`,
+`Conformance/opened/` (3.18) and `Conformance/probes/project/`. The tests unpack what
+changed by themselves, which needs Python 3; `Tools/conformance/results.py unpack` does it
+by hand. After adding or changing results, run `Tools/conformance/results.py pack` and
+commit the archives. The same results always give the same archive, and neither command
+overwrites results that are not packed yet.
 
 ## 3. What "every combination" means
 

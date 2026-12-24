@@ -1,2 +1,3 @@
 # The Project macro is imported into the VBA editor, which expects Windows line ends.
 *.bas text eol=crlf
+*.tar.xz binary

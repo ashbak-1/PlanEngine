@@ -2,6 +2,7 @@
 // Copyright (c) 2026 Ashley Baksa. MIT licence; see LICENSE.
 
 import Foundation
+import ResultFiles
 import XCTest
 @testable import PlanEngine
 
@@ -121,10 +122,8 @@ final class ConformanceTests: XCTestCase {
 }
 
 enum Conformance {
-    /// The repository's Conformance folder.
-    static let root = URL(fileURLWithPath: #filePath)
-        .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        .appendingPathComponent("Conformance")
+    /// The repository's Conformance folder, with Project's results unpacked.
+    static var root: URL { ResultFiles.root }
     static var inputs: URL { root.appendingPathComponent("inputs") }
     static var projectResults: URL { root.appendingPathComponent("project") }
 

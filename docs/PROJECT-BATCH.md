@@ -178,8 +178,8 @@ Each run adds to `run-log.txt`, so one log covers every run.
 ## Send the results back
 
 Zip the `project` folder and upload it in the Copilot chat. It is checked into
-the repository (with your name removed from the XML files' properties), the
-comparison runs in CI, and you get a report of every difference by case, task
+the repository (with your name removed from the XML files' properties, then packed
+with `Tools/conformance/results.py pack`), the comparison runs in CI, and you get a report of every difference by case, task
 and field.
 
 The `.mpp` files are only for the MPPKit second opinion (CONFORMANCE.md,
