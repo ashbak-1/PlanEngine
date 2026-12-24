@@ -638,10 +638,9 @@ LF = project finish. In reverse topological order:
   Finish No Later Than or Must Finish On date *replaces* the project finish for
   its subtasks where links win, even when it is later (K-012, K-014: a subtask without
   successors finishes late on the summary's date, after the plan's finish).
-- A manually scheduled summary's own finish replaces the project finish for its subtasks that
-  nothing follows and that have no deadline: the automatic ones without a constraint, and the
-  manual ones, down to their own finish (real plans saved since December 2016; ones saved up to
-  November 2016 show no such limit, so Project changed; G-001 to G-004).
+- A manually scheduled summary limits none of its subtasks: their late dates come from their
+  own links and the plan's finish, even when they run past the dates it was given (G-001 to
+  G-004; 12 probes, PM-01 to PM-12, with the summary made manual in every way there is).
 - **Multiple critical paths** (`MultipleCriticalPaths` 1): a task that ends a
   chain (no successors, nor any on a summary above it) has LF = its EF (K-004,
   K-020), so every chain's last task is critical. Plans scheduled from their

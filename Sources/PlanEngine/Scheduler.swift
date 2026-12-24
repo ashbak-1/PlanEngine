@@ -735,7 +735,6 @@ struct SchedulingRun: ~Copyable {
     // MARK: Backward pass (SPEC 6.7)
 
     mutating func backwardPass() {
-        var manualCeiling = [WallTime?](repeating: nil, count: count)
         for task in 0..<count {
             rollupFinishCeiling[task] = projectFinish
             rollupScheduledCeiling[task] = projectFinish
@@ -889,19 +888,6 @@ struct SchedulingRun: ~Copyable {
                 }
             }
             if let deadline = item.deadline { limitFinish(deadline) }
-            // A subtask of a manually scheduled summary that nothing follows is due by the
-            // summary's own finish, or by its own when a manual one is already past it.
-            var due = parent[task].flatMap { manualCeiling[$0] }
-            if node >= count {
-                if item.isManual, project.scheduleFromStart, let own = item.manualFinish { due = SchedulingRun.earlier(due, own) }
-                manualCeiling[task] = due
-            } else if let due, !limited, startCeiling == nil {
-                if item.isManual {
-                    limitFinish(max(due, earlyFinish[task]))
-                } else if item.constraint.kind == .asSoonAsPossible {
-                    limitFinish(due)
-                }
-            }
 
             if node >= count {
                 rollupFinishCeiling[task] = finishCeiling
