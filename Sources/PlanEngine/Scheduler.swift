@@ -233,6 +233,8 @@ struct SchedulingRun: ~Copyable {
     var askedLateStart: [Int: WallTime] = [:]
     /// The same for what followers that could stay early ask by their late dates.
     var askedByLateDates: [Int: WallTime] = [:]
+    /// From the finish, the stop before what is left of a started task, how much longer that makes it, and where it ends.
+    var restLate: [Int: (gap: Int, more: Int, end: WallTime)] = [:]
     /// From the finish, when a task with a later deadline has to finish for its start to be in time for what follows it.
     var neededFinish: [Int: WallTime] = [:]
     /// From the finish where links win: As Soon As Possible tasks that aren't late, or lead to one through such tasks.
@@ -941,6 +943,7 @@ struct SchedulingRun: ~Copyable {
             if kind == .finishNoEarlierThan, let date { linkFinish = SchedulingRun.later(linkFinish, date) }
             splitInProgress(task, from: actual, floor: linkStart, finishFloor: linkFinish)
             if item.isFixedDuration { stretched[task] = growth(of: task, from: actual, floor: linkStart, finishFloor: linkFinish) }
+            if placedFromFinish { holdRestLate(task) }
             es = actual
             ef = finish(of: task, from: actual)
             // It finishes at the very time asked for when no working time lies in between.
@@ -1133,7 +1136,7 @@ struct SchedulingRun: ~Copyable {
             }
             // From the finish, everything but an As Soon As Possible task goes as late as its
             // successors allow where they are scheduled (S-016 Task B, S-020 and S-035 Task B).
-            let givesWay = fromFinish && node < count && item.constraint.kind != .asSoonAsPossible
+            let givesWay = fromFinish && node < count && item.constraint.kind != .asSoonAsPossible && item.actualStart == nil
             // Where links win, a dated one goes to where its As Soon As Possible successors need it, wherever they
             // were put, unless one of them has room or leads to one that has (SPEC 6.11).
             let needed = givesWay && !project.honorConstraints && item.constraint.date != nil && item.actualStart == nil
@@ -1368,6 +1371,7 @@ struct SchedulingRun: ~Copyable {
             if fromFinish && started {
                 // From the finish, a started task's late dates are its own too (S-020, S-028 Task A).
                 lateStart[task] = earlyStart[task]
+                if item.actualFinish == nil && (limited || finishCeiling != projectFinish) { putRestLate(task, before: finishCeiling) }
                 lateFinish[task] = startedFinish[task] ?? earlyFinish[task]
                 continue
             }
@@ -1496,6 +1500,38 @@ struct SchedulingRun: ~Copyable {
         return normalizedStart(of: task, point)
     }
 
+    /// From the finish, what is left of a started task that isn't As Soon As Possible goes as late as what follows allows,
+    /// with a stop before it (H-010 Task 2, H-138 Task 21).
+    private mutating func putRestLate(_ task: Int, before limit: WallTime) {
+        let item = facts[task], done = done(task), length = minutes(task), had = item.splits.reduce(0) { $0 + $1.length }
+        guard project.splitsInProgressTasks, !item.isManual, !isInactive[task], item.constraint.kind != .asSoonAsPossible,
+              done > 0, done < length, item.splits.allSatisfy({ abs($0.offset - done) <= 1 }) else { return }
+        let clock = taskClock[task], end = clock.previousWorkingEnd(limit)
+        let gap: Int
+        if let underWay = clock.underWay {
+            let reached = clock.progress(from: earlyStart[task], done: underWay.done)
+            let resume = ClockFactory.start(of: clock.parts, toFinishAt: end, minutes: length - underWay.done)
+            gap = resume > reached ? ClockFactory.working(clock.parts.map { ($0, reached, resume) }, from: reached, to: resume) : 0
+        } else {
+            let time = clock.parts[0]
+            gap = time.workingMinutes(from: time.addWorking(time.nextWorkingStart(earlyStart[task]), done), to: time.addWorking(end, done - length))
+        }
+        guard gap > 0 else { return }
+        restLate[task] = (gap, gap - had, end)
+        holdRestLate(task)
+        earlyFinish[task] = max(earlyFinish[task], end)
+    }
+
+    private mutating func holdRestLate(_ task: Int) {
+        guard let rest = restLate[task] else { return }
+        stretched[task] = rest.more
+        // The stop counts as duration where the duration is what is set.
+        if facts[task].isFixedDuration || facts[task].duration.isElapsed { stops[task] = nil } else { stops[task] = rest.gap }
+        taskClock[task].gaps = rest.gap
+        taskClock[task].underWay?.stop = rest.gap
+        startedFinish[task] = rest.end
+    }
+
     /// Whether a link of its own holds a Finish No Earlier Than task past its date.
     private func isPastItsDate(_ task: Int) -> Bool {
         guard let date = facts[task].constraint.date, earlyFinish[task] > date else { return false }
@@ -1577,7 +1613,7 @@ struct SchedulingRun: ~Copyable {
     /// early dates (SPEC 6.11).
     private func keepsEarlyDates(_ task: Int) -> Bool {
         // One with a Start No Earlier Than date does so for a deadline before the plan's finish (FN-01 to FN-04, H-069 Task 31; not H-052 Task 28).
-        guard let deadline = facts[task].deadline, facts[task].constraint.kind == .asSoonAsPossible || deadline < projectFinish else { return false }
+        guard facts[task].deadline != nil, facts[task].constraint.kind == .asSoonAsPossible || facts[task].constraint.kind == .startNoEarlierThan else { return false }
         return outgoing[task].allSatisfy(ignoredLinks.contains)
             && incoming[task].contains { !ignoredLinks.contains($0) && !isInactive[links[$0].pred] }
     }
@@ -1744,6 +1780,11 @@ struct SchedulingRun: ~Copyable {
             if !project.honorConstraints { heldLate = Array(repeating: false, count: count) }
             forwardPass()
             backwardPass()
+            if !restLate.isEmpty {
+                // What follows them waits for their new finish (FN-32, H-010 Task 15).
+                forwardPass()
+                backwardPass()
+            }
         }
     }
 
@@ -1755,7 +1796,7 @@ struct SchedulingRun: ~Copyable {
         for task in 0..<count {
             project.tasks[task].isSummary = isSummary[task]
             if stops[task] != nil { project.tasks[task].splits = splits(of: task) }
-            if !isSummary[task] && facts[task].isFixedDuration && stretched[task] > 0 {
+            if !isSummary[task] && (facts[task].isFixedDuration || restLate[task] != nil && facts[task].duration.isElapsed) && stretched[task] > 0 {
                 let length = minutes(task) + stretched[task]
                 // What is done stays done: it is a smaller share of the longer task (G-007: 50% became 29%).
                 let done = done(task)
