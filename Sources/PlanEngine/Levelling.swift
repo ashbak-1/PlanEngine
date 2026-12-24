@@ -222,18 +222,22 @@ struct LevellingRun: ~Copyable {
             }
             // With splitting off, what is left of a task under way holds its place (PL-08, PL-18).
             let underWay = item.actualStart != nil && !options.splitsTasks
-            let kind = (item.isManual ? 0 : 4) + (underWay ? 0 : 2) + (item.constraint.kind == .asLateAsPossible ? 0 : 1)
+            let kind = (item.isManual ? 0 : 2) + (underWay ? 0 : 1)
+            // As Late As Possible goes before all of those (PL-62).
+            let people = item.constraint.kind == .asLateAsPossible ? -1000 : -rowsOf[task].count
             // Of two, the one that would have less slack left after going behind the other goes first:
             // slack - (other's finish - own start) < other's slack - (own finish - other's start),
             // which is the same as comparing slack + start + finish.
             let place = item.totalSlack + position(item.start) + position(item.finish)
-            return (priorityFirst ? -item.priority : 0, -8 * rowsOf[task].count + kind,
+            return (priorityFirst ? -item.priority : 0, 4 * people + kind,
                     place, item.start.minutes, item.lateStart.minutes, -item.priority)
         }
         rank = Array(repeating: 0, count: tasks.count)
         let order = tasks.indices.map { (key: key($0), task: $0) }.sorted { $0.key == $1.key ? $0.task < $1.task : $0.key < $1.key }
         for (place, entry) in order.enumerated() { rank[entry.task] = place }
     }
+
+    private func isLate(_ task: Int) -> Bool { project.tasks[task].constraint.kind == .asLateAsPossible }
 
     private func goesFirst(_ a: Int, _ b: Int, onDay day: Int) -> Bool {
         if options.order == .idOnly {
@@ -348,6 +352,8 @@ struct LevellingRun: ~Copyable {
         var left = on.count == 1 && room > 0 ? [] : on.filter { row in
             let task = taskOf[row]
             guard !fixed[task], moves[task] < mostMoves(person), !stays.contains(Stay(task: task, person: person, day: day)) else { return false }
+            // Two As Late As Possible tasks both stay (PL-62 Gus).
+            if options.order != .idOnly, isLate(task), !on.contains(where: { !isLate(taskOf[$0]) }) { return false }
             // What is done of a task stays where it is.
             guard let rest = restStart(task) else { return true }
             return bookings[row]!.finish > rest && rest < WallTime(day: day + 1)
@@ -355,7 +361,9 @@ struct LevellingRun: ~Copyable {
         while let row = left.max(by: { goesFirst(taskOf[$0], taskOf[$1], onDay: day) }) {
             let task = taskOf[row]
             if let move = move(row, person, day, units: units, over: total - room),
-               let from = place(task, row, move, beside: on, day) { return min(day, from) }
+               let from = place(task, row, move, beside: on, day) {
+                return min(day, from)
+            }
             stays.insert(Stay(task: task, person: person, day: day))
             left.removeAll { $0 == row }
         }
