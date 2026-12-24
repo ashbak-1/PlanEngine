@@ -1173,6 +1173,7 @@ struct SchedulingRun: ~Copyable {
                 let open = fromFinish && next.actualStart == nil && (isSummary[succ] || next.constraint.kind != .asSoonAsPossible)
                 let asked = needed && isOpen(succ)
                 let givesWay = givesWay && !asked
+                let staysPut = staysPut || asked && isOnDate(task) && !drives(entry.link, from: task, to: succ)
                 let succStart = asked && staysPut ? earlyStart[succ] : fixed ? min(scheduledStart[succ], lateStart[succ]) : givesWay ? scheduledStart[succ] : open ? openLateStart[succ] : late && !(isSummary[succ] && next.actualStart != nil) ? max(lateStart[succ], earlyStart[succ]) : lateStart[succ]
                 let succFinish = asked && staysPut ? earlyFinish[succ] : fixed ? min(scheduledFinish[succ], lateFinish[succ]) : givesWay ? scheduledFinish[succ] : open ? openLateFinish[succ] : late ? max(lateFinish[succ], earlyFinish[succ])
                     // A started one's as it is shown, when it is already late (H-029 Task 12, H-053 Task 1, H-061 Task 1, H-065 Task 3).
@@ -1441,6 +1442,22 @@ struct SchedulingRun: ~Copyable {
     private func isOpen(_ node: Int) -> Bool {
         !isSummary[node] && facts[node].constraint.kind == .asSoonAsPossible && facts[node].actualStart == nil
             && !facts[node].isManual && !isInactive[node]
+    }
+
+    /// Whether a dated task is where its date puts it, not after it for its links.
+    private func isOnDate(_ task: Int) -> Bool {
+        guard let date = facts[task].constraint.date else { return false }
+        switch facts[task].constraint.kind {
+        case .startNoEarlierThan: return earlyStart[task] <= normalizedStart(of: task, date)
+        case .finishNoEarlierThan: return earlyFinish[task] <= date
+        default: return true
+        }
+    }
+
+    /// Whether the link is what sets the successor's early dates.
+    private func drives(_ link: LinkFacts, from pred: Int, to succ: Int) -> Bool {
+        let limit = linkLimit(link, from: pred, to: succ, start: earlyStart[pred], finish: earlyFinish[pred])
+        return link.type.toFinish ? limit >= earlyFinish[succ] : normalizedStart(of: succ, limit) >= earlyStart[succ]
     }
 
     /// Whether an As Soon As Possible successor of the task has room, itself or through its own successors.
