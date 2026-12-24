@@ -328,6 +328,28 @@ final class Run3DatesTests: XCTestCase {
         }
     }
 
+    /// DF-07: from the finish, an SS link from a summary doesn't make the subtasks after it count early.
+    func testAnSSLinkFromASummaryLeavesSubtasksWhereTheyWerePut() {
+        var next = 0, long = 0
+        let p = plan { p in
+            p.scheduleFromStart = false
+            p.honorConstraints = false
+            p.finishDate = at(27, 17)
+            let visit = p.add("Visit", 2)
+            p.edit(visit) { $0.constraint = Constraint(.mustStartOn, date: at(18, 8)) }
+            let stage = p.add("Stage", 1, after: [visit])
+            let late = p.add("Late", 3, level: 2)
+            p.edit(late) { $0.constraint = Constraint(.finishNoLaterThan, date: at(20, 17)) }
+            next = p.add("Next", 1)
+            p.edit(next) { $0.predecessors = [Dependency(predecessorUID: stage, type: .startToStart)] }
+            p.add("Mid", 6, level: 2)
+            long = p.add("Long", 10, level: 2)
+        }
+        XCTAssertEqual(p.t(long).start, at(16, 8))
+        XCTAssertEqual(p.t(next).start, at(16, 8))
+        XCTAssertEqual(p.t(next).finish, at(27, 17))
+    }
+
     /// PM-31: from the finish, a summary starts where its late subtask was put, also when that follows nothing
     /// itself. H-069 Task 2 (dates win, so Visit stays): put before the summary's link allows, it counts early.
     func testASummaryFromTheFinishCountsALateSubtaskWhereItWasPut() {

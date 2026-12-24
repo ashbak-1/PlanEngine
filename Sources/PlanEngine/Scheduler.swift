@@ -1310,6 +1310,8 @@ struct SchedulingRun: ~Copyable {
             for index in incoming[row] where !ignoredLinks.contains(index) {
                 let entry = links[index]
                 if entry.link.type.toFinish || isInactive[entry.pred] { continue }
+                // An SS link from a summary doesn't (DF-07).
+                if entry.link.type == .startToStart && isSummary[entry.pred] { continue }
                 let limit = linkLimit(entry.link, from: entry.pred, to: row, start: scheduledStart[entry.pred], finish: scheduledFinish[entry.pred])
                 if scheduledStart[task] < limit { return true }
             }

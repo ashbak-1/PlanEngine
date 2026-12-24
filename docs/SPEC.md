@@ -829,7 +829,7 @@ assignments) are working minutes after the task's start on the assignment's cale
    before the start that an FS or SS link, its own or on a summary above it, allows from where the
    other task was put (24 of the 24 subtasks that decide it, whether links or dates win: S-007
    Task B, PM-36 Overdue, H-069 Task 8, H-079 Task 12; by its own link alone H-024 Tasks 37 and 41,
-   H-069 Tasks 4 and 25, H-096 Task 4). SNLT subtasks count where they were put
+   H-069 Tasks 4 and 25, H-096 Task 4). An SS link from a summary doesn't do it (DF-06, DF-07 Next). SNLT subtasks count where they were put
    (H-021 Task 15, H-079 Task 14, H-096 Task 15). Where the links do allow the place, 34 deciding
    subtasks count where they were put; 10 count early all the same, not explained (H-021 Tasks 26
    and 27, H-024 Tasks 4, 43 and 44, H-034 Task 13, H-052 Task 18, H-069 Task 18, H-077 Task 6,
