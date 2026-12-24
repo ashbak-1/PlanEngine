@@ -299,3 +299,23 @@ PL-57,percent,Hal begun,25,,"planned from the finish, splitting 0: constraints, 
 PL-57,level,standard,0,00,
 PL-58,percent,Hal begun,25,,"planned from the finish, splitting 1: constraints, progress, half units, predecessors"
 PL-58,level,standard,0,10,
+PL-59,level,standard,0,00,standard order: 14 random clashes of three tasks
+PL-60,percent,P03 b,50,,"standard order, splitting 1: 14 random pairs with task types and progress"
+PL-60,percent,P06 a,60,,
+PL-60,percent,P09 a,50,,
+PL-60,percent,P12 b,25,,
+PL-60,level,standard,0,10,
+PL-61,percent,P03 b,50,,"standard order, splitting 0: 14 random pairs with task types and progress"
+PL-61,percent,P06 a,60,,
+PL-61,percent,P09 a,50,,
+PL-61,percent,P12 b,25,,
+PL-61,level,standard,0,00,
+PL-62,manual,Cai manual,1,,"standard order: an as-late-as-possible task against more people, manual, begun, no-later-than, late"
+PL-62,percent,Dee begun,25,,
+PL-62,level,standard,0,00,
+PL-63,level,standard,0,00,standard order: 16 pairs of a late 24-hour task and a plain one
+PL-64,level,priority,0,00,"priority order: 14 random pairs, some with priority 600"
+PL-65,level,priority,0,00,priority order: the clashes of PL-59
+PL-66,level,id,0,00,id order: the clashes of PL-59
+PL-67,level,standard,0,00,"standard order: 14 clashes of three tasks, the third linked"
+PL-68,level,standard,0,00,standard order: 14 clashes of three tasks without deadlines
