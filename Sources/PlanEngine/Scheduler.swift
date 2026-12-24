@@ -1550,7 +1550,7 @@ struct SchedulingRun: ~Copyable {
         }
         scheduledStart[task] = at
         scheduledFinish[task] = at == earlyStart[task] ? startedFinish[task] ?? earlyFinish[task] : finish(of: task, from: at)
-        if at == lateStart[task] && at != earlyStart[task] && worksUpToFinish(task) {
+        if at == lateStart[task] && at != earlyStart[task] && worksUpToFinish(task) && start(of: task, toFinishAt: lateFinish[task]) <= at {
             // Whoever is done sooner starts later: its people work up to its late finish (H-021 Tasks 7, 26 and 27, PM-32).
             scheduledFinish[task] = max(scheduledFinish[task], taskClock[task].previousWorkingEnd(lateFinish[task]))
         }
