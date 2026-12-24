@@ -678,8 +678,11 @@ LF = project finish. In reverse topological order:
   for SS (H-002, H-009, PS-09: 13:00) and the time itself for SF (H-006, PS-09: 12:00). Otherwise the link
   limits only the late finish, to the successor's (X-009 Task 5, S-021 Task A, H-018 Task 26,
   X-012 Task 24, X-007 Task 18). A started task is not limited by SS
-  or SF links, nor is one with a Finish No Earlier Than date (real plans; G-010), and a
-  summary does not pass such a limit to its subtasks (X-021 Task 4, X-026 Task 7).
+  or SF links, nor is one that finishes on its Finish No Earlier Than date (real plans; G-010), and a
+  summary does not pass such a limit to its subtasks (X-021 Task 4, X-026 Task 7). One that its links
+  hold past that date is limited as any other task (H-031 Task 34, H-084 Task 24, H-044 Task 26), but
+  never made late: a limit before its early start counts for nothing (H-018 Task 15, H-037 Task 30,
+  H-039 Task 17, H-043 Task 13, H-098 Task 17).
 - A finished successor limits nothing (X-005 Task 9, X-021 Task 17). A started one limits an
   FS link by the point its progress has reached (X-006 Task 3, X-028 Task 17), a started
   milestone by its late finish (run 1: X-002, X-014). One of fixed duration, which was not

@@ -156,6 +156,23 @@ final class Run3DatesTests: XCTestCase {
         XCTAssertEqual(p.t(job).finish, at(10, 17))
     }
 
+    /// H-031 Task 34, H-084 Task 24: a "finish no earlier than" task that its links hold past the date has no more
+    /// slack than an SS follower leaves it. G-010: on its date the follower doesn't count.
+    func testAStartFollowerLimitsATaskHeldPastItsFinishNoEarlierThanDate() {
+        for (first, slack) in [(5.0, 0), (1.0, 13 * 480)] {
+            var job = 0
+            let p = plan { p in
+                let before = p.add("Before", first)
+                job = p.add("Job", 2, after: [before])
+                p.edit(job) { $0.constraint = Constraint(.finishNoEarlierThan, date: at(5, 17)) }
+                let beside = p.add("Beside", 15)
+                p.edit(beside) { $0.predecessors = [Dependency(predecessorUID: job, type: .startToStart)] }
+            }
+            XCTAssertEqual(p.t(job).finish, first == 5 ? at(10, 17) : at(5, 17))
+            XCTAssertEqual(p.t(job).totalSlack, slack)
+        }
+    }
+
     /// PM-31: from the finish, a summary starts where its late subtask was put, also when that follows nothing
     /// itself. H-069 Task 2 (dates win, so Visit stays): put before the summary's link allows, it counts early.
     func testASummaryFromTheFinishCountsALateSubtaskWhereItWasPut() {

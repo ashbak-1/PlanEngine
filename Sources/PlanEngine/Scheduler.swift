@@ -1059,7 +1059,9 @@ struct SchedulingRun: ~Copyable {
                     // Only a task still to start is held by its start, and a summary does
                     // not pass the limit to its subtasks (X-021 Task 4, X-026 Task 7).
                     if node >= count || (started && project.scheduleFromStart) { continue }
-                    if item.constraint.kind == .finishNoEarlierThan && project.scheduleFromStart { continue }
+                    // Nor is a Finish No Earlier Than task on its date (G-010). One its links hold past it is.
+                    let hasDate = item.constraint.kind == .finishNoEarlierThan && project.scheduleFromStart
+                    if hasDate, let date = item.constraint.date, earlyFinish[task] <= date { continue }
                     if entry.link.type == .startToStart && !isSummary[succ] && next.actualStart != nil { continue }
                     var limit = time.addWorking(entry.link.type == .startToStart ? succStart : succFinish, -lag)
                     if lag < 0 && project.scheduleFromStart {
@@ -1072,6 +1074,8 @@ struct SchedulingRun: ~Copyable {
                         }
                         // One that does makes the task late (H-006 Task 3, H-016 Task 6, H-020 Task 1).
                     }
+                    // It takes the task's slack, but never makes it late (H-031 Task 34, H-084 Task 24).
+                    if hasDate && limit < earlyStart[task] { continue }
                     startCeiling = SchedulingRun.earlier(startCeiling, limit)
                 }
             }
