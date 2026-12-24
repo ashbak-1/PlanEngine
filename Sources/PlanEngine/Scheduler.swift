@@ -683,6 +683,7 @@ struct SchedulingRun: ~Copyable {
         // (X-010 Task 19, S-021 Task C, against X-012 Task 17).
         // From the finish, nothing starts before the plan (S-020, S-022 Task B).
         // A task of its own with an earliest date is placed by the date, even before the project starts.
+        let startLinked = linked && startFloor != nil
         let placedByDate = !linked && date != nil && (kind == .startNoEarlierThan || kind == .finishNoEarlierThan)
         if (!linked && !placedByDate) || finishLinkBeforeStart || !project.scheduleFromStart { startFloor = SchedulingRun.later(startFloor, planStart) }
         if kind == .startNoEarlierThan, let date { startFloor = SchedulingRun.later(startFloor, date) }
@@ -733,9 +734,10 @@ struct SchedulingRun: ~Copyable {
                 (es, ef) = dates(of: task, nil, finishFloor)
             }
         } else {
-            // Where links win, a linked task ignores its Must Finish On date, whatever its
-            // links ask for (S-014 Task B, H-005 Task 5, H-008 Tasks 11 and 38).
-            if kind == .finishNoEarlierThan || (kind == .mustFinishOn && !linked), let date { finishFloor = SchedulingRun.later(finishFloor, date) }
+            // Where links win, a task with a finish-to-start or start-to-start link ignores its Must
+            // Finish On date (S-014 Task B, H-008 Tasks 11 and 38); with finish links alone the date
+            // is one more finish to reach (PP-12).
+            if kind == .finishNoEarlierThan || (kind == .mustFinishOn && !startLinked), let date { finishFloor = SchedulingRun.later(finishFloor, date) }
             (es, ef) = dates(of: task, startFloor, finishFloor)
         }
         shownEarlyStart[task] = nil
