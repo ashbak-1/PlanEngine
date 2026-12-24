@@ -1082,6 +1082,7 @@ struct SchedulingRun: ~Copyable {
             if node < count && isSummary[node] {
                 let kids = rollupChildren(node)
                 guard let first = kids.first else { continue }
+                if fromFinish { hasRoom[node] = kids.contains { hasRoom[$0] } }
                 // A manually scheduled subtask counts by its own dates, not by its late ones.
                 func stays(_ kid: Int) -> Bool { project.scheduleFromStart && facts[kid].isManual && !isSummary[kid] }
                 var spanStart = stays(first) ? earlyStart[first] : lateStart[first]
@@ -1509,12 +1510,12 @@ struct SchedulingRun: ~Copyable {
         guard item.constraint.kind != .mustStartOn && item.constraint.kind != .mustFinishOn && item.actualStart == nil
                 && item.actualFinish == nil && !item.isManual && !isInactive[node] else { return false }
         if lateStart[node] >= earlyStart[node] { return true }
-        return item.constraint.kind == .asSoonAsPossible ? leadsToRoom(node) : item.constraint.kind == .startNoEarlierThan && keepsEarlyDates(node)
+        return item.constraint.kind == .asSoonAsPossible ? leadsToRoom(node, throughSummaries: true) : item.constraint.kind == .startNoEarlierThan && keepsEarlyDates(node)
     }
 
     /// Whether an As Soon As Possible successor of the task has room, itself or through its own successors.
-    private func leadsToRoom(_ task: Int) -> Bool {
-        outgoing[task].contains { !ignoredLinks.contains($0) && links[$0].succ < count && !isSummary[links[$0].succ] && hasRoom[links[$0].succ] }
+    private func leadsToRoom(_ task: Int, throughSummaries: Bool = false) -> Bool {
+        outgoing[task].contains { !ignoredLinks.contains($0) && links[$0].succ < count && (throughSummaries || !isSummary[links[$0].succ]) && hasRoom[links[$0].succ] }
     }
 
     /// Where a plan scheduled from its finish puts a task once its late dates are known:
@@ -1525,7 +1526,7 @@ struct SchedulingRun: ~Copyable {
         var at = earlyStart[task]
         if item.actualStart == nil && item.actualFinish == nil && !item.isManual && !isInactive[task],
            item.constraint.kind != .asSoonAsPossible || lateStart[task] < at {
-            if item.constraint.kind == .asSoonAsPossible && keepsEarlyDates(task) { worksLate.insert(task) } else { at = lateStart[task] }
+            if (item.constraint.kind == .asSoonAsPossible || item.constraint.kind == .startNoEarlierThan) && lateStart[task] < at && keepsEarlyDates(task) { worksLate.insert(task) } else { at = lateStart[task] }
         }
         scheduledStart[task] = at
         scheduledFinish[task] = at == earlyStart[task] ? startedFinish[task] ?? earlyFinish[task] : finish(of: task, from: at)
@@ -1541,7 +1542,9 @@ struct SchedulingRun: ~Copyable {
     /// A late As Soon As Possible task with a deadline and links of its own, which nothing follows, stays at its
     /// early dates (SPEC 6.11).
     private func keepsEarlyDates(_ task: Int) -> Bool {
-        facts[task].deadline != nil && outgoing[task].allSatisfy(ignoredLinks.contains)
+        // One with a Start No Earlier Than date does so for a deadline before the plan's finish (FN-01 to FN-04, H-069 Task 31; not H-052 Task 28).
+        guard let deadline = facts[task].deadline, facts[task].constraint.kind == .asSoonAsPossible || deadline < projectFinish else { return false }
+        return outgoing[task].allSatisfy(ignoredLinks.contains)
             && incoming[task].contains { !ignoredLinks.contains($0) && !isInactive[links[$0].pred] }
     }
 
