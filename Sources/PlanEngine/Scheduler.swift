@@ -479,11 +479,12 @@ struct SchedulingRun: ~Copyable {
         return withinDate(gap, of: task, from: start, length: span(task) - had)
     }
 
-    /// Where dates win, a task due by its date waits no longer than that lets it (X-023 Task 13, H-006 Task 37).
+    /// Where dates win, a started task does not wait past the date it is due by: it goes straight on
+    /// (PP-07, X-023 Task 13, H-006 Task 37).
     func withinDate(_ wait: Int, of task: Int, from start: WallTime, length: Int) -> Int {
         let limit = facts[task].constraint
         guard wait > 0, project.honorConstraints, limit.kind == .finishNoLaterThan || limit.kind == .mustFinishOn, let date = limit.date else { return wait }
-        return min(wait, max(0, taskClock[task].parts[0].workingMinutes(from: finish(of: task, from: start, working: length), to: date)))
+        return taskClock[task].parts[0].workingMinutes(from: finish(of: task, from: start, working: length), to: date) < wait ? 0 : wait
     }
 
     /// How much longer a fixed-duration task under way lasts because a predecessor moved: it is not
@@ -971,7 +972,8 @@ struct SchedulingRun: ~Copyable {
             }
             if let date = item.constraint.date {
                 switch item.constraint.kind {
-                case .startNoLaterThan: startCeiling = SchedulingRun.earlier(startCeiling, date)
+                // One that has started no longer has a latest start (PP-07, H-013 Task 6).
+                case .startNoLaterThan: if !started { startCeiling = SchedulingRun.earlier(startCeiling, date) }
                 case .mustFinishOn, .finishNoLaterThan:
                     if fromFinish && node < count {
                         // It limits where the task goes, not its late finish (S-020, S-035 Task B).

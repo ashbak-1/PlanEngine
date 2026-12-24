@@ -436,9 +436,9 @@ as that share of the predecessor's duration: in K-001 an FF+100% link from a
   finishes, or as above (prorated, Project's default). Microsoft's *Accrue At* field
   page. **[verify]** (T-009)
 - A resource assigned to a summary works for as long as the summary lasts; its work and
-  cost are added to the subtasks', but its earned value is its own and the resource's: the summary's
-  ACWP does not have it (T-009: Manager's $360 is in Stage's actual cost of $2,800, not in its ACWP of
-  $2,440). Its BCWS and BCWP are taken the same way **[verify]**.
+  cost are added to the subtasks', and so are its BCWS and BCWP
+  (PP-11), but not its ACWP, which only it and the resource have (T-009: Manager's $360 is in Stage's
+  actual cost of $2,800, not in its ACWP of $2,440).
 - `Project.recalculateCosts()` does all of this from the dates a plan already has.
 - A resource's cost and work are the sums over its assignments.
 - Overtime and cost rate tables: 5.10.
@@ -602,9 +602,9 @@ A deadline limits the late finish: LF ≤ deadline. It never moves the task.
   apart, so its stop stays once the links ask for none.
   What is left also waits until the task finishes no earlier than its own FF and SF links and its
   FNET date ask (real plans; G-006, G-008). When no working time lies between its finish and that
-  time, it finishes at exactly that time. Where dates win, a task due by its Finish No
-  Later Than or Must Finish On date waits no longer than that date lets it (X-023 Task 13, H-006
-  Task 37); a start date it has already met does not hold it (H-013 Task 6). An actual
+  time, it finishes at exactly that time. Where dates win, a task that would wait past
+  its Finish No Later Than or Must Finish On date does not wait at all (PP-07, X-023 Task 13, H-006
+  Task 37); a start date it has already met neither holds it nor limits its late dates (PP-07, H-013 Task 6). An actual
   start with 0% done doesn't split it.
 - A **fixed-duration** task under way is not split: its duration takes in the wait, and its % complete
   falls to the share that is done of the longer duration (G-009: 40 hours, 40% became 48, 33%; G-007:

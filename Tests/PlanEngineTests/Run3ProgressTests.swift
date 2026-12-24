@@ -63,16 +63,16 @@ final class Run3ProgressTests: XCTestCase {
         XCTAssertEqual(p.t(build).finish, at(12, 17))
     }
 
-    /// X-023 Task 13 and H-006 Task 37: where dates win, the date also ends the wait.
-    func testAWinningFinishDateEndsTheWait() {
+    /// PP-07, X-023 Task 13 and H-006 Task 37: where dates win, it does not wait at all.
+    func testATaskThatWouldWaitPastItsWinningFinishDateGoesOn() {
         for kind in [ConstraintKind.finishNoLaterThan, .mustFinishOn] {
             var (p, survey, build) = halfBuilt()
-            p.edit(build) { $0.constraint = Constraint(kind, date: at(12, 17)) }
-            setDays(8, survey, &p)
-            XCTAssertEqual(p.t(build).finish, at(12, 17), "\(kind)")
+            p.edit(build) { $0.constraint = Constraint(kind, date: at(13, 17)) }
+            setDays(9, survey, &p)
+            XCTAssertEqual(p.t(build).finish, at(12, 17), "\(kind), PP-07")
             p.honorConstraints = false
             p.reschedule()
-            XCTAssertEqual(p.t(build).finish, at(13, 17), "\(kind), where links win")
+            XCTAssertEqual(p.t(build).finish, at(16, 17), "\(kind), where links win")
         }
     }
 
@@ -130,6 +130,10 @@ final class Run3ProgressTests: XCTestCase {
         XCTAssertEqual(p.assignments[0].earnedValue.acwp, 360, accuracy: 0.001)
         XCTAssertEqual(p.resources[0].earnedValue.cv, -360, accuracy: 0.001)
         XCTAssertEqual(p.t(stage).actualCost, 360, accuracy: 0.001)
+        XCTAssertEqual(p.t(stage).earnedValue.acwp, 0, accuracy: 0.001)
+        p.setBaseline(0)
+        XCTAssertEqual(p.t(stage).earnedValue.bcws, 720, accuracy: 0.001)
+        XCTAssertEqual(p.t(stage).earnedValue.bcwp, 360, accuracy: 0.001)
         XCTAssertEqual(p.t(stage).earnedValue.acwp, 0, accuracy: 0.001)
     }
 
