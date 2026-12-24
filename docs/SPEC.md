@@ -560,8 +560,11 @@ SNET and FNET are floors either way. **Dates win** (on, the default):
 | MSO, MFO | on the date as typed, links ignored | late dates are its own (S-002, S-010, S-018) |
 | SNLT, FNLT | no later than the date, links ignored beyond it | LS or LF ≤ date |
 
-Slack then counts from where the links alone would have put the task (X-002 Task 30: 33
-hours late), on the task's own calendar (X-023 Task 23).
+A task its date holds before the start its links ask for has no more slack than that time, a
+negative one (X-002 Task 30: −33 hours), on the task's own calendar (X-023 Task 23). It is late
+for its successors as well when its late dates are before its own: the total slack is then the
+lower of the two, not their sum (H-004 Tasks 11, 23 and 33, H-007 Tasks 5, 13, 17 and 20, H-014
+Task 15, H-018 Task 7, H-020 Task 26).
 
 **Links win** (off):
 

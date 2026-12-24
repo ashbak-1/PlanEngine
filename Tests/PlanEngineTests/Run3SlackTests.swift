@@ -96,4 +96,27 @@ final class Run3SlackTests: XCTestCase {
         XCTAssertEqual(late(at(27, 17, month: 2)).lateFinish, at(4, 17))
         XCTAssertEqual(late(at(27, 17, month: 2)).totalSlack, -960)
     }
+
+    /// A date holds Job three days before its predecessor ends, and Job is due before that too: it is as
+    /// late as the worse of the two, not as both together (H-018 Task 7, H-014 Task 15, H-004 Task 11).
+    func testATaskHeldByItsDateIsLateByTheWorseOfLinksAndLimits() {
+        func slack(_ deadline: WallTime) -> Int {
+            var job = 0
+            var p = plan { p in
+                let first = p.add("First", 8)
+                job = p.add("Job", 2, after: [first])
+                p.edit(job) {
+                    $0.constraint = Constraint(.startNoLaterThan, date: at(9, 8))
+                    $0.deadline = deadline
+                }
+            }
+            p.honorConstraints = true
+            p.reschedule()
+            XCTAssertEqual(p.t(job).start, at(9, 8))
+            return p.t(job).totalSlack
+        }
+        XCTAssertEqual(slack(at(13, 17)), -3 * 480, "the links: 12 March")
+        XCTAssertEqual(slack(at(9, 17)), -3 * 480, "a day late for the deadline as well")
+        XCTAssertEqual(slack(at(3, 17)), -5 * 480, "five days late for the deadline")
+    }
 }

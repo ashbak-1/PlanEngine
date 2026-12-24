@@ -163,8 +163,8 @@ struct SchedulingRun: ~Copyable {
     /// latter the finish) it had before the move (L-001, X-012 Task 35).
     var shownEarlyStart: [WallTime?]
     var shownEarlyFinish: [WallTime?]
-    /// The start and finish the links alone ask for, where a date constraint wins over them;
-    /// total slack is measured from there (X-002 Task 30: 33 hours late).
+    /// The start the links alone ask for, where a date constraint holds the task before it;
+    /// it has no more slack than that (X-002 Task 30: 33 hours late).
     var linkedStart: [WallTime?]
     var gateStart: [WallTime?]
     var gateFinish: [WallTime?]
@@ -1097,7 +1097,7 @@ struct SchedulingRun: ~Copyable {
             // An elapsed task's slack is elapsed time too (X-001 Task 19: 629 hours).
             let time = item.duration.isElapsed ? clocks.elapsed : taskClock[task].base
             // From the finish, slack counts from the early dates, not where the task was put (S-006 Task B).
-            let slackStart = project.scheduleFromStart ? linkedStart[task] ?? earlyStart[task] : shownEarlyStart[task] ?? earlyStart[task]
+            let slackStart = project.scheduleFromStart ? earlyStart[task] : shownEarlyStart[task] ?? earlyStart[task]
             let slackFinish = project.scheduleFromStart ? earlyFinish[task] : shownEarlyFinish[task] ?? earlyFinish[task]
             let startSlack = time.workingMinutes(from: slackStart, to: lateStart[task])
             let finishSlack = time.workingMinutes(from: slackFinish, to: lateFinish[task])
@@ -1105,7 +1105,12 @@ struct SchedulingRun: ~Copyable {
             let started = item.actualStart != nil && item.actualFinish == nil
             // A manual one may start or finish outside working time, so its finish counts too.
             let atFinish = started || item.isManual && project.scheduleFromStart
-            var total = atFinish ? finishSlack : linkedStart[task] != nil ? startSlack : min(startSlack, finishSlack)
+            var total = atFinish ? finishSlack : min(startSlack, finishSlack)
+            if !atFinish && project.scheduleFromStart, let asked = linkedStart[task] {
+                // Held by its date before its links allow: it is at least that late (H-018 Task 7,
+                // H-014 Task 15).
+                total = min(total, time.workingMinutes(from: asked, to: earlyStart[task]))
+            }
             if started {
                 // Shown no earlier than the actual start plus the duration (K-010: −6 hours of
                 // slack, late finish shown at the early finish).
