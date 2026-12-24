@@ -193,6 +193,36 @@ final class Run3DatesTests: XCTestCase {
         }
     }
 
+    /// H-001 Task 44, H-093 Task 21 and 12 more: someone a fixed-duration task once left nothing to do gets no work
+    /// again, also when it moves, and is shown at its start. The task then starts when its link says, 17:00.
+    func testSomeoneWithNoWorkOnAFixedDurationTaskKeepsNone() {
+        var job = 0
+        var p = plan { p in
+            let before = p.add("Before", 1)
+            job = p.add("Job", 2, after: [before])
+            p.edit(job) { $0.type = .fixedDuration }
+        }
+        let ann = p.addResource(name: "Ann"), ben = p.addResource(name: "Ben")
+        for person in [ann, ben] {
+            p.assignments.append(Assignment(uid: person, taskUID: job, resourceUID: person, units: 1, work: 0))
+        }
+        p.reschedule()
+        // Never scheduled before, both are given what they can do.
+        XCTAssertEqual(p.assignments.map(\.work), [16 * 60, 16 * 60])
+        XCTAssertEqual(p.t(job).start, at(3, 8))
+        p.assignments[1].work = 0
+        p.assignments[1].start = at(3, 8)
+        p.assignments[1].finish = at(3, 8)
+        p.reschedule()
+        XCTAssertEqual(p.t(job).start, at(2, 17))
+        XCTAssertEqual(p.t(job).finish, at(4, 17))
+        XCTAssertEqual(p.assignments.map(\.work), [16 * 60, 0])
+        XCTAssertEqual(p.assignments.map(\.start), [at(3, 8), at(2, 17)])
+        XCTAssertEqual(p.assignments[1].finish, at(2, 17))
+        p.setDuration(job, .days(3))
+        XCTAssertEqual(p.assignments.map(\.work), [24 * 60, 24 * 60])
+    }
+
     /// PM-31: from the finish, a summary starts where its late subtask was put, also when that follows nothing
     /// itself. H-069 Task 2 (dates win, so Visit stays): put before the summary's link allows, it counts early.
     func testASummaryFromTheFinishCountsALateSubtaskWhereItWasPut() {

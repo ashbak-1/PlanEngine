@@ -21,6 +21,9 @@ struct TaskClock {
     /// The people on a fixed-duration task whose work was set before, and how long it takes them:
     /// the task lasts at least until they are done when it moves (SPEC 6.13).
     var keptWork: [(clock: WorkingTime, length: Int)]? = nil
+    /// Someone on it has no work: it starts at the very time its links ask for, 17:00 or a
+    /// Saturday, as they do (H-056 Task 34, H-062 Task 21, H-093 Task 21).
+    var startsAsAsked = false
     /// Set while a task several people work at different times is under way: how much of it is done,
     /// and the stop after that, both in time in which any of them works (SPEC 6.5).
     var underWay: (done: Int, stop: Int)? = nil
@@ -157,6 +160,13 @@ final class ClockFactory {
             && assignment.units > 0 && assignment.finish > assignment.start
     }
 
+    /// Whether a fixed-duration task once left this person nothing to do. They get no work again, also
+    /// when the task moves (H-024 Task 12). One never scheduled has no dates yet.
+    func hasNoWork(_ assignment: Assignment, of task: PlanTask) -> Bool {
+        task.type == .fixedDuration && !task.isManual && assignment.isFlat && assignment.units > 0
+            && assignment.work == 0 && assignment.start.minutes > 0 && assignment.finish == assignment.start
+    }
+
     func ignoresResourceCalendars(_ task: PlanTask) -> Bool {
         guard task.ignoresResourceCalendars, let uid = task.calendarUID else { return false }
         return project.calendar(uid: uid) != nil
@@ -260,6 +270,10 @@ final class ClockFactory {
             var clock = TaskClock(parts: [base], base: base)
             let moves = project.scheduleFromStart && !task.isFinished
             for assignment in scheduled {
+                if hasNoWork(assignment, of: task) {
+                    if project.scheduleFromStart { clock.startsAsAsked = true }
+                    continue
+                }
                 let own = self.clock(for: assignment, of: task)
                 if own === base { continue }
                 if !clock.people.contains(where: { $0 === own }) { clock.people.append(own) }

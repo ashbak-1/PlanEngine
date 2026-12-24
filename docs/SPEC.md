@@ -925,6 +925,13 @@ H-021 Task 11: 16 to 32; H-001 Task 12: 64 to 70). A duration that grew stays gr
 Task 35, H-017 Task 12). All 79 assignments with work on fixed-duration tasks in the H and R results start and end
 this way.
 
+Someone the task left nothing to do (no work, though at more than 0%) stays without work when the task moves, and is
+shown at the task's start, or at its finish in a plan scheduled from its finish (all 16 assignments, on 14 tasks, from
+H-001 Task 44 to H-099 Task 20). The task then starts when its links and constraints say, also at 17:00 or on a day
+off, because that person is there: H-056 Task 34, H-062 Task 21 and H-093 Task 21 (the three asked to start outside
+working time). Its materials still follow the people who have work (H-093 Task 21). A new duration, units or work is
+shared out again as before; no Project result shows what a longer duration gives such a person.
+
 ### 6.14 Work contours (phase 5)
 
 An assignment's `WorkContour` shapes its work over its time in ten equal parts,

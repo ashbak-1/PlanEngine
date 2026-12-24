@@ -660,7 +660,7 @@ struct SchedulingRun: ~Copyable {
     /// The dates for a start floor and a finish floor: the later start wins, and a
     /// finish-driven task keeps the finish asked for, working time or not (S-026).
     func dates(of task: Int, _ startFloor: WallTime?, _ finishFloor: WallTime?) -> (WallTime, WallTime) {
-        let fromStart = startFloor.map { normalizedStart(of: task, $0) }
+        let fromStart = startFloor.map { taskClock[task].startsAsAsked ? $0 : normalizedStart(of: task, $0) }
         if let floor = finishFloor {
             let fromFinish = start(of: task, toFinishAt: floor)
             if fromStart == nil || fromFinish >= fromStart! { return (fromFinish, floor) }
@@ -1449,6 +1449,11 @@ struct SchedulingRun: ~Copyable {
                     // on a Saturday too, and whatever their work comes to (H-008 Task 12, H-045 Tasks 16 and 26).
                     project.assignments[index].start = earlyStart[task]
                     project.assignments[index].finish = earlyFinish[task]
+                } else if scheduled && clocks.hasNoWork(assignment, of: item) {
+                    // At the task's start, or its finish in a plan scheduled from its finish (16 of 16 in run 3).
+                    let at = project.scheduleFromStart ? earlyStart[task] : earlyFinish[task]
+                    project.assignments[index].start = at
+                    project.assignments[index].finish = at
                 } else if scheduled && item.type == .fixedDuration {
                     // A fixed-duration task keeps its dates on its own calendar; the
                     // assignment works inside them on the resource's, and its work is
@@ -1634,7 +1639,8 @@ struct SchedulingRun: ~Copyable {
         guard !isSummary[task], minutes(task) > 0, !facts[task].duration.isElapsed,
               let resource = clocks.resource(assignment.resourceUID), resource.type != .work else { return (start, finish) }
         var people: (WallTime, WallTime)? = nil
-        for index in assignmentsOf[task] where clocks.isScheduled(project.assignments[index], of: project.tasks[task]) {
+        for index in assignmentsOf[task] where clocks.isScheduled(project.assignments[index], of: project.tasks[task])
+            && !clocks.hasNoWork(project.assignments[index], of: project.tasks[task]) {
             let own = project.assignments[index]
             people = people.map { (min($0.0, own.start), max($0.1, own.finish)) } ?? (own.start, own.finish)
         }

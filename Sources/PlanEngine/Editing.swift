@@ -461,7 +461,10 @@ extension Project {
     /// Has the scheduler work out again what a person can do in a fixed-duration task (SPEC 6.13), or how
     /// long the work of a fixed-work one takes them.
     private mutating func forgetDates(ofAssignment row: Int) {
-        if let task = task(uid: assignments[row].taskUID), task.type != .fixedUnits { assignments[row].finish = assignments[row].start }
+        guard let task = task(uid: assignments[row].taskUID), task.type != .fixedUnits else { return }
+        // Without work and with dates, a person would count as having nothing to do (SPEC 6.13).
+        if assignments[row].work == 0 { assignments[row].start = WallTime(minutes: 0) }
+        assignments[row].finish = assignments[row].start
     }
 
     /// Overtime on an assignment (SPEC 5.10): part of its work, done outside the
