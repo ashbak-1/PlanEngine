@@ -183,7 +183,8 @@ extension Project {
     @discardableResult
     public mutating func setPercentComplete(_ uid: Int, _ percent: Int) -> Bool {
         guard let index = taskIndex(uid: uid), !tasks[index].isSummary, tasks[index].isActive else { return false }
-        let value = min(100, max(0, percent))
+        var value = min(100, max(0, percent))
+        if passesAllWork(tasks[index], percent: value) { value = 100 }
         tasks[index].percentComplete = value
         if value == 0 {
             tasks[index].actualStart = nil
@@ -198,6 +199,21 @@ extension Project {
         }
         reschedule()
         return true
+    }
+
+    /// Whether this much of a fixed-duration task reaches past the last of its people's work: the task is
+    /// finished then (DF-16, H-095 Task 14).
+    private func passesAllWork(_ task: PlanTask, percent: Int) -> Bool {
+        guard task.type == .fixedDuration, !task.isManual, (1..<100).contains(percent) else { return false }
+        var last: WallTime?
+        for assignment in assignments where assignment.taskUID == task.uid && assignment.work > 0 {
+            guard resource(uid: assignment.resourceUID)?.type == .work else { continue }
+            last = max(last ?? assignment.finish, assignment.finish)
+        }
+        guard let last, last > task.start, last < task.finish else { return false }
+        let clocks = ClockFactory(project: self)
+        let done = Int(rounding: Double(task.duration.minutes) * Double(percent) / 100)
+        return (task.duration.isElapsed ? clocks.elapsed : clocks.base(task)).addWorking(task.start, done) >= last
     }
 
     // MARK: Links

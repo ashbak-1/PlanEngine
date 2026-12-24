@@ -391,4 +391,44 @@ final class Run3DatesTests: XCTestCase {
         XCTAssertEqual(p.finishDate, at(26, 17))
         XCTAssertEqual(p.t(end).lateFinish, at(26, 17))
     }
+
+    /// DF-16, H-095 Task 14: past the end of its people's work a fixed-duration task is finished.
+    func testAPercentagePastAllWorkFinishesAFixedDurationTask() {
+        for (percent, shown) in [(25, 25), (50, 50), (60, 100), (75, 100)] {
+            var job = 0, tiled = 0
+            var p = plan { p in
+                p.calendars.append(.twentyFourHours(uid: 50))
+                job = p.add("Job", 2)
+                tiled = p.add("Tiled", 2)
+                for uid in [job, tiled] { p.edit(uid) { $0.type = .fixedDuration; $0.calendarUID = 50 } }
+                p.add("Long", 5)
+            }
+            p.assign(resource: p.addResource(name: "Ann"), to: job)
+            p.assign(resource: p.addResource(name: "Tiles", type: .material), to: tiled)
+            XCTAssertEqual(p.assignments[0].finish, at(2, 17))
+            p.setPercentComplete(job, percent)
+            p.setPercentComplete(tiled, percent)
+            XCTAssertEqual(p.t(job).percentComplete, shown)
+            XCTAssertEqual(p.t(job).actualFinish, shown == 100 ? at(3, 0) : nil)
+            XCTAssertEqual(p.t(tiled).percentComplete, percent)
+        }
+    }
+
+    /// DF-16: a file that leaves a person's work out doesn't say they have none.
+    func testAnAssignmentWithoutWorkInTheFileIsWorkedOut() throws {
+        var job = 0
+        var p = plan { p in
+            job = p.add("Job", 2)
+            p.edit(job) { $0.type = .fixedDuration }
+        }
+        p.assign(resource: p.addResource(name: "Ann"), to: job)
+        var text = String(decoding: MSPDIWriter.data(p), as: UTF8.self)
+        let from = try XCTUnwrap(text.range(of: "<Assignments>")).lowerBound
+        for name in ["Work", "RemainingWork", "RegularWork", "Start", "Finish"] {
+            text = String(text[..<from]) + String(text[from...]).replacingOccurrences(of: "<\(name)>[^<]*</\(name)>", with: "", options: .regularExpression)
+        }
+        var read = try MSPDIReader.read(Data(text.utf8)).project
+        read.reschedule()
+        XCTAssertEqual(read.assignments.first?.work, 16 * 60)
+    }
 }

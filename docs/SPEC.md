@@ -650,6 +650,9 @@ A deadline limits the late finish: LF ≤ deadline. It never moves the task.
 - Setting % complete above 0 in the app sets actual start to the current
   start; setting 100% also sets actual finish to the current finish;
   setting 0% clears both.
+- A percentage that takes a fixed-duration task past the last of its people's work makes it 100%, finished
+  at its finish (DF-16: people done after 9 of 16 hours, 60% and 75%, not 50%; H-095 Task 14). A material's
+  quantity doesn't count, and a task without people keeps the percentage (DF-16 Tiles 75, Nobody 75).
 
 ### 6.6 Calendars used
 
@@ -949,7 +952,8 @@ shown at the task's start, or at its finish in a plan scheduled from its finish 
 H-001 Task 44 to H-099 Task 20). The task then starts when its links and constraints say, also at 17:00 or on a day
 off, because that person is there: H-056 Task 34, H-062 Task 21 and H-093 Task 21 (the three asked to start outside
 working time). Its materials still follow the people who have work (H-093 Task 21). A new duration, units or work is
-shared out again as before; no Project result shows what a longer duration gives such a person.
+shared out again as before (DF-19: with 4 days instead of 2, Ann, back for the last 2, has 16 hours).
+A file that gives no work and no dates for a person says nothing about it: the work is worked out (DF-16).
 
 ### 6.14 Work contours (phase 5)
 
