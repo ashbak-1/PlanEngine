@@ -1319,7 +1319,9 @@ struct SchedulingRun: ~Copyable {
                 // From the finish, where links win, such a task is on its date unless its
                 // successors need it sooner (PS-29, PS-30, H-022 Task 13).
                 let onDate = item.constraint.kind == .mustStartOn ? date : start(of: task, toFinishAt: date)
-                let ceiling = SchedulingRun.earlier(startCeiling, latestStart(of: task, toFinishAt: successorsFinish))
+                // The plan's finish alone doesn't move it (FN-07 Far).
+                let ceiling = successorsFinish == projectFinish && !limited ? startCeiling ?? onDate
+                    : SchedulingRun.earlier(startCeiling, latestStart(of: task, toFinishAt: successorsFinish))
                 lateStart[task] = min(onDate, ceiling)
                 lateFinish[task] = item.constraint.kind == .mustFinishOn && onDate <= ceiling ? date : finish(of: task, from: lateStart[task])
                 // With a deadline, the late finish shown is that or what its successors allow
