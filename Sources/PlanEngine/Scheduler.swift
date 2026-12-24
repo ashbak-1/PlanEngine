@@ -1550,6 +1550,10 @@ struct SchedulingRun: ~Copyable {
         }
         scheduledStart[task] = at
         scheduledFinish[task] = at == earlyStart[task] ? startedFinish[task] ?? earlyFinish[task] : finish(of: task, from: at)
+        if at == lateStart[task] && at != earlyStart[task] && worksUpToFinish(task) {
+            // Whoever is done sooner starts later: its people work up to its late finish (H-021 Tasks 7, 26 and 27, PM-32).
+            scheduledFinish[task] = max(scheduledFinish[task], taskClock[task].previousWorkingEnd(lateFinish[task]))
+        }
         if delays[task].minutes < 0 {
             // Levelling moved it earlier, by so much time before its finish (PL-40, PL-53).
             scheduledStart[task] = start(of: task, toFinishAt: scheduledFinish[task].adding(minutes: delays[task].minutes))
@@ -1557,6 +1561,14 @@ struct SchedulingRun: ~Copyable {
             // That is its late start then; its late finish stays the one it had (PL-40, PL-41, PL-53 to PL-58).
             lateStart[task] = scheduledStart[task]
         }
+    }
+
+    /// Whether the people on a task still to start work up to its finish, in a plan scheduled from its finish, where
+    /// their calendars or work differ (SPEC 6.11).
+    private func worksUpToFinish(_ task: Int) -> Bool {
+        let clock = taskClock[task]
+        return !project.scheduleFromStart && facts[task].actualStart == nil && clock.parts.count > 1 && clock.waits == nil && clock.gaps == 0
+            && (clock.lengths != nil || clock.parts.contains { $0 !== clock.parts[0] })
     }
 
     /// A late As Soon As Possible task with a deadline and links of its own, which nothing follows, stays at its
@@ -1896,6 +1908,9 @@ struct SchedulingRun: ~Copyable {
                     if wait > 0 { start = clock.nextWorkingStart(clock.addWorking(start, wait)) }
                     let own = taskClock[task].lengths?[part] ?? (!assignment.isFlat || assignment.overtimeWork > 0 || item.isManual
                         ? Scheduler.assignmentSpan(assignment) ?? length : length)
+                    if worksUpToFinish(task) {
+                        start = max(start, clock.addWorking(earlyFinish[task], -own))
+                    }
                     project.assignments[index].start = start
                     // Done, an assignment still ends when its own work does (R-002: the
                     // added person finished on the 6th, the task on the 10th).
