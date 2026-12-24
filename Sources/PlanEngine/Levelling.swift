@@ -52,6 +52,11 @@ public struct LevelingReport: Hashable, Sendable {
 extension Project {
     /// Sets every levelling delay back to 0 and reschedules.
     public mutating func clearLeveling() {
+        clearLevelingDelays()
+        reschedule()
+    }
+
+    private mutating func clearLevelingDelays() {
         for index in tasks.indices {
             // Levelling moved a manually scheduled task's own start.
             if tasks[index].isManual, tasks[index].levelingDelay.minutes > 0, let start = tasks[index].manualStart {
@@ -61,13 +66,13 @@ extension Project {
             tasks[index].levelingDelay = PlanDuration(minutes: 0, unit: .days, isElapsed: true)
         }
         for index in assignments.indices { assignments[index].levelingDelay = 0 }
-        reschedule()
     }
 
     /// Delays tasks so no work resource has more work on a day than it can do (SPEC 7.1).
     @discardableResult
     public mutating func levelResources(_ options: LevelingOptions = LevelingOptions()) -> LevelingReport {
-        clearLeveling()
+        clearLevelingDelays()
+        let first = Scheduler.scheduled(&self)
         guard scheduleFromStart else {
             guard !options.individualAssignments else {
                 return LevelingReport(delayedTasks: [], unresolved: ["Levelling individual assignments is not supported in a plan scheduled from its finish date."])
@@ -79,7 +84,10 @@ extension Project {
             return run.report
         }
         guard options.individualAssignments else {
-            var run = LevellingRun(project: self, options: options)
+            // The passes just made serve levelling too, unless rescheduling changed what they started
+            // from: the work left on a task under way, or a manually scheduled task's finish.
+            let isPlain = tasks.allSatisfy { !$0.isManual && $0.actualStart == nil }
+            var run = isPlain ? LevellingRun(project: self, schedule: first, options: options) : LevellingRun(project: self, options: options)
             run.run()
             run.apply(to: &self)
             reschedule()
@@ -150,10 +158,16 @@ struct LevellingRun: ~Copyable {
     private var moves: [Int]
 
     init(project: Project, options: LevelingOptions) {
+        var schedule = SchedulingRun(project: project)
+        schedule.run()
+        self.init(project: project, schedule: schedule, options: options)
+    }
+
+    /// Goes on from a schedule already worked out for the plan.
+    init(project: Project, schedule first: consuming SchedulingRun, options: LevelingOptions) {
         self.project = project
         self.options = options
-        schedule = SchedulingRun(project: project)
-        schedule.run()
+        schedule = first
         let count = schedule.count
         people = project.resources.indices.filter { project.resources[$0].type == .work }
             .sorted { project.resources[$0].uid < project.resources[$1].uid }

@@ -5,7 +5,10 @@
 public enum Scheduler {
     /// Recalculates every task's dates, slack and critical flag, the summaries,
     /// the assignments, costs and resource loads, and the project's start or finish.
-    public static func schedule(_ project: inout Project) {
+    public static func schedule(_ project: inout Project) { _ = scheduled(&project) }
+
+    /// The same, giving back the passes it made: levelling goes on from them.
+    static func scheduled(_ project: inout Project) -> SchedulingRun {
         project.normalizeOutline()
         finishLinksIntoSummariesBecomeFinishToStart(&project)
         fitDurationsToAssignments(&project)
@@ -14,6 +17,7 @@ public enum Scheduler {
         run.apply(to: &project)
         EarnedValueCalculator.apply(to: &project, clocks: run.clocks)
         FormulaCalculator.apply(to: &project)
+        return run
     }
 }
 
