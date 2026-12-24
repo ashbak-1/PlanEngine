@@ -882,6 +882,9 @@ struct SchedulingRun: ~Copyable {
             // Must Finish On gives way to a link that sets its start, also when that has it finish
             // earlier (S-014 Task B, H-005 Task 5, H-008 Tasks 11 and 38), not to finish links alone (PS-08).
             if kind == .finishNoEarlierThan || (kind == .mustFinishOn && !startLinked), let date { finishFloor = SchedulingRun.later(finishFloor, date) }
+            // From the finish, one with a Start No Later Than date doesn't wait for a finish its links ask for, even
+            // where links win (H-034 Task 11, H-100 Task 34, H-145 Task 28, H-147 Task 16, H-164 Task 12, H-178 Task 8, S-038).
+            if free && kind == .startNoLaterThan { finishFloor = nil }
             (es, ef) = dates(of: task, startFloor, finishFloor)
             if kind == .mustFinishOn && project.scheduleFromStart && ef == date && es < ef {
                 // The date only says when it starts; it finishes when its work does (H-028 Task 1, H-045 Task 47
