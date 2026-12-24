@@ -394,17 +394,19 @@ struct LevellingRun: ~Copyable {
         let rest = restStart(task)
         if let rest { from = max(from, rest) }
         let free = firstRoom(row, person, from: from, own: own, units: units)
+        // When anyone starts work on what can move.
+        let begins = rest ?? rowsOf[task].compactMap { lengths[$0] > 0 ? bookings[$0]!.start : nil }.min() ?? from
         if options.splitsTasks {
             // One at work before the clash stops there and goes on later (PL-12, PL-25, H-009 Task 13).
             let clash = free.map { $0 > from } ?? true ? from : busy(person, day, besides: row).map(\.from).filter { $0 > from }.min()
-            if let clash, rest ?? schedule.earlyStart[task] < clash, let to = firstRoom(row, person, from: clash, own: own, units: units), to > clash {
+            if let clash, begins < clash, let to = firstRoom(row, person, from: clash, own: own, units: units), to > clash {
                 return Move(from: clash, to: to, splits: true)
             }
         }
         guard let free else { return nil }
         if free > from { return Move(from: from, to: free, splits: false) }
         let later = mine.clock.addWorking(from, max(1, Int((over / own - 0.01).rounded(.up))))
-        return firstRoom(row, person, from: later, own: own, units: units).map { Move(from: from, to: $0, splits: false) }
+        return firstRoom(row, person, from: later, own: own, units: units).map { Move(from: from, to: $0, splits: options.splitsTasks && begins < from) }
     }
 
     /// The first moment from `start` on which `own` units fit beside the better tasks.
