@@ -729,7 +729,9 @@ LF = project finish. In reverse topological order:
 - Finished tasks (actual finish set) have LS = ES and LF = EF.
 - Started tasks: LS = the actual start, but for a manual one, whose late start is its late finish less its
   length, no earlier than its own start (all 12 in the results, e.g. PP-08, H-046 Task 26). Their LF is shown no earlier than
-  LS + d (K-010), and their total slack is the finish slack alone (K-019, and
+  LS + d (K-010), and that shown finish is what an FF or SF link passes back to the tasks before them, also when
+  they are late themselves (FF: H-029 Task 20, H-053 Task 1, H-061 Task 1, H-065 Task 3, H-074 Task 3, H-095 Task 6;
+  SF: H-029 Task 12). Their total slack is the finish slack alone (K-019, and
   all 112 started tasks in the answer key have LS = actual start).
 
 ### 6.8 Slack and the critical path (both directions)

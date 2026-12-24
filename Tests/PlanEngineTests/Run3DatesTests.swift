@@ -223,6 +223,26 @@ final class Run3DatesTests: XCTestCase {
         XCTAssertEqual(p.assignments.map(\.work), [24 * 60, 24 * 60])
     }
 
+    /// H-065 Task 3, H-053 Task 1 and 5 more: what a started, late task leaves the ones its finish follows is counted
+    /// from the late finish it is shown with, its own finish, and not from the date it was needed by.
+    func testAStartedLateTasksShownFinishHoldsTheOnesBeforeIt() {
+        for type in [LinkType.finishToFinish, .startToFinish] {
+            var job = 0, begun = 0
+            let p = plan { p in
+                job = p.add("Job", 1)
+                begun = p.add("Begun", 5)
+                p.edit(begun) { $0.predecessors = [Dependency(predecessorUID: job, type: type)] }
+                p.setPercentComplete(begun, 20)
+                let visit = p.add("Visit", 1, after: [begun])
+                p.edit(visit) { $0.constraint = Constraint(.mustStartOn, date: at(4, 8)) }
+                p.add("Long", 20)
+            }
+            XCTAssertEqual(p.t(begun).lateFinish, at(6, 17))
+            XCTAssertEqual(p.t(begun).totalSlack, -3 * 480)
+            XCTAssertEqual(p.t(job).lateFinish, type == .finishToFinish ? at(6, 17) : at(9, 17))
+        }
+    }
+
     /// PM-31: from the finish, a summary starts where its late subtask was put, also when that follows nothing
     /// itself. H-069 Task 2 (dates win, so Visit stays): put before the summary's link allows, it counts early.
     func testASummaryFromTheFinishCountsALateSubtaskWhereItWasPut() {

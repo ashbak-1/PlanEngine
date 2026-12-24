@@ -1019,7 +1019,9 @@ struct SchedulingRun: ~Copyable {
                 // The others have as long as those have, not where they are scheduled (H-001 Tasks 7, 9, 14, 16, 17 and 20).
                 let open = fromFinish && next.actualStart == nil && (isSummary[succ] || next.constraint.kind != .asSoonAsPossible)
                 let succStart = givesWay ? scheduledStart[succ] : open ? openLateStart[succ] : late ? max(lateStart[succ], earlyStart[succ]) : lateStart[succ]
-                let succFinish = givesWay ? scheduledFinish[succ] : open ? openLateFinish[succ] : late ? max(lateFinish[succ], earlyFinish[succ]) : lateFinish[succ]
+                let succFinish = givesWay ? scheduledFinish[succ] : open ? openLateFinish[succ] : late ? max(lateFinish[succ], earlyFinish[succ])
+                    // A started one's as it is shown, when it is already late (H-029 Task 12, H-053 Task 1, H-061 Task 1, H-065 Task 3).
+                    : shownLateFinish(succ)
                 if fromFinish && node >= count {
                     switch entry.link.type {
                     case .finishToStart: scheduledCeiling = min(scheduledCeiling, time.addWorking(scheduledStart[succ], -lag))
