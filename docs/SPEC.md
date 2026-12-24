@@ -1059,7 +1059,11 @@ R-018: 29 hours 20).
 
 A split stops a task's work for a while: Project's Split Task from `from` to `to`
 (the macro's `split` action). PlanEngine keeps it as working minutes of work
-done before the stop and the stop's length, so it moves with the task. The task
+done before the stop and the stop's length, so it moves with the task. Both count in the time the task
+is placed in: of the people on it, together, or of its own calendar when it has nobody, is manual or has a fixed
+duration; in elapsed time for an elapsed one. The stop itself is at one time for everyone, whatever hours each works and
+whenever they start (H-009 Tasks 13 and 16, H-015 Task 4, H-086 Task 14). [open] When people with different calendars are
+on a task, each one's finish still moves by the stop's length in their own time. The task
 keeps its duration; its finish (and each assignment's) moves by the stop
 (C-001: 5 days split for 2 finished on the 10th, not the 6th). Work and cost
 are spread over the working time outside the stop. Project's files

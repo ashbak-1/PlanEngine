@@ -52,7 +52,7 @@ struct FinishLevellingRun: ~Copyable {
                 || item.duration.minutes == 0 || item.constraint.kind == .asSoonAsPossible
             for row in schedule.assignmentsOf[task] {
                 guard project.assignments[row].units > 0, let person = schedule.resourceOf[row], project.resources[person].type == .work else { continue }
-                let booking = schedule.clocks.booking(project.assignments[row], of: item)
+                let booking = schedule.clocks.booking(project.assignments[row], of: item, others: schedule.assignmentsOf[task].map { project.assignments[$0] })
                 rowsOf[task].append(row)
                 rowsOfPerson[person].append(row)
                 taskOf[row] = task

@@ -46,9 +46,9 @@ public enum MSPDIWriter {
         owned.append(XMLItem("Tasks", children: tasks(project)))
         owned.append(XMLItem("Resources", children: project.resources.enumerated().map { resource($0.element, id: $0.offset + 1) }))
         let lookup = Lookup(project), clocks = ClockFactory(project: project)
-        var assignments = project.assignments.map { assignment($0, lookup: lookup, clocks: clocks) }
-        let assigned = Set(project.assignments.map(\.taskUID))
-        for task in project.tasks where !task.splits.isEmpty && !assigned.contains(task.uid) {
+        let assigned = Dictionary(grouping: project.assignments, by: \.taskUID)
+        var assignments = project.assignments.map { assignment($0, lookup: lookup, clocks: clocks, others: assigned[$0.taskUID] ?? []) }
+        for task in project.tasks where !task.splits.isEmpty && assigned[task.uid] == nil {
             if let item = TimephasedWork.unassigned(task, uid: project.nextAssignmentUID + assignments.count, clocks: clocks) { assignments.append(item) }
         }
         owned.append(XMLItem("Assignments", children: assignments))
@@ -424,7 +424,7 @@ public enum MSPDIWriter {
         return XMLItem("Rates", children: items)
     }
 
-    static func assignment(_ assignment: Assignment, lookup: Lookup, clocks: ClockFactory) -> XMLItem {
+    static func assignment(_ assignment: Assignment, lookup: Lookup, clocks: ClockFactory, others: [Assignment]) -> XMLItem {
         let task = lookup.task(assignment.taskUID)
         let percent = task?.percentComplete ?? 0
         let actualWork = Int(rounding: Double(assignment.work) * Double(percent) / 100)
@@ -448,7 +448,7 @@ public enum MSPDIWriter {
             if assignment.overtimeWork > 0 {
                 owned.append(XMLItem.leaf("OvertimeWork", XSDDuration.text(minutes: assignment.overtimeWork)))
             }
-            let spread = task.map { TimephasedWork.elements(assignment, of: $0, clocks: clocks) } ?? []
+            let spread = task.map { TimephasedWork.elements(assignment, of: $0, clocks: clocks, others: others) } ?? []
             let contour = spread.isEmpty ? assignment.contour.rawValue : 8
             if contour != 0 { owned.append(XMLItem.leaf("WorkContour", contour)) }
             owned += spread

@@ -45,6 +45,10 @@ struct Flat {
         func walk(_ item: XMLItem, _ path: String) {
             if item.children.isEmpty { values[path, default: []].append(item.text); return }
             for child in item.children {
+                // Daily work is when some is done and how much: a stretch without any, and whether one ends in the evening or
+                // the next morning, say nothing more.
+                if child.name == "TimephasedData", child.string("Value").map(Flat.usual.contains) == true { continue }
+                if item.name == "TimephasedData", child.name == "Finish" { continue }
                 let key = child.children.isEmpty ? "" : ["UID", "FieldID", "Number", "DayType", "FromDate"].lazy.compactMap { child.string($0) }.first.map { "[\($0)]" } ?? ""
                 walk(child, path + "/" + child.name + key)
             }

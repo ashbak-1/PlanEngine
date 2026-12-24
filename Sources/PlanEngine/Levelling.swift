@@ -208,7 +208,7 @@ struct LevellingRun: ~Copyable {
             alwaysCounts[task] = item.priority >= 1000
             for row in schedule.assignmentsOf[task] {
                 guard project.assignments[row].units > 0, let person = schedule.resourceOf[row], project.resources[person].type == .work else { continue }
-                let booking = schedule.clocks.booking(project.assignments[row], of: item)
+                let booking = schedule.clocks.booking(project.assignments[row], of: item, others: schedule.assignmentsOf[task].map { project.assignments[$0] })
                 scheduled[row] = schedule.clocks.isScheduled(project.assignments[row], of: item)
                 keepsWork[row] = schedule.clocks.keepsWork(project.assignments[row], of: item)
                 rowsOf[task].append(row)

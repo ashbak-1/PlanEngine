@@ -466,7 +466,7 @@ Two more checks, on files Project wrote rather than on the generated inputs:
 
 - **The answer key reopened.** PlanEngine opens each of the 222 files Project saved,
   splits, contours and levelling delays included, recalculates it and must arrive at the same
-  values, known differences apart. This is a test (`testRecalculatesFilesProjectWrote`).
+  values, known differences apart. This is a test (`testRecalculatesFilesProjectWrote`; since 3.22 with a list of what is open).
 - **Run 1, not used to make the rules until the end.** Its files had wrong units, so most of
   their tasks have no duration. 95 of 114 match in every value. The rest are chains of
   zero-length tasks with several constraints at once, and the cost resources of 3.10; they are
@@ -658,6 +658,29 @@ DF-53). For plans from their finish they showed that a phase can have slack, tho
 | Real plans of 3.16 | 1,330 | 1,261 |
 
 DF-41 to DF-55 have no difference left, and no older case got worse.
+
+### 3.22 Splits for people with other hours (24 December 2026)
+
+The two tests on files Project wrote had failed since the random plans joined the answer key: the plans hold what the
+first 222 files didn't, levelled and split tasks whose people work different hours. Both pointed at one fault. PlanEngine
+counted a split on the task's calendar when it read a file, but in each person's own hours, from their own start, when it
+used it: H-009's second person on Task 13 was given 13 h 28 min on a day Project gives 3 h. A split now stops everyone at the
+same time (SPEC 6.15), when read, calculated and written, as XML and as `.mpp`.
+
+| | Before | After |
+|---|---|---|
+| Values lost writing the answer key as `.mpp` and reading it back | 75 | 0 |
+| Values that differ when PlanEngine opens and recalculates files Project saved | 3,534 | 2,844 |
+| Values that differ, all cases from their inputs | 5,957 | 5,958 |
+
+Fourteen of the reopened files came closer (H-143 from 126 values to 5, H-194 from 76 to none); H-082 rose from 7 to 8. From their
+inputs, H-009 rose by two and H-104 by one, all peak units on days where levelling already puts a task in another place.
+The round trip compares when daily work starts and how much it is; it no longer asks whether a stretch ends in the evening or
+the next morning.
+
+The recalculation test asked for no difference at all, which the random plans don't allow yet. It now has the same rule as the main
+comparison: `open-recalculations.txt` holds what each file still differs in, and none may get worse. An empty list
+stays part of the release gate (section 5).
 
 ## 4. Fields compared and tolerances
 

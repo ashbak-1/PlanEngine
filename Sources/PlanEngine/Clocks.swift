@@ -30,6 +30,9 @@ struct TaskClock {
     /// and the stop after that, both in time in which any of them works (SPEC 6.5).
     var underWay: (done: Int, stop: Int)? = nil
 
+    /// The clocks the task's splits count in.
+    var splitClocks: [WorkingTime] { ClockFactory.different(parts) }
+
     /// Where a started task's progress has got to, when anyone's work counts.
     func progress(from t: WallTime, done: Int) -> WallTime {
         parts.count == 1 ? parts[0].addWorking(parts[0].nextWorkingStart(t), done) : ClockFactory.finish(of: parts, from: t, minutes: done)
@@ -187,7 +190,8 @@ final class ClockFactory {
 
     /// The time an assignment takes of its resource. One that ignores its resource's
     /// calendar still loads the resource (Project run 1: R-004).
-    func booking(_ assignment: Assignment, of task: PlanTask) -> Booking {
+    /// `others`: everyone on the task, whose time its splits count in.
+    func booking(_ assignment: Assignment, of task: PlanTask, others: @autoclosure () -> [Assignment]) -> Booking {
         let clock = isScheduled(assignment, of: task) ? clock(for: assignment, of: task)
             : task.duration.isElapsed ? elapsed : base(task)
         let shaped = !assignment.isFlat || !task.splits.isEmpty
@@ -200,8 +204,41 @@ final class ClockFactory {
         }
         return Booking(start: assignment.start, finish: assignment.finish, units: units, clock: clock,
                        profile: shaped ? WorkProfile(clock: clock, start: assignment.start, finish: assignment.finish,
-                                                     shape: assignment.shape, splits: task.splits) : nil,
+                                                     shape: assignment.shape,
+                                                     stops: task.splits.isEmpty ? [] : ClockFactory.stops(of: task, from: task.start, on: splitClocks(task, others()))) : nil,
                        isFinished: task.isFinished)
+    }
+
+    /// The clocks a task's splits count in, together: those that place the task, as in `taskClock` (SPEC 6.15).
+    func splitClocks(_ task: PlanTask, _ assignments: [Assignment]) -> [WorkingTime] {
+        if task.duration.isElapsed { return [elapsed] }
+        if task.isManual || task.type == .fixedDuration { return [base(task)] }
+        let people = ClockFactory.different(assignments.filter { isScheduled($0, of: task) }.map { clock(for: $0, of: task) })
+        return people.isEmpty ? [base(task)] : people
+    }
+
+    /// Each clock once.
+    static func different(_ clocks: [WorkingTime]) -> [WorkingTime] {
+        clocks.reduce(into: []) { out, clock in if !out.contains(where: { $0 === clock }) { out.append(clock) } }
+    }
+
+    /// When the task's splits stop it, from its start.
+    static func stops(of task: PlanTask, from start: WallTime, on clocks: [WorkingTime]) -> [(from: WallTime, to: WallTime)] {
+        var gone = 0
+        return task.splits.sorted { $0.offset < $1.offset }.filter { $0.length > 0 }.map { split in
+            let from = split.offset + gone
+            gone += split.length
+            return (time(from, after: start, on: clocks), time(from + split.length, after: start, on: clocks))
+        }
+    }
+
+    private static func time(_ minutes: Int, after start: WallTime, on clocks: [WorkingTime]) -> WallTime {
+        clocks.count == 1 ? clocks[0].addWorking(start, minutes) : finish(of: clocks, from: start, minutes: minutes)
+    }
+
+    /// The time between two dates in which any of these clocks works.
+    static func minutes(from start: WallTime, to finish: WallTime, on clocks: [WorkingTime]) -> Int {
+        clocks.count == 1 ? clocks[0].workingMinutes(from: start, to: finish) : working(clocks.map { ($0, start, finish) }, from: start, to: finish)
     }
 
     /// Where a task of this duration finishes from its start when its people's calendars differ

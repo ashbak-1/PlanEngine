@@ -744,4 +744,39 @@ final class Run3DatesTests: XCTestCase {
             XCTAssertEqual(p.t(phase).totalSlack > 0, !multiple)
         }
     }
+
+    /// H-009 Tasks 13 and 16, H-015 Task 4: a stop is at one time for everyone, whatever hours each works and whenever they start.
+    func testAStopIsAtTheSameTimeForEveryone() throws {
+        for (mornings, late) in [(true, false), (false, true)] {
+            var job = 0, ann = 0, ben = 0
+            var p = plan { p in
+                var calendar = ProjectCalendar(uid: 50, name: "Mornings", baseCalendarUID: p.calendarUID)
+                for day in Weekday.allCases where !day.isWeekend { calendar.week[day] = DaySchedule([WorkInterval(8, 0, 12, 0)]) }
+                p.calendars.append(calendar)
+                job = p.add("Job", 4)
+                ann = p.addResource(name: "Ann")
+                ben = p.addResource(name: "Ben")
+                if mornings { p.resources[p.resources.firstIndex { $0.uid == ann }!].calendarUID = 50 }
+            }
+            p.assign(resource: ann, to: job)
+            if late {
+                p.assign(resource: ben, to: job)
+                p.assignments[1].delay = 480
+                p.reschedule()
+            }
+            p.splitTask(job, from: at(4, 8), to: at(6, 8))
+            let file = MSPDIWriter.data(p), back = try MSPDIReader.read(file).project
+            XCTAssertEqual(back.t(job).splits, p.t(job).splits)
+            XCTAssertEqual(back.assignments.map(\.customShape), p.assignments.map(\.customShape))
+            // Nobody works in the stop.
+            var pieces = 0
+            for piece in String(decoding: file, as: UTF8.self).components(separatedBy: "<TimephasedData>").dropFirst() {
+                func value(_ name: String) -> String { piece.components(separatedBy: "<\(name)>")[1].components(separatedBy: "<")[0] }
+                let start = value("Start"), finish = value("Finish")
+                pieces += 1
+                if start >= "2026-03-04T08:00:00" && finish <= "2026-03-06T08:00:00" { XCTAssertEqual(value("Value"), "PT0H0M0S", "\(start) \(mornings) \(late)") }
+            }
+            XCTAssertGreaterThan(pieces, 4)
+        }
+    }
 }

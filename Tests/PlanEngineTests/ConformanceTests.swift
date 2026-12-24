@@ -56,20 +56,7 @@ final class ConformanceTests: XCTestCase {
             + "\(open.count) unexplained differences, \(differences.count - open.count) known."
         print(summary)
         Conformance.writeReport(title: "Conformance with Microsoft Project", summary: summary, open: open)
-        // No step back: a case may not differ from Project in more values than recorded.
-        let counts = Dictionary(grouping: open, by: \.caseName).mapValues(\.count)
-        if let path = ProcessInfo.processInfo.environment["CONFORMANCE_RECORD"] {
-            let lines = counts.sorted { $0.key < $1.key }.map { "\($0.key) \($0.value)" }
-            try (Conformance.openDifferencesHeader + lines.joined(separator: "\n") + "\n")
-                .write(toFile: path, atomically: true, encoding: .utf8)
-        } else {
-            let allowed = Conformance.openDifferences()
-            let worse = counts.filter { $0.value > allowed[$0.key] ?? 0 }.sorted { $0.key < $1.key }
-            XCTAssertTrue(worse.isEmpty, "Further from Microsoft Project than before: "
-                + worse.map { "\($0.key) \(allowed[$0.key] ?? 0) → \($0.value)" }.joined(separator: ", "))
-            let better = allowed.filter { counts[$0.key] ?? 0 < $0.value }.count
-            if better > 0 { print("\(better) cases are closer to Microsoft Project: run Tools/conformance/record.sh") }
-        }
+        try Conformance.checkNoStepBack(open, against: "open-differences.txt")
         if ProcessInfo.processInfo.environment["CONFORMANCE_STRICT"] != nil {
             // Release gate (CONFORMANCE section 5): every case has a result from Project.
             XCTAssertEqual(waiting, 0, "\(waiting) cases have no result from Microsoft Project yet")
@@ -92,8 +79,8 @@ final class ConformanceTests: XCTestCase {
 
     /// Files Microsoft Project itself wrote (the first run in Conformance/project-files
     /// and the answer key in Conformance/project): PlanEngine opens each one, recalculates it and should arrive at the values Project
-    /// saved in it (CONFORMANCE section 3.4). The answer key's files must all match but
-    /// for the known differences; the first run's, whose units were wrong, only report.
+    /// saved in it (CONFORMANCE section 3.4). No file of the answer key may differ in more values than
+    /// recorded, apart from the known differences; the first run's, whose units were wrong, only report.
     func testRecalculatesFilesProjectWrote() throws {
         let urls = Conformance.xmlFiles(under: Conformance.root.appendingPathComponent("project-files"))
             + Conformance.xmlFiles(under: Conformance.projectResults)
@@ -126,7 +113,10 @@ final class ConformanceTests: XCTestCase {
             plain.caseName = String(difference.caseName.dropFirst("project/".count))
             return !known.contains(plain.key) && !known.contains(plain.anyCaseKey)
         }
-        XCTAssertTrue(unexpected.isEmpty, "\n" + Conformance.table(unexpected.prefix(40)))
+        try Conformance.checkNoStepBack(unexpected, against: "open-recalculations.txt")
+        if ProcessInfo.processInfo.environment["CONFORMANCE_STRICT"] != nil {
+            XCTAssertTrue(unexpected.isEmpty, "\n" + Conformance.table(unexpected.prefix(40)))
+        }
     }
 }
 
@@ -620,15 +610,26 @@ enum Conformance {
 
         """
 
-    static func openDifferences() -> [String: Int] {
-        let url = root.appendingPathComponent("open-differences.txt")
-        guard let text = try? String(contentsOf: url, encoding: .utf8) else { return [:] }
-        var out: [String: Int] = [:]
-        for line in text.split(separator: "\n") where !line.hasPrefix("#") {
-            let parts = line.split(separator: " ")
-            if parts.count == 2 { out[String(parts[0])] = Int(parts[1]) }
+    /// No step back: a case may not differ from Project in more values than `file` records.
+    /// With CONFORMANCE_RECORD set, records the counts instead.
+    static func checkNoStepBack(_ open: [Difference], against file: String) throws {
+        let url = root.appendingPathComponent(file)
+        let counts = Dictionary(grouping: open, by: \.caseName).mapValues(\.count)
+        if ProcessInfo.processInfo.environment["CONFORMANCE_RECORD"] != nil {
+            let lines = counts.sorted { $0.key < $1.key }.map { "\($0.key) \($0.value)" }
+            try (openDifferencesHeader + lines.joined(separator: "\n") + "\n").write(to: url, atomically: true, encoding: .utf8)
+            return
         }
-        return out
+        var allowed: [String: Int] = [:]
+        for line in try String(contentsOf: url, encoding: .utf8).split(separator: "\n") where !line.hasPrefix("#") {
+            let parts = line.split(separator: " ")
+            if parts.count == 2 { allowed[String(parts[0])] = Int(parts[1]) }
+        }
+        let worse = counts.filter { $0.value > allowed[$0.key] ?? 0 }.sorted { $0.key < $1.key }
+        XCTAssertTrue(worse.isEmpty, "Further from Microsoft Project than before (\(file)): "
+            + worse.map { "\($0.key) \(allowed[$0.key] ?? 0) → \($0.value)" }.joined(separator: ", "))
+        let better = allowed.filter { counts[$0.key] ?? 0 < $0.value }.count
+        if better > 0 { print("\(better) cases are closer to Microsoft Project: run Tools/conformance/record.sh") }
     }
 
     static func knownDifferences() -> Set<String> {

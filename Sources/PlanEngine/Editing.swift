@@ -512,9 +512,9 @@ extension Project {
     public mutating func splitTask(_ uid: Int, from: WallTime, to: WallTime) {
         guard let index = taskIndex(uid: uid), to > from, !tasks[index].isSummary else { return }
         let task = tasks[index]
-        let clock = ClockFactory(project: self).base(task)
-        let clockOffset = clock.workingMinutes(from: task.start, to: from)
-        let length = clock.workingMinutes(from: from, to: to)
+        let people = ClockFactory(project: self).splitClocks(task, assignments.filter { $0.taskUID == uid })
+        let clockOffset = ClockFactory.minutes(from: task.start, to: from, on: people)
+        let length = ClockFactory.minutes(from: from, to: to, on: people)
         guard clockOffset > 0, length > 0 else { return }
         // Stops already in the task before this one are not work done.
         var offset = clockOffset

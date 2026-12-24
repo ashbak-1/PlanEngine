@@ -1961,7 +1961,7 @@ struct SchedulingRun: ~Copyable {
                         project.assignments[index].start = own.start
                         project.assignments[index].finish = own.finish
                         let costs = Costing.costs(of: project.assignments[index], resource: resource, task: item,
-                                                  from: earlyStart[task], to: earlyFinish[task], clock: clock, base: taskClock[task].base,
+                                                  from: earlyStart[task], to: earlyFinish[task], clock: clock, base: taskClock[task].base, people: taskClock[task].splitClocks,
                                                   share: own.length > 0 ? Double(own.done) / Double(own.length) : 0)
                         project.assignments[index].cost = costs.cost
                         project.assignments[index].actualCost = costs.actual
@@ -1990,7 +1990,7 @@ struct SchedulingRun: ~Copyable {
                 let placed = project.assignments[index]
                 let costs = Costing.costs(of: placed, resource: resource, task: item,
                                           from: earlyStart[task], to: earlyFinish[task],
-                                          clock: clock, base: taskClock[task].base)
+                                          clock: clock, base: taskClock[task].base, people: taskClock[task].splitClocks)
                 project.assignments[index].cost = costs.cost
                 project.assignments[index].actualCost = costs.actual
             } }
@@ -2095,7 +2095,7 @@ struct SchedulingRun: ~Copyable {
                 let resource = resourceOf[index].map { project.resources[$0] }
                 let costs = Costing.costs(of: project.assignments[index], resource: resource, task: summary,
                                           from: earlyStart[task], to: earlyFinish[task],
-                                          clock: summaryTime, base: summaryTime)
+                                          clock: summaryTime, base: summaryTime, people: [summaryTime])
                 project.assignments[index].cost = costs.cost
                 project.assignments[index].actualCost = costs.actual
                 childCost += costs.cost
@@ -2218,7 +2218,7 @@ struct SchedulingRun: ~Copyable {
                 cost[index] += project.assignments[row].cost
                 work[index] += project.assignments[row].work
                 if project.resources[index].type == .work {
-                    bookings[index].append(clocks.booking(project.assignments[row], of: project.tasks[task]))
+                    bookings[index].append(clocks.booking(project.assignments[row], of: project.tasks[task], others: assignmentsOf[task].map { project.assignments[$0] }))
                 }
             }
         }
