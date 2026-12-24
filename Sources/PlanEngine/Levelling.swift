@@ -373,8 +373,14 @@ struct LevellingRun: ~Copyable {
         if let underWay = clock.underWay {
             return clock.resume(after: clock.progress(from: actual, done: underWay.done), stop: underWay.stop)
         }
-        let own = bookings[row]!.clock
+        let own = pace(row)
         return own.nextWorkingStart(own.addWorking(own.nextWorkingStart(actual), schedule.reached(task)))
+    }
+
+    /// The time a task's stops are counted in: a manually scheduled task's own, not its person's.
+    private func pace(_ row: Int) -> WorkingTime {
+        let task = taskOf[row]
+        return schedule.facts[task].isManual ? schedule.taskClock[task].parts[0] : bookings[row]!.clock
     }
 
     /// Where the assignment goes to give way on a day: the next moment from its first work that
@@ -454,7 +460,7 @@ struct LevellingRun: ~Copyable {
         let facts = schedule.facts[task], clock = schedule.taskClock[task], delay = schedule.delays[task]
         let start = schedule.earlyStart[task], finish = schedule.earlyFinish[task]
         let had = rowsOf[task].map { bookings[$0] }
-        let booking = bookings[row]!
+        let booking = bookings[row]!, pace = pace(row)
         let splits = schedule.splits(of: task)
         var held = false
 
@@ -467,13 +473,14 @@ struct LevellingRun: ~Copyable {
                 gap = ClockFactory.working(clock.parts.map { ($0, reached, move.to) }, from: reached, to: move.to)
             } else {
                 let before = splits.reduce(0) { $0 + ($1.offset < done ? $1.length : 0) }
-                gap = booking.clock.workingMinutes(from: booking.clock.addWorking(booking.clock.nextWorkingStart(actual), done + before), to: move.to)
+                gap = pace.workingMinutes(from: pace.addWorking(pace.nextWorkingStart(actual), done + before), to: move.to)
             }
             gap = max(0, gap)
             schedule.setSplits((splits.filter { $0.offset != done } + (gap > 0 ? [TaskSplit(offset: done, length: gap)] : [])).sorted { $0.offset < $1.offset },
                                stop: gap, of: task)
+            schedule.facts[task].manualFinish = nil
         } else if move.splits {
-            let gap = booking.clock.workingMinutes(from: move.from, to: move.to)
+            let gap = pace.workingMinutes(from: move.from, to: move.to)
             guard gap > 0 else { return nil }
             let profile = WorkProfile(clock: booking.clock, start: booking.start, finish: booking.finish, shape: project.assignments[row].shape, splits: splits)
             let offset = profile.position(move.from)
@@ -626,7 +633,7 @@ struct LevellingRun: ~Copyable {
         for task in project.tasks.indices where moves[task] > 0 {
             project.tasks[task].levelingDelay = schedule.delays[task]
             project.tasks[task].splits = schedule.facts[task].splits
-            if project.tasks[task].isManual && project.tasks[task].actualStart == nil {
+            if project.tasks[task].isManual {
                 project.tasks[task].manualStart = schedule.facts[task].manualStart
                 project.tasks[task].manualFinish = schedule.facts[task].manualFinish
             }
