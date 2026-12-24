@@ -241,3 +241,61 @@ PM-39,open,,,,as PM-38; Build has a deadline on the plan's finish
 PM-40,open,,,,as PM-39; Visit must only finish no earlier than 17 March
 PM-41,open,,,,a manual stage of 9 to 13 March whose subtask runs past it at both ends; tasks linked from it
 PM-42,open,,,,a manual stage that follows Before
+PL-31,level,priority,0,00,equal priorities: does any constraint go before an earlier late finish
+PL-32,level,standard,0,00,equal priorities: does any constraint go before an earlier late finish
+PL-33,percent,Task 8,100,,
+PL-33,percent,Task 27,10,,
+PL-33,percent,Task 31,25,,
+PL-33,level,standard,0,00,"H-004, T25 without its deadline"
+PL-34,percent,Task 8,100,,
+PL-34,percent,Task 27,10,,
+PL-34,percent,Task 31,25,,
+PL-34,level,standard,0,00,"H-004, T25 without its 24 Hours calendar"
+PL-35,percent,Task 8,100,,
+PL-35,percent,Task 27,10,,
+PL-35,percent,Task 31,25,,
+PL-35,level,standard,0,00,"H-004, T25 without its constraint"
+PL-36,percent,Task 8,100,,
+PL-36,percent,Task 27,10,,
+PL-36,percent,Task 31,25,,
+PL-36,level,standard,0,00,"H-004, T15 at priority 500"
+PL-37,percent,Task 8,100,,
+PL-37,percent,Task 27,10,,
+PL-37,percent,Task 31,25,,
+PL-37,level,standard,0,00,"H-004, T15 without its Four-day week calendar"
+PL-38,percent,Task 8,100,,
+PL-38,percent,Task 27,10,,
+PL-38,percent,Task 31,25,,
+PL-38,level,standard,0,00,"H-004, T15 without its start-to-finish predecessor 14"
+PL-39,level,standard,0,00,"two people each: four-day week with the earlier late finish against 24 hours, a deadline, both, both late"
+PL-40,level,standard,0,00,"planned from the finish: is an overload levelled, which way, and who moves"
+PL-41,level,priority,0,00,"planned from the finish: is an overload levelled, which way, and who moves"
+PL-42,percent,Ann begun,50,,"begun task against a better-ranked one on the day its progress ends (Ann), later (Ben), after progress to the end of the day (Cai), from its first day (Dee); splitting 1"
+PL-42,percent,Ben begun,50,,
+PL-42,percent,Cai begun,60,,
+PL-42,percent,Dee begun,50,,
+PL-42,level,priority,0,10,
+PL-43,percent,Ann begun,50,,"begun task against a better-ranked one on the day its progress ends (Ann), later (Ben), after progress to the end of the day (Cai), from its first day (Dee); splitting 0"
+PL-43,percent,Ben begun,50,,
+PL-43,percent,Cai begun,60,,
+PL-43,percent,Dee begun,50,,
+PL-43,level,priority,0,00,
+PL-44,level,priority,0,10,splitting 1: is the free end of a short day used
+PL-45,percent,Ben MSO,25,,"dates win, splitting 1: is a must-start-on or must-finish-on task split by later fixed work"
+PL-45,level,priority,0,10,
+PL-46,percent,Ann 500,25,,"within slack (3 days): steps that each fit though the whole does not (Ann begun, Ben), one step of just the slack (Cai) and more (Dee)"
+PL-46,level,priority,1,00,
+PL-47,level,standard,0,00,as-late-as-possible predecessor of a task that levelling moves
+PL-48,level,standard,0,00,"standard order: 24 random pairs, slack from a tail"
+PL-49,level,standard,0,00,"standard order: 24 random pairs, all but on time or late by deadlines"
+PL-50,level,standard,0,00,"standard order: 24 random pairs, some with deadlines, early and late"
+PL-51,level,standard,0,00,standard order: 24 random pairs with calendars and deadlines
+PL-52,level,standard,0,00,"standard order: critical, nearly critical and as-late-as-possible tasks against an earlier late finish"
+PL-53,level,standard,0,00,"planned from the finish: who moves earlier (row, priority, length, slack, people, finish)"
+PL-54,level,priority,0,00,"planned from the finish: who moves earlier (row, priority, length, slack, people, finish)"
+PL-55,level,id,0,00,"planned from the finish: who moves earlier (row, priority, length, slack, people, finish)"
+PL-56,level,standard,0,00,"planned from the finish, standard order: 20 random pairs"
+PL-57,percent,Hal begun,25,,"planned from the finish, splitting 0: constraints, progress, half units, predecessors"
+PL-57,level,standard,0,00,
+PL-58,percent,Hal begun,25,,"planned from the finish, splitting 1: constraints, progress, half units, predecessors"
+PL-58,level,standard,0,10,
