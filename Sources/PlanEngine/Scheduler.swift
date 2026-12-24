@@ -1135,7 +1135,7 @@ struct SchedulingRun: ~Copyable {
             // were put, unless one of them has room or leads to one that has (SPEC 6.11).
             let needed = givesWay && !project.honorConstraints && item.constraint.date != nil && item.actualStart == nil
                 && item.constraint.kind != .startNoLaterThan && item.constraint.kind != .finishNoLaterThan
-            let staysPut = needed && leadsToRoom(task)
+            let staysPut = (needed || givesWay && project.honorConstraints) && leadsToRoom(task)
             let fixed = givesWay && project.honorConstraints && (item.constraint.kind == .mustStartOn || item.constraint.kind == .mustFinishOn)
             if let p = parent[task] { finishCeiling = givesWay ? rollupScheduledCeiling[p] : rollupFinishCeiling[p] }
             var scheduledCeiling = parent[task].map { rollupScheduledCeiling[$0] } ?? projectFinish
@@ -1193,7 +1193,7 @@ struct SchedulingRun: ~Copyable {
                 let lag = lagMinutes(entry.link, predecessor: task, seenBySuccessor: false)
                 // The others have as long as those have, not where they are scheduled (H-001 Tasks 7, 9, 14, 16, 17 and 20).
                 let open = fromFinish && next.actualStart == nil && (isSummary[succ] || next.constraint.kind != .asSoonAsPossible)
-                let asked = needed && isOpen(succ)
+                let asked = (needed || givesWay && staysPut) && isOpen(succ)
                 let givesWay = givesWay && !asked
                 let staysPut = staysPut || asked && isOnDate(task) && !keepsEarlyDates(succ) && !drives(entry.link, from: task, to: succ)
                 let succStart = asked && staysPut ? earlyStart[succ] : fixed ? min(scheduledStart[succ], lateStart[succ]) : givesWay ? (worksLate.contains(succ) ? lateStart[succ] : scheduledStart[succ]) : open ? openLateStart[succ] : late && !(isSummary[succ] && next.actualStart != nil) ? max(lateStart[succ], earlyStart[succ]) : lateStart[succ]
