@@ -16,6 +16,9 @@ struct TaskClock {
     var gaps = 0
     /// How long each assignment waits after the task starts, when any does.
     var waits: [Int]? = nil
+    /// The people on a fixed-duration task whose work was set before, and how long it takes them:
+    /// the task lasts at least until they are done when it moves (SPEC 6.13).
+    var people: [(clock: WorkingTime, length: Int)]? = nil
 
     /// From the task's start to the end of assignment `part`'s work.
     func reach(_ part: Int, _ duration: Int) -> Int { length(part, duration) + (waits?[part] ?? 0) }
@@ -101,6 +104,13 @@ final class ClockFactory {
         return true
     }
 
+    /// Whether the work of an assignment on a fixed-duration task is already set, and stays when the
+    /// task moves; one never scheduled has no dates yet.
+    func keepsWork(_ assignment: Assignment, of task: PlanTask) -> Bool {
+        task.type == .fixedDuration && !task.isManual && assignment.isFlat && assignment.overtimeWork == 0
+            && assignment.units > 0 && assignment.finish > assignment.start
+    }
+
     func ignoresResourceCalendars(_ task: PlanTask) -> Bool {
         guard task.ignoresResourceCalendars, let uid = task.calendarUID else { return false }
         return project.calendar(uid: uid) != nil
@@ -123,18 +133,71 @@ final class ClockFactory {
         let clock = isScheduled(assignment, of: task) ? clock(for: assignment, of: task)
             : task.duration.isElapsed ? elapsed : base(task)
         let shaped = !assignment.isFlat || !task.splits.isEmpty
-        return Booking(start: assignment.start, finish: assignment.finish, units: assignment.units, clock: clock,
+        var units = assignment.units
+        if !shaped, task.type == .fixedWork, assignment.overtimeWork == 0, Double(assignment.work) < units * Double(task.duration.minutes) - 1 {
+            // Work spread over a longer duration loads the resource less than its units (H-016 Task 6: 60%).
+            let time = clock.workingMinutes(from: assignment.start, to: assignment.finish)
+            if time > 0 { units = min(units, Double(assignment.work) / Double(time)) }
+        }
+        return Booking(start: assignment.start, finish: assignment.finish, units: units, clock: clock,
                        profile: shaped ? WorkProfile(clock: clock, start: assignment.start, finish: assignment.finish,
                                                      shape: assignment.shape, splits: task.splits) : nil,
                        isFinished: task.isFinished)
     }
 
+    /// Where a task of this duration finishes from its start when its people's calendars differ
+    /// or it is scheduled by hand, and the time each of them works in it, by assignment; nil when
+    /// they all work as long as the task (SPEC 5.5).
+    func fit(_ task: PlanTask, assignments: [Assignment]) -> (finish: WallTime, time: [Int: Int])? {
+        let people = assignments.filter { isScheduled($0, of: task) }
+        guard task.isManual || task.type != .fixedDuration, task.splits.isEmpty, !people.isEmpty else { return nil }
+        let clocks = people.map { clock(for: $0, of: task) }
+        let start = task.isManual ? task.manualStart ?? task.start : task.start
+        let finish: WallTime
+        if task.isManual {
+            finish = base(task).addWorking(start, task.duration.minutes)
+        } else {
+            guard clocks.contains(where: { $0 !== clocks[0] }), people.allSatisfy({ $0.isFlat && $0.overtimeWork == 0 && $0.delay + $0.levelingDelay == 0 }) else { return nil }
+            finish = ClockFactory.finish(of: clocks, from: start, minutes: task.duration.minutes)
+        }
+        var time: [Int: Int] = [:]
+        for (person, clock) in zip(people, clocks) { time[person.uid] = clock.workingMinutes(from: start, to: finish) }
+        return (finish, time)
+    }
+
+    /// When any of these clocks has been working for this long.
+    static func finish(of clocks: [WorkingTime], from start: WallTime, minutes: Int) -> WallTime {
+        var left = minutes, at = start
+        for day in start.dayIndex..<(start.dayIndex + WorkingTime.searchLimitDays) {
+            var reached = day == start.dayIndex ? start.minuteOfDay : 0
+            for interval in clocks.flatMap({ $0.schedule(onDay: day).intervals }).sorted(by: { $0.start < $1.start }) where interval.end > reached {
+                let from = max(reached, interval.start)
+                if interval.end - from >= left { return WallTime(day: day, minuteOfDay: from + left) }
+                left -= interval.end - from
+                reached = interval.end
+                at = WallTime(day: day, minuteOfDay: reached)
+            }
+        }
+        return at
+    }
+
     func taskClock(_ task: PlanTask, assignments: [Assignment]) -> TaskClock {
         let base = self.base(task)
         if task.duration.isElapsed { return TaskClock(parts: [elapsed], base: base) }
+        // A manually scheduled task has the dates it was given; its people work inside them.
+        if task.isManual { return TaskClock(parts: [base], base: base) }
         // A fixed-duration task's dates are on its own calendar; its assignments fit
         // inside them (R-004, R-011).
-        if task.type == .fixedDuration { return TaskClock(parts: [base], base: base) }
+        if task.type == .fixedDuration {
+            var clock = TaskClock(parts: [base], base: base)
+            if project.scheduleFromStart, !task.isFinished {
+                for assignment in assignments where keepsWork(assignment, of: task) && isScheduled(assignment, of: task) {
+                    let own = self.clock(for: assignment, of: task)
+                    if own !== base { clock.people = (clock.people ?? []) + [(own, Int(rounding: Double(assignment.work) / assignment.units))] }
+                }
+            }
+            return clock
+        }
         let scheduled = assignments.filter { isScheduled($0, of: task) }
         if scheduled.isEmpty { return TaskClock(parts: [base], base: base) }
         var clock = TaskClock(parts: scheduled.map { self.clock(for: $0, of: task) }, base: base)

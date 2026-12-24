@@ -115,16 +115,27 @@ extension Project {
         } else if wasZero {
             tasks[index].isMilestone = false
         }
+        // What each person can do in the new duration, when they differ or the task has its own dates.
+        let clocks = ClockFactory(project: self)
+        let fitted = length.minutes > 0 && !length.isElapsed ? clocks.fit(tasks[index], assignments: assignments.filter { $0.taskUID == uid }) : nil
+        if tasks[index].isManual, let fitted { tasks[index].manualFinish = fitted.finish }
         for row in assignments.indices where assignments[row].taskUID == uid {
             // A material's units and a cost resource's amount do not follow the duration
             // (SPEC 5.6).
             guard resource(uid: assignments[row].resourceUID)?.type == .work else { continue }
             if tasks[index].type == .fixedWork {
-                if length.minutes > 0 {
+                if length.minutes > previous && previous > 0 {
+                    // The same work at the same units, spread over the longer time (H-015 Task 1, H-016 Task 6).
+                    let clock = clocks.isScheduled(assignments[row], of: tasks[index])
+                        ? clocks.clock(for: assignments[row], of: tasks[index]) : clocks.base(tasks[index])
+                    assignments[row].start = clock.nextWorkingStart(tasks[index].start)
+                    assignments[row].finish = clock.addWorking(assignments[row].start, SchedulingRun.span(tasks[index]))
+                } else if length.minutes > 0 {
                     assignments[row].units = Double(assignments[row].work) / Double(length.minutes)
                 }
             } else {
-                assignments[row].work = Int(rounding: assignments[row].units * Double(length.minutes))
+                assignments[row].work = Int(rounding: assignments[row].units * Double(fitted?.time[assignments[row].uid] ?? length.minutes))
+                forgetDates(ofAssignment: row)
             }
         }
         reschedule()
@@ -401,11 +412,19 @@ extension Project {
         if tasks[index].type == .fixedDuration {
             let length = tasks[index].duration.minutes
             guard length > 0 else { return }
-            for row in rows { assignments[row].units = Double(assignments[row].work) / Double(length) }
+            for row in rows {
+                assignments[row].units = Double(assignments[row].work) / Double(length)
+                forgetDates(ofAssignment: row)
+            }
         } else {
             tasks[index].duration.minutes = Int(rounding: Double(total) / units)
             tasks[index].isMilestone = false
         }
+    }
+
+    /// Has the scheduler work out again what a person can do in a fixed-duration task (SPEC 6.13).
+    private mutating func forgetDates(ofAssignment row: Int) {
+        if let task = task(uid: assignments[row].taskUID), task.type == .fixedDuration { assignments[row].finish = assignments[row].start }
     }
 
     /// Overtime on an assignment (SPEC 5.10): part of its work, done outside the
@@ -522,6 +541,7 @@ extension Project {
         if let task = self.task(uid: assignments[index].taskUID),
            resource(uid: assignments[index].resourceUID)?.type == .work {
             assignments[index].work = Int(rounding: value * Double(task.duration.minutes))
+            forgetDates(ofAssignment: index)
         }
         reschedule()
     }

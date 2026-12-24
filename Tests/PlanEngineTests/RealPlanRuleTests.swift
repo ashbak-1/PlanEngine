@@ -35,9 +35,17 @@ final class RealPlanRuleTests: XCTestCase {
         XCTAssertEqual(underWay(.fixedWork, link: nil, date: at(12, 17)).finish, at(12, 17))
     }
 
+    /// Its duration takes in the wait instead (run 3: G-007 and G-009).
     func testProgressNeverSplitsAFixedDurationTask() {
-        XCTAssertEqual(underWay(.fixedDuration).finish, at(5, 17))
-        XCTAssertEqual(underWay(.fixedDuration, link: .finishToStart).finish, at(9, 17), "started on Wednesday the 4th")
+        let report = underWay(.fixedDuration)
+        XCTAssertEqual(report.finish, at(16, 17))
+        XCTAssertEqual(report.duration.minutes, 11 * 480)
+        XCTAssertEqual(report.percentComplete, 18, "two days of eleven")
+        XCTAssertTrue(report.splits.isEmpty)
+        let started = underWay(.fixedDuration, link: .finishToStart)
+        XCTAssertEqual(started.start, at(4, 8))
+        XCTAssertEqual(started.finish, at(18, 17), "its last two days follow Survey's finish on the 16th")
+        XCTAssertEqual(started.duration.minutes, 11 * 480)
         XCTAssertEqual(underWay(.fixedDuration, link: nil, date: at(12, 17)).finish, at(5, 17))
     }
 
@@ -147,7 +155,8 @@ final class RealPlanRuleTests: XCTestCase {
         p.edit(survey) { $0.duration.minutes = 7 * 480 }
         p.reschedule()
         XCTAssertEqual(p.t(build).start, at(5, 8))
-        XCTAssertEqual(p.t(build).finish, at(11, 17), "not split")
+        XCTAssertEqual(p.t(build).finish, at(13, 17), "its last three days follow Survey's finish on the 10th")
+        XCTAssertEqual(p.t(build).percentComplete, 29)
         XCTAssertEqual(p.t(survey).totalSlack, 0)
     }
 

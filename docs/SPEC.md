@@ -381,8 +381,17 @@ as that share of the predecessor's duration: in K-001 an FF+100% link from a
 
 - Units: 1.0 = 100%. Work is in minutes.
 - When a task's duration changes, each assignment's work becomes
-  units × duration (fixed units and fixed duration tasks). For fixed work
-  tasks, each assignment's units become work ÷ duration.
+  units × duration (fixed units and fixed duration tasks). When people's calendars
+  differ, the duration is time in which any of them is at work, and each one's work is
+  units × the time they have in it (H-007 Task 1: 23 hours, 23 hours of one person and 7 of
+  one at 50% who is away after two days).
+- For fixed work tasks, a longer duration spreads the same work over it: units stay as they
+  were, and the resource is loaded less than its units (H-015 Task 1, H-016 Task 6: 24 hours over
+  40 at 100%, a load of 60%). After a shorter one, each assignment's units become work ÷ duration.
+- A **manually scheduled** task's duration is working time on its own calendar, whoever works on it.
+  Changing it sets the finish, and each one's work becomes units × the time they have in between
+  (H-019 Task 20: 44 hours, 21 and 16.5 of work). Opened without a finish of its own, it lasts until
+  its people have done their work (H-002 Task 9, H-006 Task 10, H-020 Task 36: 40 hours of work, 69 of duration).
 - **Effort-driven tasks** (marked effort-driven, or fixed work, which Project
   always treats as effort-driven: run 2 turned every fixed-work task's
   `EffortDriven` to 1). Adding or removing a work resource keeps the task's
@@ -425,7 +434,9 @@ as that share of the predecessor's duration: in K-001 an FF+100% link from a
   finishes, or as above (prorated, Project's default). Microsoft's *Accrue At* field
   page. **[verify]** (T-009)
 - A resource assigned to a summary works for as long as the summary lasts; its work and
-  cost are added to the subtasks'. **[verify]** (T-009)
+  cost are added to the subtasks', and so are its BCWS and BCWP
+  (PP-11), but not its ACWP, which only it and the resource have (T-009: Manager's $360 is in Stage's
+  actual cost of $2,800, not in its ACWP of $2,440).
 - `Project.recalculateCosts()` does all of this from the dates a plan already has.
 - A resource's cost and work are the sums over its assignments.
 - Overtime and cost rate tables: 5.10.
@@ -553,17 +564,18 @@ SNET and FNET are floors either way. **Dates win** (on, the default):
 | Constraint | Forward pass | Backward pass |
 |---|---|---|
 | MSO, MFO | on the date as typed, links ignored | late dates are its own (S-002, S-010, S-018) |
-| SNLT, FNLT | no later than the date, links ignored beyond it | LS or LF ≤ date |
+| SNLT, FNLT | no later than the date, links ignored beyond it; a SNLT task's finish links never place it: with nothing else it starts with the plan (PP-14, H-015 Task 11, H-017 Task 23) | LS or LF ≤ date |
 
 Slack then counts from where the links alone would have put the task (X-002 Task 30: 33
-hours late), on the task's own calendar (X-023 Task 23).
+hours late), on the task's own calendar (X-023 Task 23), to its late start or to where it was
+put, whichever is earlier (PP-14).
 
 **Links win** (off):
 
 | Constraint | Forward pass | Backward pass |
 |---|---|---|
 | MSO | with a start floor (FS or SS link, or no links): that floor, or the date if later, kept as typed (X-010 Task 35); placed only by FF or SF links it ignores the date (S-040, X-005 Task 5) | LS = date whatever its successors need (X-003 Task 13, X-024 Task 2) |
-| MFO | a finish floor, unless only FS or SS links place it (run 1: S-014 Task B) | LF = date likewise |
+| MFO | a finish floor, but a task with an FS or SS link ignores the date, whatever other links it has (S-014 Task B, H-008 Tasks 11 and 38; probe PP-12: FF or SF alone keep it) | LF = date likewise |
 | SNLT, FNLT | none | LS or LF ≤ date |
 
 ALAP: after the first forward and backward pass, each ALAP leaf task is pinned at its
@@ -578,15 +590,29 @@ A deadline limits the late finish: LF ≤ deadline. It never moves the task.
 - Actual finish set (or 100%): ES = actual start (or ES as calculated),
   EF = actual finish (or ES + d). Links and constraints do not move it.
 - Actual start set and less than 100%: ES = actual start, EF = ES + d.
+- **How much is done** is a time, the actual duration. % complete is a whole number, so once a task's
+  duration has changed (a fixed-duration task that waited, a file Project wrote) the time is kept
+  beside it: 16 of 56 hours are done, not 29% of 56 (G-007 Permit's late dates, PP-01).
 - **Split in-progress tasks** (`splitsInProgressTasks`, on by default): once some of a started
-  task is done (more than 0%), what is left of it waits for its own finish-to-start and
-  start-to-start links. When they let it go on later than its progress has reached, the task gets
-  a split there, as long as the wait; the split follows the predecessor when that moves again.
+  task is done (more than 0%), what is left of it waits for its finish-to-start and
+  start-to-start links, those of the summaries above it too (T-008). When they let it go on later than its progress has reached, the task gets
+  a split there, as long as the wait; the split follows the predecessor when that moves again, and
+  goes when nothing is left to wait for (T-002: the predecessor longer, then shorter). A stop at that
+  point which is not the wait the links asked for by the predecessors' dates before the edit is
+  someone's own: it stays, and only grows. A plan that comes without those dates can't tell the two
+  apart, so its stop stays once the links ask for none.
   What is left also waits until the task finishes no earlier than its own FF and SF links and its
   FNET date ask (real plans; G-006, G-008). When no working time lies between its finish and that
-  time, it finishes at exactly that time. A link on a summary above (X-023 Task 13) and an actual
-  start with 0% done don't split it, and progress never splits a fixed-duration task (real plans;
-  G-007, G-009). A predecessor's late finish is then where what is left starts. Microsoft
+  time, it finishes at exactly that time. Where dates win, a task that would wait past
+  its Finish No Later Than or Must Finish On date does not wait at all (PP-07, X-023 Task 13, H-006
+  Task 37); a start date it has already met neither holds it nor limits its late dates (PP-07, H-013 Task 6). An actual
+  start with 0% done doesn't split it.
+- A **fixed-duration** task under way is not split: its duration takes in the wait, and its % complete
+  falls to the share that is done of the longer duration (G-009: 40 hours, 40% became 48, 33%; G-007:
+  32 hours, 50% became 56, 29%; H-015 Task 24, an elapsed one). Its people's work stays (6.13). Only what a
+  predecessor's move adds counts: in a plan opened as Project saved it the duration has it already
+  (real plans). When the predecessor then gets shorter, the duration stays (PP-01).
+- A predecessor's late finish is then where what is left starts. Microsoft
   describes the option as rescheduling "remaining duration and work when a task slips, or when
   it reports progress ahead of schedule"; the T cases ask Project for the details [verify].
 - Setting % complete above 0 in the app sets actual start to the current
@@ -824,6 +850,14 @@ task's dates are on its own calendar; each assignment it schedules on a
 resource calendar starts at that resource's first working time in them, ends at
 its last, and has units × its working time in them as work (flat assignments
 without overtime). R-011: 3 days at 200% with a day of leave is 32 hours.
+
+That work is worked out when the duration, the units or the people change. After that it stays: when the
+task moves, each person starts at their first working time in it and is done when their own work is, which
+may be before the task (H-009 Task 30 Eve, H-017 Task 12 Eve), and the task's duration grows when someone
+needs longer than it lasts (H-009 Task 30: 20 hours became 33 over Ann's leave; H-017 Task 6: 40 to 129;
+H-021 Task 11: 16 to 32; H-001 Task 12: 64 to 70). A duration that grew stays grown (H-006 Task 31, H-009
+Task 35, H-017 Task 12). All 79 assignments with work on fixed-duration tasks in the H and R results start and end
+this way.
 
 ### 6.14 Work contours (phase 5)
 
