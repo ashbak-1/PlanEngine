@@ -108,9 +108,10 @@ def check(name, edits, input_path, result_path):
     issues = []
     # A duration the case sets must stay, on a task no person works on (with people
     # the case's own rules apply). Project dropped them on cost-only tasks (run 2b).
-    for e in edits:
+    # Only the last one counts when the case sets a task's duration twice (T-002).
+    for e in {x[1]: x for x in edits if x[0] == "duration"}.values():
         t = by_name.get(e[1])
-        if e[0] != "duration" or t is None or t.findtext(NS + "UID") in people or "level" in kinds:
+        if t is None or t.findtext(NS + "UID") in people or "level" in kinds:
             continue
         u = tasks_out.get(t.findtext(NS + "UID"))
         if u is not None and abs(minutes(u.findtext(NS + "Duration")) - number(e[2])) > 0.5:
