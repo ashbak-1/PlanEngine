@@ -709,7 +709,8 @@ LF = project finish. In reverse topological order:
   FS link by the point its progress has reached (X-006 Task 3, X-028 Task 17), a started
   milestone by its late finish (run 1: X-002, X-014). One of fixed duration, which was not
   split, never makes its predecessor late (real plans; G-009).
-- A successor's levelling delay comes off its late start (L-002, V-010), also over a
+- A successor's levelling delay comes off its late start, and off its late finish where the link
+  sets that (L-002, V-010; PL-109 and PL-110 for all four types), also over a
   start-to-start link (PL-14, PL-15, PL-19 Dee).
 - A parent roll-up passes its late ceilings down to every child. A summary's
   Finish No Later Than or Must Finish On date *replaces* the project finish for

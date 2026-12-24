@@ -357,4 +357,21 @@ final class Run3LevelTests: XCTestCase {
             if splits { XCTAssertEqual(p.t(b).finish, at(3, 10)) }
         }
     }
+
+    /// PL-109, PL-110: a follower's levelling delay is not room for its predecessor, by a link that sets its finish too.
+    func testAFollowersDelayIsNoRoom() {
+        for type in [LinkType.finishToFinish, .startToStart] {
+            var x = 0, s = 0
+            var p = pats { p in
+                let a = p.add("A", 2)
+                x = p.add("P", 2); s = p.add("S", 2, after: [x], type: type)
+                p.edit(a) { $0.priority = 600 }
+                return [a, s]
+            }
+            let free = p.t(x).freeSlack
+            p.levelResources(LevelingOptions(order: .priorityStandard))
+            XCTAssertGreaterThan(p.t(s).levelingDelay.minutes, 0)
+            XCTAssertEqual(p.t(x).freeSlack, free)
+        }
+    }
 }

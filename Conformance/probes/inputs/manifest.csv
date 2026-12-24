@@ -526,3 +526,5 @@ PL-108,percent,1 3d +0.5 F,100,,
 PL-108,percent,1 3d +1 F,100,,
 PL-108,percent,1 3d +1.75 F,100,,
 PL-108,level,standard,0,10,
+PL-109,level,standard,0,00,"a delayed task whose predecessor is delayed later, by link type"
+PL-110,level,id,0,00,"a delayed task whose predecessor is delayed later, by link type"

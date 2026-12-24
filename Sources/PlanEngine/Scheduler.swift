@@ -1197,7 +1197,8 @@ struct SchedulingRun: ~Copyable {
                     }
                     limitFinish(limit)
                 case .finishToFinish:
-                    limitFinish(time.addWorking(succFinish, -lag))
+                    // Its levelling delay comes off here as well (PL-109, PL-110).
+                    limitFinish(time.addWorking(!isSummary[succ] && next.levelingDelay.minutes > 0 && !next.isManual ? beforeDelay(succFinish, of: succ) : succFinish, -lag))
                 case .startToStart, .startToFinish:
                     // Only a task still to start is held by its start, and a summary does
                     // not pass the limit to its subtasks (X-021 Task 4, X-026 Task 7).
@@ -1207,8 +1208,8 @@ struct SchedulingRun: ~Copyable {
                     if hasDate && !isPastItsDate(task) { continue }
                     if entry.link.type == .startToStart && !isSummary[succ] && next.actualStart != nil { continue }
                     var from = entry.link.type == .startToStart ? succStart : succFinish
-                    // Its delay comes off here as well (PL-14, PL-15, PL-19 Dee).
-                    if entry.link.type == .startToStart && !isSummary[succ] && next.levelingDelay.minutes > 0 && !next.isManual { from = beforeDelay(from, of: succ) }
+                    // Its delay comes off here as well (PL-14, PL-15, PL-19 Dee; PL-109 for SF).
+                    if !isSummary[succ] && next.levelingDelay.minutes > 0 && !next.isManual { from = beforeDelay(from, of: succ) }
                     var limit = time.addWorking(from, -lag)
                     if lag < 0 && project.scheduleFromStart {
                         if entry.link.type == .startToStart { limit = time.nextWorkingStart(limit) }
@@ -1957,14 +1958,14 @@ struct SchedulingRun: ~Copyable {
             // (H-001 Tasks 14, 16, 28 and 29).
             let fromFinish = !project.scheduleFromStart
             var succStart = fromFinish ? shownEarlyStart[succ] ?? earlyStart[succ] : earlyStart[succ]
+            var succFinish = fromFinish ? shownEarlyFinish[succ] ?? earlyFinish[succ] : earlyFinish[succ]
             if !isSummary[succ] && next.levelingDelay.minutes > 0 && !next.isManual {
-                // Levelling put the successor there, not the link (L-007).
-                let delayClock = next.levelingDelay.isElapsed ? clocks.elapsed : taskClock[succ].base
-                succStart = delayClock.addWorking(succStart, -next.levelingDelay.minutes)
+                // Levelling put the successor there, not the link (L-007, PL-109).
+                succStart = beforeDelay(succStart, of: succ)
+                succFinish = beforeDelay(succFinish, of: succ)
             }
             let from = entry.link.type == .finishToStart || entry.link.type == .finishToFinish ? finishForLinks(task) : startForLinks(task)
-            let to = lagClock.addWorking(!entry.link.type.toFinish ? succStart
-                : fromFinish ? shownEarlyFinish[succ] ?? earlyFinish[succ] : earlyFinish[succ], -lag)
+            let to = lagClock.addWorking(entry.link.type.toFinish ? succFinish : succStart, -lag)
             let room = clock.workingMinutes(from: from, to: to)
             free = free.map { min($0, room) } ?? room
         }
