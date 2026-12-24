@@ -385,12 +385,20 @@ as that share of the predecessor's duration: in K-001 an FF+100% link from a
   differ, the duration is time in which any of them is at work, and each one's work is
   units × the time they have in it (H-007 Task 1: 23 hours, 23 hours of one person and 7 of
   one at 50% who is away after two days).
-- For fixed work tasks, a longer duration spreads the same work over it: units stay as they
-  were, and the resource is loaded less than its units (H-015 Task 1, H-016 Task 6: 24 hours over
-  40 at 100%, a load of 60%). After a shorter one, each assignment's units become work ÷ duration.
+- A longer duration gives more work only to those still at work when the task finishes, from there on. Someone
+  who was done before, with working time left in the task, keeps their work and dates (PP-19, PP-20, H-070
+  Task 7: 20 hours stay, the other person's 20 become 32; a fixed-duration one, H-020 Task 45). A shorter
+  one cuts each person's work to the time they have left in it (PP-19, H-007 Task 1, H-062 Task 24).
+- What is done of a started task stays done when its duration is set: its % complete becomes the share of the new
+  length (PP-20: 28 hours, 39% of 72; PP-21).
+- For fixed work tasks, a new duration spreads the same work over it: units stay as they were, and the resource
+  is loaded less than its units (H-015 Task 1, H-016 Task 6: 24 hours over 40 at 100%, a load of 60%) or more
+  (PP-18: 16 hours in 8, a load of 200%; H-045 Task 24). Someone who is done before the new finish anyway keeps
+  their dates (H-032 Task 17).
 - A **manually scheduled** task's duration is working time on its own calendar, whoever works on it.
   Changing it sets the finish, and each one's work becomes units × the time they have in between
-  (H-019 Task 20: 44 hours, 21 and 16.5 of work). Opened without a finish of its own, it lasts until
+  (H-019 Task 20, PM-26, PP-21). They are on it from its start to its finish as given, working time or not
+  (58 of 60 assignments in the results; H-008 Task 12 starts on a Saturday); only a delay of their own changes that. Opened without a finish of its own, it lasts until
   its people have done their work (H-002 Task 9, H-006 Task 10, H-020 Task 36: 40 hours of work, 69 of duration).
 - **Effort-driven tasks** (marked effort-driven, or fixed work, which Project
   always treats as effort-driven: run 2 turned every fixed-work task's
@@ -705,7 +713,8 @@ LF = project finish. In reverse topological order:
   LF recomputed as LS + d.
 - A fixed-duration task also starts early enough for every person on it to have, on their own
   calendar, the working time before LF that they have in the task now (H-002 Task 20, H-005 Tasks 3
-  and 24, H-007 Tasks 7 and 27, H-020 Task 45; the earlier of the two in all 16 such tasks).
+  and 24, H-007 Tasks 7 and 27; the earlier of the two in all 16 such tasks). Someone whose own work ends
+  before the task needs only the time for that (H-020 Task 45, H-050, H-098).
 - A late finish at the start of working time is the end of the previous
   working time on any of the task's calendars (K-006: 4 March 17:00, not 5 March
   08:00; R-004). Milestones and elapsed tasks keep the time itself (X-014, S-011), as do a
@@ -714,7 +723,8 @@ LF = project finish. In reverse topological order:
   to start earlier does not (X-005 Task 15, H-002 Task 3, H-003 Task 25, H-005 Task 3, H-008
   Task 5, H-018 Task 7).
 - Finished tasks (actual finish set) have LS = ES and LF = EF.
-- Started tasks: LS = the actual start. Their LF is shown no earlier than
+- Started tasks: LS = the actual start, but for a manual one, whose late start is its late finish less its
+  length, no earlier than its own start (all 12 in the results, e.g. PP-08, H-046 Task 26). Their LF is shown no earlier than
   LS + d (K-010), and their total slack is the finish slack alone (K-019, and
   all 112 started tasks in the answer key have LS = actual start).
 

@@ -112,7 +112,7 @@ final class Run3ProgressTests: XCTestCase {
         XCTAssertEqual(p.assignments.map(\.work), [960, 960])
         XCTAssertEqual(p.assignments.map(\.finish), [at(11, 17), at(10, 17)])
         setDays(4, visit, &p)
-        XCTAssertEqual(p.assignments.map(\.work), [3 * 480, 4 * 480], "a duration set by hand sets the work again (R-004, R-011)")
+        XCTAssertEqual(p.assignments.map(\.work), [3 * 480, 960], "a longer duration gives more work to those still at it (R-011), not to Ben, who was done (H-020 Task 45)")
     }
 
     /// T-009: a person on a summary.

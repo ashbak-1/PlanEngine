@@ -609,7 +609,9 @@ struct SchedulingRun: ~Copyable {
     func latestStart(of task: Int, toFinishAt finish: WallTime) -> WallTime {
         var latest = start(of: task, toFinishAt: finish)
         for person in taskClock[task].people {
-            latest = min(latest, person.addWorking(finish, -person.workingMinutes(from: earlyStart[task], to: earlyFinish[task])))
+            // Someone whose work was set before needs the time for that, no more (H-020 Task 45).
+            let kept = taskClock[task].keptWork?.filter { $0.clock === person }.map(\.length).max() ?? .max
+            latest = min(latest, person.addWorking(finish, -min(kept, person.workingMinutes(from: earlyStart[task], to: earlyFinish[task]))))
         }
         return latest
     }

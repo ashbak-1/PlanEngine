@@ -180,10 +180,11 @@ final class ClockFactory {
             : task.duration.isElapsed ? elapsed : base(task)
         let shaped = !assignment.isFlat || !task.splits.isEmpty
         var units = assignment.units
-        if !shaped, task.type == .fixedWork, assignment.overtimeWork == 0, Double(assignment.work) < units * Double(task.duration.minutes) - 1 {
-            // Work spread over a longer duration loads the resource less than its units (H-016 Task 6: 60%).
+        if !shaped, task.type == .fixedWork, assignment.overtimeWork == 0 {
+            // Work spread over a longer duration loads the resource less than its units (H-016 Task 6: 60%),
+            // over a shorter one more (PP-18: 200%).
             let time = clock.workingMinutes(from: assignment.start, to: assignment.finish)
-            if time > 0 { units = min(units, Double(assignment.work) / Double(time)) }
+            if time > 0, abs(Double(assignment.work) - units * Double(time)) > 1 { units = Double(assignment.work) / Double(time) }
         }
         return Booking(start: assignment.start, finish: assignment.finish, units: units, clock: clock,
                        profile: shaped ? WorkProfile(clock: clock, start: assignment.start, finish: assignment.finish,
@@ -288,8 +289,13 @@ final class ClockFactory {
         guard assignments.count > 1, task.duration.minutes > 0 else { return nil }
         var out: [Int] = []
         var differs = false
-        for assignment in assignments {
-            guard assignment.work > 0, let span = Scheduler.assignmentSpan(assignment) else { return nil }
+        for (assignment, clock) in zip(assignments, clocks) {
+            guard assignment.work > 0, var span = Scheduler.assignmentSpan(assignment) else { return nil }
+            if task.type == .fixedWork, task.splits.isEmpty, assignment.isFlat, assignment.overtimeWork == 0, assignment.finish > assignment.start {
+                // Fixed work spread over another time than its units give takes that time (H-032 Task 17).
+                let spread = clock.workingMinutes(from: assignment.start, to: assignment.finish)
+                if spread > 0 { span = spread }
+            }
             // Work is kept in whole minutes, so the span is only that exact.
             let same = Double(abs(span - task.duration.minutes)) <= 1 + 0.5 / (assignment.units * assignment.shape.average)
             out.append(same ? task.duration.minutes : span)

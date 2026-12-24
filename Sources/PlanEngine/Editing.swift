@@ -118,7 +118,16 @@ extension Project {
             reschedule()
             return
         }
+        let before = tasks[index]
         tasks[index].duration = length
+        if before.actualStart != nil, !before.isFinished, before.percentComplete > 0, length.minutes > 0 {
+            // What is done stays done: 28 hours are 39% of 72 (PP-20, PP-21).
+            let done = before.actualDuration ?? Int(rounding: Double(previous) * Double(before.percentComplete) / 100)
+            if done < length.minutes {
+                tasks[index].percentComplete = Int(rounding: 100 * Double(done) / Double(length.minutes))
+                tasks[index].actualDuration = done
+            }
+        }
         if length.minutes == 0 {
             tasks[index].isMilestone = true
         } else if wasZero {
@@ -126,24 +135,42 @@ extension Project {
         }
         // What each person can do in the new duration, when they differ or the task has its own dates.
         let clocks = ClockFactory(project: self)
-        let fitted = length.minutes > 0 && !length.isElapsed ? clocks.fit(tasks[index], assignments: assignments.filter { $0.taskUID == uid }) : nil
+        let own = assignments.filter { $0.taskUID == uid }
+        var fitted = length.minutes > 0 && !length.isElapsed ? clocks.fit(tasks[index], assignments: own) : nil
         if tasks[index].isManual, let fitted { tasks[index].manualFinish = fitted.finish }
+        // Someone who is done while the task still goes on is not given more to do by a longer one: it goes on
+        // with the others from where it finished (PP-19, H-070 Task 7, H-020 Task 45, a fixed-duration one).
+        let people = own.filter { clocks.isScheduled($0, of: before) }
+        let done = before.isManual || length.isElapsed || length.minutes <= previous ? [] : Set(people.filter { person in
+            person.isFlat && person.finish > person.start && person.finish < before.finish
+                && clocks.clock(for: person, of: before).workingMinutes(from: person.finish, to: before.finish) > 0
+        }.map(\.uid))
+        if !done.isEmpty && done.count < people.count && tasks[index].type != .fixedDuration {
+            let others = people.filter { !done.contains($0.uid) }.map { (uid: $0.uid, clock: clocks.clock(for: $0, of: before)) }
+            let finish = ClockFactory.finish(of: others.map(\.clock), from: before.finish, minutes: length.minutes - previous)
+            var time: [Int: Int] = [:]
+            for (uid, clock) in others { time[uid] = clock.workingMinutes(from: before.start, to: finish) }
+            fitted = (finish, time)
+        }
         for row in assignments.indices where assignments[row].taskUID == uid {
             // A material's units and a cost resource's amount do not follow the duration
             // (SPEC 5.6).
-            guard resource(uid: assignments[row].resourceUID)?.type == .work else { continue }
+            guard resource(uid: assignments[row].resourceUID)?.type == .work, !done.contains(assignments[row].uid) else { continue }
             if tasks[index].type == .fixedWork {
-                if length.minutes > previous && previous > 0 {
-                    // The same work at the same units, spread over the longer time (H-015 Task 1, H-016 Task 6).
-                    let clock = clocks.isScheduled(assignments[row], of: tasks[index])
-                        ? clocks.clock(for: assignments[row], of: tasks[index]) : clocks.base(tasks[index])
-                    assignments[row].start = clock.nextWorkingStart(tasks[index].start)
-                    assignments[row].finish = clock.addWorking(assignments[row].start, SchedulingRun.span(tasks[index]))
-                } else if length.minutes > 0 {
-                    assignments[row].units = Double(assignments[row].work) / Double(length.minutes)
-                }
+                guard length.minutes > 0 else { continue }
+                // The same work at the same units, over the longer or shorter time: the load on the person is
+                // what changes (H-015 Task 1, H-016 Task 6; PP-18, H-032 Task 17, H-045 Task 24).
+                let clock = clocks.isScheduled(assignments[row], of: tasks[index])
+                    ? clocks.clock(for: assignments[row], of: tasks[index]) : clocks.base(tasks[index])
+                let start = clock.nextWorkingStart(tasks[index].start)
+                let finish = clock.previousWorkingEnd(fitted?.finish ?? clock.addWorking(start, SchedulingRun.span(tasks[index])))
+                if length.minutes < previous && assignments[row].finish > assignments[row].start && assignments[row].finish <= finish { continue }
+                assignments[row].start = start
+                assignments[row].finish = max(start, finish)
             } else {
-                assignments[row].work = Int(rounding: assignments[row].units * Double(fitted?.time[assignments[row].uid] ?? length.minutes))
+                let work = Int(rounding: assignments[row].units * Double(fitted?.time[assignments[row].uid] ?? length.minutes))
+                // A shorter one takes work away, it never adds any.
+                assignments[row].work = length.minutes < previous ? min(assignments[row].work, work) : work
                 forgetDates(ofAssignment: row)
             }
         }
@@ -416,6 +443,7 @@ extension Project {
             let share = n == rows.count - 1 ? total - given
                 : Int(rounding: Double(total) * assignments[row].units / units)
             assignments[row].work = share
+            forgetDates(ofAssignment: row)
             given += share
         }
         if tasks[index].type == .fixedDuration {
@@ -423,7 +451,6 @@ extension Project {
             guard length > 0 else { return }
             for row in rows {
                 assignments[row].units = Double(assignments[row].work) / Double(length)
-                forgetDates(ofAssignment: row)
             }
         } else {
             tasks[index].duration.minutes = Int(rounding: Double(total) / units)
@@ -431,9 +458,10 @@ extension Project {
         }
     }
 
-    /// Has the scheduler work out again what a person can do in a fixed-duration task (SPEC 6.13).
+    /// Has the scheduler work out again what a person can do in a fixed-duration task (SPEC 6.13), or how
+    /// long the work of a fixed-work one takes them.
     private mutating func forgetDates(ofAssignment row: Int) {
-        if let task = task(uid: assignments[row].taskUID), task.type == .fixedDuration { assignments[row].finish = assignments[row].start }
+        if let task = task(uid: assignments[row].taskUID), task.type != .fixedUnits { assignments[row].finish = assignments[row].start }
     }
 
     /// Overtime on an assignment (SPEC 5.10): part of its work, done outside the

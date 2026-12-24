@@ -40,4 +40,67 @@ final class Run3DatesTests: XCTestCase {
         p.setManual(stage, false)
         XCTAssertEqual(p.t(stage).finish, at(9, 17))
     }
+
+    /// H-008 Task 12, H-045 Task 26: a manual task that starts on a Saturday.
+    func testPeopleAreOnAManualTaskFromItsStartToItsFinish() {
+        var site = 0
+        var p = plan { p in
+            site = p.add("Site", 2)
+            p.edit(site) { $0.isManual = true; $0.manualStart = at(7, 8); $0.manualFinish = at(9, 17) }
+            p.add("Outside", 20)
+        }
+        p.assign(resource: p.addResource(name: "Ann"), to: site)
+        XCTAssertEqual(p.assignments[0].start, at(7, 8))
+        XCTAssertEqual(p.assignments[0].finish, at(9, 17))
+        // PP-21, H-067 Task 27: once started, its late start is still its late finish less its length.
+        p.setPercentComplete(site, 50)
+        XCTAssertEqual(p.t(site).lateStart, at(26, 8))
+    }
+
+    /// PP-19, PP-20, H-070 Task 7: Ann is done on the 6th, Ben, who was away for two days, on the 10th.
+    func testALongerDurationGivesMoreWorkToThoseStillAtIt() {
+        var build = 0
+        var p = plan { p in
+            build = p.add("Build", 5)
+            p.add("Outside", 20)
+        }
+        let ann = p.addResource(name: "Ann"), ben = p.addResource(name: "Ben")
+        p.addResourceException(ben, CalendarException(name: "Leave", firstDay: at(4, 0).dayIndex, lastDay: at(5, 0).dayIndex))
+        p.assign(resource: ann, to: build)
+        p.assign(resource: ben, to: build)
+        XCTAssertEqual(p.t(build).duration.minutes, 7 * 480)
+        p.setPercentComplete(build, 50)
+        p.setDuration(build, .days(9))
+        XCTAssertEqual(p.t(build).finish, at(12, 17))
+        XCTAssertEqual(p.assignments.map(\.work), [40 * 60, 56 * 60])
+        XCTAssertEqual(p.assignments.map(\.finish), [at(6, 17), at(12, 17)])
+        XCTAssertEqual(p.t(build).percentComplete, 39, "28 of 72 hours")
+        p.setDuration(build, .days(4))
+        XCTAssertEqual(p.assignments.map(\.work), [32 * 60, 16 * 60])
+        XCTAssertEqual(p.t(build).percentComplete, 88, "28 of 32 hours")
+    }
+
+    /// H-032 Task 17: 32 hours each, one of them away for two days; six days become four and a half.
+    func testShorterFixedWorkIsSqueezedIntoTheTime() {
+        var job = 0
+        var p = plan { p in
+            job = p.add("Job", 4)
+            p.edit(job) { $0.type = .fixedWork }
+        }
+        let ann = p.addResource(name: "Ann"), ben = p.addResource(name: "Ben")
+        p.addResourceException(ben, CalendarException(name: "Leave", firstDay: at(3, 0).dayIndex, lastDay: at(4, 0).dayIndex))
+        for person in [ann, ben] {
+            p.assignments.append(Assignment(uid: person, taskUID: job, resourceUID: person, units: 1, work: 32 * 60))
+        }
+        p.reschedule()
+        XCTAssertEqual(p.t(job).finish, at(9, 17))
+        p.setDuration(job, .days(4.5))
+        for _ in 0..<2 {
+            XCTAssertEqual(p.t(job).finish, at(6, 12))
+            XCTAssertEqual(p.assignments.map(\.work), [32 * 60, 32 * 60])
+            XCTAssertEqual(p.assignments.map(\.units), [1, 1])
+            XCTAssertEqual(p.assignments.map(\.finish), [at(5, 17), at(6, 12)])
+            p.reschedule()
+        }
+    }
 }
