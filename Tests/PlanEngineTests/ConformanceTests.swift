@@ -27,7 +27,7 @@ final class ConformanceTests: XCTestCase {
     func testInputsOpenWithoutWarnings() throws {
         var problems: [String] = []
         for item in try Conformance.cases() where !Conformance.pendingFamilies.contains(String(item.name.prefix(1))) {
-            let result = try MSPDIReader.read(contentsOf: Conformance.inputs.appendingPathComponent(item.name + ".xml"))
+            let result = try MSPDIReader.read(contentsOf: item.input)
             problems += result.warnings.map { "\(item.name): \($0.message)" }
         }
         XCTAssertTrue(problems.isEmpty, problems.prefix(20).joined(separator: "\n"))
@@ -40,7 +40,7 @@ final class ConformanceTests: XCTestCase {
         var compared = 0, waiting = 0
         var differences: [Conformance.Difference] = []
         for item in try Conformance.cases() {
-            let url = Conformance.projectResults.appendingPathComponent(item.name + ".xml")
+            let url = item.result
             guard FileManager.default.fileExists(atPath: url.path) else {
                 waiting += 1
                 continue
@@ -165,11 +165,23 @@ enum Conformance {
     struct Case {
         var name: String
         var actions: [Action]
+        /// The folder its `inputs` and Project's results, `project`, are in.
+        var folder = root
+
+        var input: URL { folder.appendingPathComponent("inputs/\(name).xml") }
+        var result: URL { folder.appendingPathComponent("project/\(name).xml") }
+        /// The plan as Project's import left it, where that was kept (CONFORMANCE 3.18).
+        var opened: URL { root.appendingPathComponent("opened/\(name).xml") }
     }
 
-    /// The cases and their edits, from manifest.csv.
+    /// The cases and their edits: the generated ones, and the small plans that each ask Project
+    /// one question (`probes`).
     static func cases() throws -> [Case] {
-        let text = try String(contentsOf: inputs.appendingPathComponent("manifest.csv"), encoding: .utf8)
+        try [root, root.appendingPathComponent("probes")].flatMap(cases(in:))
+    }
+
+    static func cases(in folder: URL) throws -> [Case] {
+        let text = try String(contentsOf: folder.appendingPathComponent("inputs/manifest.csv"), encoding: .utf8)
         var out: [Case] = []
         for line in text.split(separator: "\n").dropFirst() {
             // The first five fields never hold commas; the description may.
@@ -181,19 +193,8 @@ enum Conformance {
             if out.last?.name == fields[0] {
                 out[out.count - 1].actions.append(action)
             } else {
-                out.append(Case(name: fields[0], actions: [action]))
+                out.append(Case(name: fields[0], actions: [action], folder: folder))
             }
-        }
-        return out
-    }
-
-    /// Manual tasks Project opened at the plan's start, by case (Conformance/import-changes.csv).
-    static func importChanges() throws -> [String: [String]] {
-        let url = inputs.deletingLastPathComponent().appendingPathComponent("import-changes.csv")
-        var out: [String: [String]] = [:]
-        for line in try String(contentsOf: url, encoding: .utf8).split(separator: "\n").dropFirst() where !line.hasPrefix("#") {
-            let fields = line.split(separator: ",").map(String.init)
-            if fields.count >= 2 { out[fields[0], default: []].append(fields[1]) }
         }
         return out
     }
@@ -202,18 +203,10 @@ enum Conformance {
     /// `currentDate`: Project replaces the plan's current date with the day it ran
     /// (runs 1 and 2); earned value without a status date is measured at it (SPEC 5.9).
     static func run(_ item: Case, currentDate: WallTime? = nil) throws -> Project {
-        var project = try MSPDIReader.read(contentsOf: inputs.appendingPathComponent(item.name + ".xml")).project
+        // Project calculated its result from the plan its import made of the input.
+        let asOpened = currentDate != nil && FileManager.default.fileExists(atPath: item.opened.path)
+        var project = try MSPDIReader.read(contentsOf: asOpened ? item.opened : item.input).project
         if let currentDate { project.currentDate = currentDate }
-        // Project calculated these from a changed plan (Conformance/import-changes.csv).
-        if currentDate != nil {
-            for name in try importChanges()[item.name] ?? [] {
-                guard let index = project.tasks.firstIndex(where: { $0.name == name && $0.isManual }) else {
-                    throw Failure("\(item.name): no manual task named \(name)")
-                }
-                project.tasks[index].manualStart = project.startDate
-                project.tasks[index].manualFinish = nil
-            }
-        }
         project.reschedule()
         // A phase not built yet can leave an action with nothing to act on (P-002 links
         // to a task the inserted plan would bring); those actions are skipped until the
@@ -243,6 +236,22 @@ enum Conformance {
         switch action.kind {
         case "open":
             break
+        case "calculate", "reopen": // Project calculates, or saves the plan and opens it again.
+            project.reschedule()
+        case "manual":
+            project.setManual(try task(arg(0)), try arg(1) == "1")
+        case "cost":
+            let taskUID = try task(arg(0)), resourceName = try arg(1)
+            guard let resource = project.resources.first(where: { $0.name == resourceName }) else {
+                throw Failure("\(name): no resource named \(resourceName)")
+            }
+            if !project.assignments.contains(where: { $0.taskUID == taskUID && $0.resourceUID == resource.uid }) {
+                project.assign(resource: resource.uid, to: taskUID)
+            }
+            guard let assignment = project.assignments.first(where: { $0.taskUID == taskUID && $0.resourceUID == resource.uid }) else {
+                throw Failure("\(name): \(resourceName) was not assigned")
+            }
+            project.setCostAmount(assignment.uid, Double(try arg(2)) ?? 0)
         case "percent":
             let taskName = try arg(0)
             let accepted = project.setPercentComplete(try task(taskName), Int(try arg(1)) ?? 0)

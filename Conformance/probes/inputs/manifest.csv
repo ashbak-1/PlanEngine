@@ -1,0 +1,243 @@
+case,action,arg1,arg2,arg3,description
+PC-01,duration,Job,1440,,cost resource and duration edits
+PC-02,duration,Job,1440,,cost resource and duration edits
+PC-02,duration,Job,2400,,cost resource and duration edits
+PC-03,cost,Job,Travel,1200,cost resource and duration edits
+PC-03,duration,Job,1440,,cost resource and duration edits
+PC-04,cost,Job,Travel,1200,cost resource and duration edits
+PC-04,calculate,,,,cost resource and duration edits
+PC-04,duration,Job,1440,,cost resource and duration edits
+PC-05,reopen,,,,cost resource and duration edits
+PC-05,duration,Job,1440,,cost resource and duration edits
+PC-06,cost,Job,Travel,1200,cost resource and duration edits
+PC-06,duration,Job,1440,,cost resource and duration edits
+PC-06,duration,Job,480,,cost resource and duration edits
+PC-07,cost,Job,Travel,400,cost resource and duration edits
+PC-07,duration,Job,5760,,cost resource and duration edits
+PC-08,duration,Job,5760,,cost resource and duration edits
+PC-09,assign,Other job,Travel,,new cost assignment and duration edits
+PC-09,cost,Other job,Travel,1200,new cost assignment and duration edits
+PC-09,duration,Other job,2880,,new cost assignment and duration edits
+PC-10,assign,Other job,Travel,,new cost assignment and duration edits
+PC-10,cost,Other job,Travel,1200,new cost assignment and duration edits
+PC-10,calculate,,,,new cost assignment and duration edits
+PC-10,duration,Other job,2880,,new cost assignment and duration edits
+PC-11,assign,Other job,Travel,,new cost assignment and duration edits
+PC-11,cost,Other job,Travel,1200,new cost assignment and duration edits
+PC-11,reopen,,,,new cost assignment and duration edits
+PC-11,duration,Other job,2880,,new cost assignment and duration edits
+PC-12,assign,Job,Travel,,new cost assignment and duration edits
+PC-12,cost,Job,Travel,1200,new cost assignment and duration edits
+PC-12,duration,Job,1440,,new cost assignment and duration edits
+PC-13,assign,Job,Travel,,new cost assignment and duration edits
+PC-13,cost,Job,Travel,1200,new cost assignment and duration edits
+PC-13,calculate,,,,new cost assignment and duration edits
+PC-13,duration,Job,1440,,new cost assignment and duration edits
+PL-01,level,id,0,00,id order: does a constraint beat a lower ID
+PL-02,level,standard,0,00,"standard order: does a constraint matter, all else equal"
+PL-03,manual,Ann 2,1,,"standard order: manual against automatic, both row orders"
+PL-03,manual,Ben 1,1,,
+PL-03,level,standard,0,00,
+PL-04,level,standard,0,00,"standard order: having a predecessor, against slack and row"
+PL-05,level,standard,0,00,standard order: earlier start with more slack against later start with less
+PL-06,level,standard,0,00,"standard order: priority against slack, start and row"
+PL-07,level,standard,0,00,"standard order: duration at equal slack and start, both row orders"
+PL-08,percent,Ann begun,25,,"standard order: begun against not begun, both row orders"
+PL-08,percent,Ben begun,25,,
+PL-08,level,standard,0,00,
+PL-09,level,standard,0,00,"overload by the moment or by the day, and where the delayed task lands"
+PL-10,level,standard,0,00,"how far a no-later-than task is delayed, honour constraints 1"
+PL-11,level,standard,0,00,"how far a no-later-than task is delayed, honour constraints 0"
+PL-12,level,standard,0,10,"splitting allowed: conflict later, later the same day, at once"
+PL-13,level,id,0,00,"id order: which person is looked at first, and whether a delay is taken back"
+PL-14,level,id,0,00,MAY HANG. id order: the lower ID is the start-to-start successor of the higher
+PL-15,level,standard,0,00,MAY HANG. standard order: the start-to-start successor has more people
+PL-16,manual,Cai manual,1,,"standard order: number of people against late finish, manual and begun"
+PL-16,percent,Eve begun,25,,
+PL-16,level,standard,0,00,
+PL-17,manual,Ann manual,1,,"id order: manual, begun and no-later-than against each other and against a lower ID"
+PL-17,manual,Cai manual,1,,
+PL-17,manual,Eve manual,1,,
+PL-17,percent,Ben begun,25,,
+PL-17,percent,Dee begun,25,,
+PL-17,percent,Eve begun,25,,
+PL-17,level,id,0,00,
+PL-18,manual,Dee manual,1,,"standard order: no-later-than against late finish, people, manual and begun"
+PL-18,percent,Eve begun,25,,
+PL-18,level,standard,0,00,
+PL-19,manual,Ann 500 manual,1,,"priority order: a higher priority against manual, begun, no-later-than and predecessor"
+PL-19,percent,Ben 500 begun,25,,
+PL-19,level,priority,0,00,
+PL-20,level,standard,0,00,standard order: less slack and earlier late start against earlier late finish
+PL-21,level,standard,0,00,standard order: late tasks: how late against the late finish; calendars; a deadline that changes nothing
+PL-22,level,standard,0,00,"dates win: a start-no-later-than task landing before, on and past its date, and in two steps"
+PL-23,level,standard,0,00,"dates win: a finish-no-later-than task landing on and past its date, and in two steps"
+PL-24,percent,Ann begun,25,,"begun and manual tasks against fixed work later on, splitting 0"
+PL-24,percent,Cai begun late,25,,
+PL-24,manual,Ben manual,1,,
+PL-24,level,standard,0,00,
+PL-25,percent,Ann begun,25,,"begun and manual tasks against fixed work later on, splitting 1"
+PL-25,percent,Cai begun late,25,,
+PL-25,manual,Ben manual,1,,
+PL-25,level,standard,0,10,
+PL-26,level,standard,0,00,"where a delayed task lands when the fixed work has gaps in its day (07-11, 11:30-15:30)"
+PL-27,level,standard,0,00,"links win: are must-start-on, must-finish-on and as-late-as-possible tasks moved"
+PL-28,percent,Task 8,100,,
+PL-28,percent,Task 27,10,,
+PL-28,percent,Task 31,25,,
+PL-28,level,standard,0,00,"copy of H-004, for its plan before levelling"
+PL-29,percent,Task 18,100,,
+PL-29,percent,Task 26,100,,
+PL-29,percent,Task 37,75,,
+PL-29,percent,Task 41,100,,
+PL-29,duration,Task 17,2400,,
+PL-29,duration,Task 32,420,,
+PL-29,level,standard,0,00,"copy of H-006, for its plan before levelling"
+PL-30,percent,Task 2,100,,
+PL-30,percent,Task 26,100,,
+PL-30,percent,Task 38,100,,
+PL-30,percent,Task 45,50,,
+PL-30,duration,Task 1,1380,,
+PL-30,level,standard,1,10,"copy of H-007, for its plan before levelling"
+PP-01,percent,Build,40,,fixed duration under way; predecessor longer then shorter
+PP-01,percent,Report,40,,
+PP-01,duration,Survey,2880,,
+PP-01,duration,Survey,1920,,
+PP-02,percent,Build,40,,fixed duration with a person under way; predecessor longer
+PP-02,percent,Report,40,,
+PP-02,duration,Survey,2880,,
+PP-03,duration,Survey,480,,fixed duration moved over its person's leave
+PP-04,duration,Survey,480,,fixed duration moved over its person's leave and back
+PP-04,duration,Survey,1920,,
+PP-05,percent,Build,50,,split where progress stands; predecessor longer
+PP-05,split,Build,2026-03-09T08:00:00,2026-03-11T08:00:00,
+PP-05,duration,Survey,3840,,
+PP-06,percent,Build,50,,split where progress stands; predecessor longer then shorter
+PP-06,split,Build,2026-03-09T08:00:00,2026-03-11T08:00:00,
+PP-06,duration,Survey,3840,,
+PP-06,duration,Survey,1920,,
+PP-07,percent,No later,50,,dates win; started tasks with a latest date; predecessor longer
+PP-07,percent,Must finish,50,,
+PP-07,percent,Start late,50,,
+PP-07,duration,Survey,3840,,
+PP-08,percent,By start,50,,manual tasks under way; predecessor longer
+PP-08,percent,By finish,50,,
+PP-08,duration,Survey,4800,,
+PP-09,percent,Build,25,,"two people, one on leave at first; a quarter done"
+PP-10,percent,Build,25,,"two people, one on leave at first; a quarter done; predecessor longer"
+PP-10,duration,Survey,3840,,
+PP-11,baseline,0,,,a person on a summary; baseline and status date
+PP-11,percent,Draft,50,,
+PP-11,statusdate,2026-03-03T17:00:00,,,
+PP-12,open,,,,links win; MFO later than each kind of link asks
+PP-13,open,,,,links win; MSO later than each kind of link asks
+PP-14,open,,,,dates win; Start No Later Than with finish links only
+PP-15,percent,Alone,75,,from the finish date; elapsed lag; started tasks without links
+PP-15,percent,Dated,50,,
+PP-16,percent,No later,50,,dates win; a wait that fits before the finish date
+PP-16,percent,Must finish,50,,
+PP-16,percent,By finish,50,,
+PP-16,duration,Survey,3360,,
+PP-17,open,,,,dates win; a latest date with start and finish links together
+PP-18,duration,Longer,1920,,fixed work; the duration made longer; shorter; longer and back
+PP-18,duration,Shorter,480,,
+PP-18,duration,Back,1920,,
+PP-18,duration,Back,960,,
+PP-19,duration,Longer,4320,,fixed units; durations set by hand with someone on leave
+PP-19,duration,Shorter,1440,,
+PP-19,duration,Alone,1920,,
+PP-20,percent,Longer,50,,durations set by hand once under way; someone on leave
+PP-20,percent,Alone,50,,
+PP-20,duration,Longer,4320,,
+PP-20,duration,Alone,2880,,
+PP-21,duration,Visit,2400,,manual tasks with a person; duration set by hand
+PP-21,percent,Call,50,,
+PP-21,duration,Call,2400,,
+PP-22,percent,By start,60,,two people under way; both had begun; start and finish links
+PP-22,percent,By finish,60,,
+PP-22,duration,Survey,5280,,
+PP-23,percent,Build,25,,two people under way; predecessor longer then back
+PP-23,duration,Survey,3840,,
+PP-23,duration,Survey,960,,
+PP-24,percent,Build,50,,fixed duration under way; people with leave; costs
+PP-24,percent,Report,50,,
+PP-24,duration,Survey,3360,,
+PP-25,percent,By start,50,,manual tasks under way; predecessor longer then shorter
+PP-25,percent,By lead,25,,
+PP-25,duration,Survey,4800,,
+PP-25,duration,Survey,3360,,
+PP-26,open,,,,from the finish date; people with different work on one task
+PP-27,open,,,,from the finish date; a late start outside working time
+PS-01,open,,,,"MCP; deadline before the early start, and between early start and early finish"
+PS-02,open,,,,"MCP; deadline after the early finish, on the early start, and before it on a milestone"
+PS-03,open,,,,"MCP; As Late As Possible as a chain's last task, alone, and with a deadline"
+PS-04,open,,,,MCP; No Later Than dates on last tasks; dates win
+PS-05,open,,,,MCP; No Later Than dates on last tasks; links win
+PS-06,open,,,,Dates win; FF links into No Later Than tasks; multiple critical paths off
+PS-07,open,,,,Dates win; FF links into No Later Than tasks; multiple critical paths on
+PS-08,open,,,,"Links win; Must Finish On 13 March with FF, SF, SS and FS links that finish it earlier, and with none"
+PS-09,open,,,,"SS-4h and SF-4h: the lead's limit falls at noon, before the early start"
+PS-10,open,,,,SS-4h and SF-4h: the lead's limit falls on the early start
+PS-11,open,,,,Dates win; a Must Start On and a Start No Later Than task late for both its link and its deadline
+PS-12,open,,,,"Dates win; Start No Later Than tasks held on their date before their link, with deadlines between, after and before it"
+PS-13,open,,,,"Start No Later Than with a deadline where the links allow the date, and where they do not; dates win"
+PS-14,open,,,,"Start No Later Than with a deadline where the links allow the date, and where they do not; links win"
+PS-15,open,,,,"MCP; last tasks with a No Later Than date and a deadline, and with a date after the plan's finish"
+PS-16,open,,,,"MCP; a deadline on a summary, after and before its subtasks' early finish"
+PS-17,percent,Later,50,,"MCP; started last tasks with a deadline after, inside and without"
+PS-17,percent,Sooner,50,,
+PS-17,percent,Plain,50,,
+PS-18,open,,,,From the finish; how long the predecessor of a dated task has; links win
+PS-19,open,,,,From the finish; how long the predecessor of a dated task has; dates win
+PS-20,open,,,,"From the finish, links win; Must Finish On with an earlier link and a deadline, and with a later link"
+PS-21,open,,,,"From the finish, links win; Must Start On with an earlier link and a deadline, and with a later link"
+PS-22,open,,,,"From the finish, links win; a task its link makes late"
+PS-23,percent,Other,50,,"From the finish, links win; a task its link makes late; an unrelated task is then set to 50%"
+PS-24,open,,,,No Later Than dates that let a last task finish after the plan; multiple critical paths off
+PS-25,open,,,,No Later Than dates that let a last task finish after the plan; multiple critical paths on
+PS-26,percent,Done,100,,"Start No Later Than with a deadline, on a subtask whose summary has a successor or a deadline, and with a finished successor"
+PS-27,open,,,,"MCP; an earlier deadline or Finish No Later Than on a summary, and a subtask with a successor of its own"
+PS-28,open,,,,One critical path; a summary's deadline before and after its subtasks' finish
+PS-29,open,,,,"From the finish, links win; a successor that needs a MSO task earlier"
+PS-30,open,,,,"From the finish, links win; a successor that needs a MFO task earlier"
+PM-01,open,,,,manual in the file; covers its subtasks (control)
+PM-02,duration,Stage,4800,,manual in the file for 5 days; its duration typed as 10
+PM-03,open,,,,manual in the file with a start only
+PM-04,manual,Stage,1,,automatic in the file; switched to manual
+PM-05,manual,Stage,1,,switched to manual; its duration typed as 10 days
+PM-05,duration,Stage,4800,,switched to manual; its duration typed as 10 days
+PM-06,manual,Stage,1,,switched to manual; then a subtask overruns it
+PM-06,duration,Review,1920,,switched to manual; then a subtask overruns it
+PM-07,reopen,,,,manual in the file; saved as .mpp and opened again
+PM-08,manual,Stage,1,,switched and typed as 10 days; saved as .mpp and opened again
+PM-08,duration,Stage,4800,,switched and typed as 10 days; saved as .mpp and opened again
+PM-08,reopen,,,,switched and typed as 10 days; saved as .mpp and opened again
+PM-10,manual,Stage,1,,subtasks of every kind; switched to manual; 10 days
+PM-10,duration,Stage,4800,,subtasks of every kind; switched to manual; 10 days
+PM-11,manual,Programme,1,,automatic stage inside a programme switched to manual; 10 days
+PM-11,duration,Programme,4800,,automatic stage inside a programme switched to manual; 10 days
+PM-12,manual,Stage,0,,manual in the file; switched to automatic and back; 10 days
+PM-12,manual,Stage,1,,manual in the file; switched to automatic and back; 10 days
+PM-12,duration,Stage,4800,,manual in the file; switched to automatic and back; 10 days
+PM-21,open,,,,from the finish; a phase whose only subtask is late
+PM-22,open,,,,from the finish; a phase that follows Visit; one late subtask with a link of its own and one without
+PM-23,open,,,,as PM-22; the subtask without a link has a date
+PM-24,baseline,0,,,as PM-22 with people and a baseline
+PM-25,open,,,,a manual task of 5 days; Eve works Monday to Wednesday
+PM-26,duration,Site,2880,,as PM-25; its duration then typed as 6 days
+PM-27,assign,Site,Eve,,a manual task nobody is on; Eve then assigned
+PM-28,open,,,,as PM-25; it starts on 9 March
+PM-29,open,,,,PM-01 with multiple critical paths
+PM-30,open,,,,PM-01 with a task after the stage
+PM-31,open,,,,from the finish; a phase after Visit with two late subtasks; the longer one has no date and no link
+PM-32,open,,,,as PM-31 with Dee and Cai (Monday to Wednesday) on Long
+PM-33,open,,,,as PM-31 with Dee on Long
+PM-34,open,,,,as PM-31 with Cai (Monday to Wednesday) on Long
+PM-35,open,,,,as PM-31; Long also has a deadline on the plan's finish
+PM-36,percent,First,100,,from the finish; First is done; Phase follows it; Overdue has an earlier deadline
+PM-37,percent,First,100,,as PM-36; Overdue has a date
+PM-38,open,,,,from the finish; Build doesn't fit between Visit and the plan's finish
+PM-39,open,,,,as PM-38; Build has a deadline on the plan's finish
+PM-40,open,,,,as PM-39; Visit must only finish no earlier than 17 March
+PM-41,open,,,,a manual stage of 9 to 13 March whose subtask runs past it at both ends; tasks linked from it
+PM-42,open,,,,a manual stage that follows Before

@@ -501,12 +501,14 @@ there in plans with manual summaries.
 This comparison found the rules marked *real plans* in SPEC 6.3 to 6.9. Family **G** (10
 small made-up plans) asks Project the same questions in run 3.
 
-One of them did not hold: that a manually scheduled summary's own finish limits its subtasks'
-late dates in plans saved since December 2016. G-001 to G-004 show no limit, and neither do 12
-small probes (Project 16.0.20625, 24 December 2026) whose stage was manual in the file, switched
+One of them holds only for some versions of Project: that a manually scheduled summary's own
+finish limits its subtasks' late dates. The seven real plans that show it were all saved between
+December 2016 and July 2017. The five with manual summaries saved in October and November 2016 and
+the one saved in April 2026 match exactly without it. G-001 to G-004 show no limit, and neither do
+12 small probes (Project 16.0.20625, 24 December 2026) whose stage was manual in the file, switched
 to manual, switched back and forth, given a longer duration, overrun by a subtask, typed in from
-nothing, or saved as `.mpp` and opened again. Whatever limits those subtasks in the private
-plans is something else in them, so their late dates and slack have to be compared again.
+nothing, or saved as `.mpp` and opened again. PlanEngine calculates as Project does now, so the late
+dates saved in a 2017 plan can change when it is recalculated, as they do in Project today.
 
 ### 3.17 A cost resource's amount does not follow the duration (24 December 2026)
 
@@ -529,6 +531,34 @@ depend on the amount of work done on the task that they are assigned to"
 Why the macro's two results differ is not known. The new results replace them in
 the answer key; nothing but the amounts and the totals that include them changed.
 `setDuration` leaves the amount alone (SPEC 5.6).
+
+### 3.18 Run 3: 100 random plans and 134 small questions (24 December 2026)
+
+`Tools/conformance/run_project.ps1` ran every case in Project 16.0.20625, stopping and restarting it
+when a plan hung. H-012 is the only one that did, twice, at levelling: it has no result.
+
+Project's import changes some plans before anything is calculated (it moves manual tasks with people
+on them, and resets units and fixed durations). The script puts back what it can and saves the plan
+as it stood before the edits. `Conformance/opened/` holds those plans, without their timephased data,
+and a case with one starts from it, so that both programs calculate the same plan.
+
+`Conformance/probes/` holds the small plans: PS late dates and slack, PP progress, PM manual
+summaries and plans scheduled from their finish, PL levelling, PC cost resources. Each asks one
+question whose possible answers were written down before Project gave its own. PM-09 is left out: it
+is typed in from nothing, which the comparison can't repeat.
+
+The rules found from H-001 to H-022 and the probes were scored on H-023 to H-100 before anyone
+working on them had seen those results:
+
+| 78 unseen plans | Before | After |
+|---|---|---|
+| Tasks with the right start and finish | 85.1% | 87.6% |
+| Tasks with the right dates and slack | 68.0% | 77.2% |
+| The 58 without levelling: dates | 90.3% | 92.9% |
+| The 58 without levelling: dates and slack | 74.4% | 83.6% |
+| Values that differ | 4,083 | 2,983 |
+
+These plans are now known, so the next such measurement needs new ones.
 
 ## 4. Fields compared and tolerances
 
