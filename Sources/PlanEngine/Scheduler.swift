@@ -703,7 +703,8 @@ struct SchedulingRun: ~Copyable {
 
         if !isSummary[task] && item.isManual {
             var es = item.manualStart ?? item.start
-            var ef = item.manualFinish.map { max(es, $0) } ?? finish(of: task, from: es)
+            var ef = item.manualFinish.map { max(es, $0) } ?? (item.splits.isEmpty && !item.duration.isElapsed
+                ? taskClock[task].base.finishOfManual(from: es, minutes: minutes(task)) : finish(of: task, from: es))
             if let actual = item.actualStart, actual != es {
                 es = actual
                 ef = finish(of: task, from: actual)

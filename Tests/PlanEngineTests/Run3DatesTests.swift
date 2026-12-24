@@ -287,6 +287,21 @@ final class Run3DatesTests: XCTestCase {
         }
     }
 
+    /// DF-08, H-019 Task 20: the day off a manual task was put on counts as a working day.
+    func testAManualTaskWorksOnTheDayOffItStartsOn() {
+        for (start, days, finish) in [(at(7, 8), 2.0, at(9, 17)), (at(8, 13), 1.0, at(9, 12)), (at(7, 8), 0.5, at(7, 12)), (at(6, 8), 2.0, at(9, 17))] {
+            var job = 0
+            var p = plan { p in
+                job = p.add("Job", 4)
+                p.setManual(job, true)
+                p.setManualStart(job, start)
+            }
+            p.setDuration(job, .days(days))
+            XCTAssertEqual(p.t(job).start, start)
+            XCTAssertEqual(p.t(job).finish, finish)
+        }
+    }
+
     /// PM-31: from the finish, a summary starts where its late subtask was put, also when that follows nothing
     /// itself. H-069 Task 2 (dates win, so Visit stays): put before the summary's link allows, it counts early.
     func testASummaryFromTheFinishCountsALateSubtaskWhereItWasPut() {

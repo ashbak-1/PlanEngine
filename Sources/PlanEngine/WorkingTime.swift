@@ -163,6 +163,19 @@ public final class WorkingTime {
 
     // MARK: Moving through working time
 
+    /// When a manually scheduled task of this length finishes. The day it was put on counts as a working day,
+    /// with the hours of the next one, also when it is a day off (DF-08, H-019 Task 20; SPEC 6.9).
+    func finishOfManual(from start: WallTime, minutes: Int) -> WallTime {
+        guard !isElapsed, minutes > 0, schedule(onDay: start.dayIndex).intervals.isEmpty else { return addWorking(start, minutes) }
+        var left = minutes
+        for interval in schedule(onDay: nextWorkingStart(start).dayIndex).intervals where interval.end > start.minuteOfDay {
+            let from = max(interval.start, start.minuteOfDay)
+            if left <= interval.end - from { return WallTime(day: start.dayIndex, minuteOfDay: from + left) }
+            left -= interval.end - from
+        }
+        return addWorking(start, left)
+    }
+
     /// `t` if it is inside working time and not at the end of an interval,
     /// otherwise the start of the next working interval.
     public func nextWorkingStart(_ t: WallTime) -> WallTime {

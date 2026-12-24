@@ -214,7 +214,7 @@ final class ClockFactory {
         let start = task.isManual ? task.manualStart ?? task.start : task.start
         let finish: WallTime
         if task.isManual {
-            finish = base(task).addWorking(start, task.duration.minutes)
+            finish = base(task).finishOfManual(from: start, minutes: task.duration.minutes)
         } else {
             guard clocks.contains(where: { $0 !== clocks[0] }), people.allSatisfy({ $0.isFlat && $0.overtimeWork == 0 && $0.delay + $0.levelingDelay == 0 }) else { return nil }
             finish = ClockFactory.finish(of: clocks, from: start, minutes: task.duration.minutes)

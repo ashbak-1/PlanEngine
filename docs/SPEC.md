@@ -785,7 +785,11 @@ PM-06), and a duration set on it moves the finish it was given (PM-02, PM-05, PM
 
 A manual task keeps the start it was given (`manualStart`) whatever its links
 and constraints say; its finish is the one it was given with it (`manualFinish`), or that start plus its duration on its calendars (6.6)
-when it was given none or its duration has been edited since. Its successors are scheduled from it as usual, and its late
+when it was given none or its duration has been edited since. The day it starts on counts as a working day even when
+it is a day off, with the hours of its calendar's next working day (DF-08: 44 hours from Friday 6 March 08:00 on a Monday to
+Thursday calendar end on Monday 16 March 12:30, 4 hours the same Friday; H-019 Task 20, and all 12 such tasks as
+Project saved them, H-008 Task 12 to H-094 Task 23). [open] Project then shows a longer duration for some of them
+(DF-08: 51 hours for 44; H-041 Task 1: 87 for 80), not for others (H-032 Task 5, H-063 Task 32). Its successors are scheduled from it as usual, and its late
 dates and slack are otherwise calculated as for any task.
 Actual dates override as in 6.5. A task switched to manual keeps its current
 start; switched back to automatic it is scheduled normally again.
