@@ -65,6 +65,7 @@ struct FinishLevellingRun: ~Copyable {
 
     /// Of two tasks the one stays that would have less slack left after going before the other
     /// (PL-53 to PL-56); alike, the one that starts earlier, has the lower priority or the lower row.
+    /// A task that has moved is compared again where it is now, with the slack it had before (PL-40, PL-41).
     private mutating func rankTasks() {
         rank = project.tasks.indices.map { place(of: $0, from: project.tasks[$0].start, to: project.tasks[$0].finish) }
     }

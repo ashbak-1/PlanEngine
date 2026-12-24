@@ -1615,10 +1615,9 @@ struct SchedulingRun: ~Copyable {
             && (clock.lengths != nil || clock.parts.contains { $0 !== clock.parts[0] })
     }
 
-    /// A late As Soon As Possible task with a deadline and links of its own, which nothing follows, stays at its
-    /// early dates (SPEC 6.11).
+    /// A late As Soon As Possible or Start No Earlier Than task with a deadline and links of its own, which nothing
+    /// follows, stays at its early dates, whatever the deadline (SPEC 6.11 point 6; FN-35 to FN-38, H-069 Task 31).
     private func keepsEarlyDates(_ task: Int) -> Bool {
-        // One with a Start No Earlier Than date does so for a deadline before the plan's finish (FN-01 to FN-04, H-069 Task 31; not H-052 Task 28).
         guard facts[task].deadline != nil, facts[task].constraint.kind == .asSoonAsPossible || facts[task].constraint.kind == .startNoEarlierThan else { return false }
         return outgoing[task].allSatisfy(ignoredLinks.contains)
             && incoming[task].contains {
@@ -1692,10 +1691,9 @@ struct SchedulingRun: ~Copyable {
         }
     }
 
-    /// Whether a summary counts this subtask with its early dates: it is As Soon As Possible, was put
-    /// before the start that an FS or SS link, its own or on a summary above it, allows from where the
-    /// other task was put, and either something that follows it still fits or the other task was itself put
-    /// or counted early (SPEC 6.11).
+    /// Whether a summary counts this subtask with its early dates: it is As Soon As Possible, was put late, and
+    /// either could stay early (`staysEarly`) or lies before the start that an FS or SS link, its own or on a summary
+    /// above it, allows from another task that was itself put or counted early (SPEC 6.11 point 7).
     private func countsEarly(_ task: Int, _ early: [Bool]) -> Bool {
         guard !isSummary[task], facts[task].constraint.kind == .asSoonAsPossible, facts[task].actualStart == nil,
               !facts[task].isManual, !isInactive[task], scheduledStart[task] < earlyStart[task] else { return false }
