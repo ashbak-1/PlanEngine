@@ -1060,7 +1060,7 @@ struct SchedulingRun: ~Copyable {
         }
         let multiple = project.multipleCriticalPaths && project.scheduleFromStart
         let fromFinish = !project.scheduleFromStart && !placingFromFinish
-        if fromFinish && !project.honorConstraints && !isPartial { hasRoom = Array(repeating: false, count: count) }
+        if fromFinish && !isPartial { hasRoom = Array(repeating: false, count: count) }
         for node in order.reversed() {
             if isPartial && !stale[node] { continue }
             let isTask = node < count && !isSummary[node]
@@ -1071,7 +1071,7 @@ struct SchedulingRun: ~Copyable {
                     placeFromFinish(node)
                     if !hasRoom.isEmpty {
                         let had = hasRoom[node]
-                        hasRoom[node] = isOpen(node) && (lateStart[node] > earlyStart[node] || leadsToRoom(node))
+                        hasRoom[node] = hasRoom(node)
                         changed = changed || had != hasRoom[node]
                     }
                 }
@@ -1126,7 +1126,7 @@ struct SchedulingRun: ~Copyable {
             let givesWay = fromFinish && node < count && item.constraint.kind != .asSoonAsPossible
             // Where links win, a dated one goes to where its As Soon As Possible successors need it, wherever they
             // were put, unless one of them has room or leads to one that has (SPEC 6.11).
-            let needed = givesWay && !hasRoom.isEmpty && item.constraint.date != nil && item.actualStart == nil
+            let needed = givesWay && !project.honorConstraints && item.constraint.date != nil && item.actualStart == nil
                 && item.constraint.kind != .startNoLaterThan && item.constraint.kind != .finishNoLaterThan
             let staysPut = needed && leadsToRoom(task)
             let fixed = givesWay && project.honorConstraints && (item.constraint.kind == .mustStartOn || item.constraint.kind == .mustFinishOn)
@@ -1503,6 +1503,15 @@ struct SchedulingRun: ~Copyable {
         return link.type.toFinish ? limit >= earlyFinish[succ] : normalizedStart(of: succ, limit) >= earlyStart[succ]
     }
 
+    /// Whether a task still to start, without a date it must be on, can stay at its early dates, or leads to one that can.
+    private func hasRoom(_ node: Int) -> Bool {
+        let item = facts[node]
+        guard item.constraint.kind != .mustStartOn && item.constraint.kind != .mustFinishOn && item.actualStart == nil
+                && item.actualFinish == nil && !item.isManual && !isInactive[node] else { return false }
+        if lateStart[node] >= earlyStart[node] { return true }
+        return item.constraint.kind == .asSoonAsPossible ? leadsToRoom(node) : item.constraint.kind == .startNoEarlierThan && keepsEarlyDates(node)
+    }
+
     /// Whether an As Soon As Possible successor of the task has room, itself or through its own successors.
     private func leadsToRoom(_ task: Int) -> Bool {
         outgoing[task].contains { !ignoredLinks.contains($0) && links[$0].succ < count && !isSummary[links[$0].succ] && hasRoom[links[$0].succ] }
@@ -1601,6 +1610,7 @@ struct SchedulingRun: ~Copyable {
     private func countsEarly(_ task: Int, _ early: [Bool]) -> Bool {
         guard !isSummary[task], facts[task].constraint.kind == .asSoonAsPossible, facts[task].actualStart == nil,
               !facts[task].isManual, !isInactive[task], scheduledStart[task] < earlyStart[task] else { return false }
+        if leadsToRoom(task) { return true }
         var above: Int? = task
         while let row = above {
             for index in incoming[row] where !ignoredLinks.contains(index) {
@@ -1609,7 +1619,7 @@ struct SchedulingRun: ~Copyable {
                 // An SS link from a summary doesn't (DF-07).
                 if entry.link.type == .startToStart && isSummary[entry.pred] { continue }
                 let limit = linkLimit(entry.link, from: entry.pred, to: row, start: scheduledStart[entry.pred], finish: startedFinish[entry.pred] == nil ? scheduledFinish[entry.pred] : earlyFinish[entry.pred])
-                if scheduledStart[task] < limit && (early[entry.pred] || wasPutEarly(entry.pred) || followerFits(task)) { return true }
+                if scheduledStart[task] < limit && (early[entry.pred] || wasPutEarly(entry.pred)) { return true }
             }
             above = parent[row]
         }
