@@ -1209,7 +1209,9 @@ struct SchedulingRun: ~Copyable {
                 if lateEnd < earlyFinish[task] { lateEnd = earlyFinish[task] }
                 if lateBegin < earlyStart[task] { lateBegin = earlyStart[task] }
             }
-            if started { lateBegin = earlyStart[task] }
+            // A started manual one has the late start its duration gives, no earlier than its own
+            // (PP-08, PP-21, PP-25, H-046 Task 26, H-049 Task 4, H-067 Task 27, H-091 Task 14).
+            if started && !(item.isManual && project.scheduleFromStart) { lateBegin = earlyStart[task] }
             lateStart[task] = lateBegin
             lateFinish[task] = lateEnd
         }
@@ -1408,7 +1410,12 @@ struct SchedulingRun: ~Copyable {
                 if scheduled != (people == 0) { continue }
                 let resource = resourceOf[index].map { project.resources[$0] }
                 let clock = scheduled ? clocks.clock(for: assignment, of: item) : clocks.base(item)
-                if scheduled && item.type == .fixedDuration {
+                if scheduled && item.isManual && assignment.delay + assignment.levelingDelay <= 0 {
+                    // People on a manually scheduled task are on it from its start to its finish, as given:
+                    // on a Saturday too, and whatever their work comes to (H-008 Task 12, H-045 Tasks 16 and 26).
+                    project.assignments[index].start = earlyStart[task]
+                    project.assignments[index].finish = earlyFinish[task]
+                } else if scheduled && item.type == .fixedDuration {
                     // A fixed-duration task keeps its dates on its own calendar; the
                     // assignment works inside them on the resource's, and its work is
                     // what the resource can do there (R-004, R-011: a day of leave
