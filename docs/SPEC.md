@@ -1126,8 +1126,8 @@ those that give Project's results in the L, V and PL families and the random pla
 11. *Priority, standard*: priority first (PL-19), then the same (PL-31, PL-32, PL-64, PL-65).
     A constraint does not go first by itself: No Earlier Than and No Later Than tasks lose
     where their sum is larger (PL-31, PL-32).
-12. *ID only*: a task under way since an earlier day (PL-17 Ben, Dee and Eve: on its first day
-    it gives way); one with a latest date (Start or Finish No Later Than, Must Start or Finish
+12. *ID only*: with splitting off, a task under way since an earlier day (PL-17 Ben, Dee and Eve: on
+    its first day it gives way; PL-88: with splitting on it doesn't count); one with a latest date (Start or Finish No Later Than, Must Start or Finish
     On) (PL-01); the higher row (V-011).
 
 **Where it goes**
@@ -1145,7 +1145,8 @@ those that give Project's results in the L, V and PL families and the random pla
     H-027 Task 24).
 15. With *Leveling can create splits*, a task that has work before the clash stops there and
     goes on at that moment (PL-12 Ann and Ben, H-009 Task 13, H-046 Task 16), also what is left of a
-    task under way and a manually scheduled one (PL-25). One that clashes at its start is delayed
+    task under way and a manually scheduled one (PL-25). It also stops for what is done of a task that
+    ranks worse, which stays where it is (PL-88, H-151 Task 8). One that clashes at its start is delayed
     whole (PL-12 Cai, H-046 Task 32). A task of fixed duration is never split: it goes past the
     other's finish (H-057 Task 19, probably H-046 Task 27).
 

@@ -250,4 +250,21 @@ final class Run3LevelTests: XCTestCase {
             XCTAssertEqual(p.t(b).start, at(priority == 1000 ? 2 : 4, 8))
         }
     }
+
+    /// PL-88: with splitting on, a task higher up goes round what is done of one under way, and what is left of that waits.
+    func testIDOrderWithSplittingGoesRoundDoneWork() {
+        var a = 0, b = 0
+        var p = pats { p in
+            a = p.add("A", 3); b = p.add("B", 2)
+            p.edit(b) { $0.constraint = Constraint(.startNoEarlierThan, date: at(3, 8)) }
+            return [a, b]
+        }
+        p.edit(b) { $0.actualStart = $0.start; $0.percentComplete = 25 }
+        p.reschedule()
+        p.levelResources(LevelingOptions(order: .idOnly, splitsTasks: true))
+        XCTAssertEqual(p.t(a).start, at(2, 8))
+        XCTAssertEqual(p.t(a).finish, at(5, 12))
+        XCTAssertEqual(p.t(b).start, at(3, 8))
+        XCTAssertEqual(p.t(b).finish, at(6, 17))
+    }
 }

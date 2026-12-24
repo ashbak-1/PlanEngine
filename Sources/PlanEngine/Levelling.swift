@@ -259,9 +259,11 @@ struct LevellingRun: ~Copyable {
     private func goesFirst(_ a: Int, _ b: Int, onDay day: Int) -> Bool {
         let one = keys[a], two = keys[b]
         if options.order == .idOnly {
-            // What began on an earlier day goes on, whatever is higher up the list or has a date (PL-17).
-            let held = holdsPlace(a, day)
-            if held != holdsPlace(b, day) { return held }
+            // With splitting off, what began on an earlier day goes on, whatever is higher up the list or has a date (PL-17, PL-88).
+            if !options.splitsTasks {
+                let held = holdsPlace(a, day)
+                if held != holdsPlace(b, day) { return held }
+            }
             return one.group != two.group ? one.group < two.group : a < b
         }
         if one.group != two.group { return one.group < two.group }
@@ -516,8 +518,15 @@ struct LevellingRun: ~Copyable {
         var out: [(from: WallTime, to: WallTime, through: WallTime, units: Double)] = []
         for other in on where other != row {
             let rival = taskOf[other]
-            guard !schedule.facts[rival].isFinished, alwaysCounts[rival] || goesFirst(rival, task, onDay: day) else { continue }
+            guard !schedule.facts[rival].isFinished else { continue }
             let booking = bookings[other]!
+            if !alwaysCounts[rival], !goesFirst(rival, task, onDay: day) {
+                // What is done of it stays where it is, and one that can be split goes round it (PL-88).
+                if splits(task), let rest = restStart(rival) {
+                    for part in booking.parts(onDay: day) where part.from < rest { out.append((part.from, min(part.to, rest), min(part.to, rest), booking.units)) }
+                }
+                continue
+            }
             guard booking.finish > WallTime(day: day), let (from, to) = booking.span(onDay: day) else { continue }
             if splits(task) {
                 // One that can be split uses the breaks in it (PL-44).
