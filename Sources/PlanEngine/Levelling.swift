@@ -616,10 +616,17 @@ struct LevellingRun: ~Copyable {
         let isFixedDuration = schedule.facts[task].isFixedDuration
         var booking = bookings[row]!
         let start = schedule.earlyStart[task], clock = booking.clock
+        var splits = schedule.splits(of: task)
         if scheduled[row], let placed = schedule.taskClock[task].placed(from: start) {
             let part = schedule.assignmentsOf[task].filter { scheduled[$0] }.firstIndex(of: row)!
-            booking.start = placed.assignments[part].start
-            booking.finish = placed.assignments[part].finish
+            let own = placed.assignments[part], times = schedule.taskClock[task]
+            booking.start = own.start
+            booking.finish = own.finish
+            if let underWay = times.underWay {
+                // Each person stops for their own time in the stop, which their calendars make different (H-082 Task 13).
+                let resume = times.resume(after: times.progress(from: start, done: underWay.done), stop: underWay.stop)
+                splits = [TaskSplit(offset: own.done, length: max(0, clock.workingMinutes(from: own.start, to: resume) - own.done))]
+            }
         } else {
             let gaps = schedule.span(task) - schedule.minutes(task) - (isFixedDuration ? 0 : firstGaps[task])
             booking.start = clock.nextWorkingStart(start)
@@ -631,7 +638,6 @@ struct LevellingRun: ~Copyable {
                 booking.finish = max(booking.start, keepsWork[row] ? min(end, booking.finish) : end)
             }
         }
-        let splits = schedule.splits(of: task)
         booking.profile = project.assignments[row].isFlat && splits.isEmpty ? nil
             : WorkProfile(clock: clock, start: booking.start, finish: booking.finish, shape: project.assignments[row].shape, splits: splits)
         bookings[row] = booking
