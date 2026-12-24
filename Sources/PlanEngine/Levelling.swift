@@ -135,6 +135,8 @@ struct LevellingRun: ~Copyable {
     /// The days a task was found unable to leave.
     private struct Stay: Hashable { var task, person, day: Int }
     private var stays = Set<Stay>()
+    /// People already reported as having a day levelling cannot fix.
+    private var overloaded = Set<Int>()
     /// How often each task has moved; a plan that cannot be levelled stops there.
     private var moves: [Int]
 
@@ -325,11 +327,11 @@ struct LevellingRun: ~Copyable {
             if work > 0.01 { on.append(row); total += work }
         }
         let room = units * Double(schedule.clocks.calendar(resource.calendarUID).minutes(onDay: day))
+        guard total > room + 0.5 else { return nil }
         // Someone's only task that day has nothing to give way to, unless it is a day off (H-026 Task 30).
-        guard total > room + 0.5, on.count > 1 || room == 0 else { return nil }
-        var left = on.filter { row in
+        var left = on.count == 1 && room > 0 ? [] : on.filter { row in
             let task = taskOf[row]
-            guard !fixed[task], moves[task] < 50 + 2 * rowsOfPerson[person].count, !stays.contains(Stay(task: task, person: person, day: day)) else { return false }
+            guard !fixed[task], moves[task] < mostMoves(person), !stays.contains(Stay(task: task, person: person, day: day)) else { return false }
             // What is done of a task stays where it is.
             guard let rest = restStart(task) else { return true }
             return bookings[row]!.finish > rest && rest < WallTime(day: day + 1)
@@ -341,9 +343,13 @@ struct LevellingRun: ~Copyable {
             stays.insert(Stay(task: task, person: person, day: day))
             left.removeAll { $0 == row }
         }
-        report.unresolved.append("\(resource.name) has more work on \(WallTime(day: day).iso8601.prefix(10)) than the day holds, and no task that can move.")
+        guard overloaded.insert(person).inserted else { return nil }
+        report.unresolved.append("\(resource.name) has more work on \(WallTime(day: day).iso8601.prefix(10)) than the day holds, and no task that can move away.")
         return nil
     }
+
+    /// Every move takes a task past another's work, so a plan that can be levelled needs far fewer.
+    private func mostMoves(_ person: Int) -> Int { 50 + 2 * rowsOfPerson[person].count }
 
     /// A manually scheduled task that starts on a day off its people have moves to their next
     /// working day (H-002 Task 9, H-009 Task 11).
