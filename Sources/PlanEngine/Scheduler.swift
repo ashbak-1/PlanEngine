@@ -759,6 +759,11 @@ struct SchedulingRun: ~Copyable {
                     spanStart = min(spanStart, stays(kid) ? earlyStart[kid] : lateStart[kid])
                     spanFinish = max(spanFinish, stays(kid) ? earlyFinish[kid] : shownLateFinish(kid))
                 }
+                // A manually scheduled summary counts with its own dates too, as it does going forwards.
+                for kid in kids where project.scheduleFromStart && isSummary[kid] && facts[kid].isManual {
+                    if let own = facts[kid].manualStart { spanStart = min(spanStart, own) }
+                    if let own = facts[kid].manualFinish { spanFinish = max(spanFinish, own) }
+                }
                 lateStart[node] = spanStart
                 lateFinish[node] = spanFinish
                 if hasInactive { shadowLate[node] = children[node].compactMap { shadowLate[$0] }.min() }
@@ -1219,6 +1224,13 @@ struct SchedulingRun: ~Copyable {
             project.tasks[task].freeSlack = max(0, min(summaryFree ?? summarySlack, summarySlack))
             let span = calendarTime.workingMinutes(from: earlyStart[task], to: earlyFinish[task])
             project.tasks[task].duration = PlanDuration(minutes: max(0, span), unit: .days)
+            if facts[task].isManual {
+                // It shows the dates it was given and the length of its subtasks' span (G-001 to G-004).
+                // Setting its duration cleared the finish.
+                project.tasks[task].manualFinish = facts[task].manualFinish
+                if let given = facts[task].manualStart { project.tasks[task].start = given; project.tasks[task].earlyStart = given }
+                if let given = facts[task].manualFinish { project.tasks[task].finish = given; project.tasks[task].earlyFinish = given }
+            }
             // From its subtasks at every level, by their durations (X-016 Task 6: 22%, where
             // the summaries below it would give 12).
             let leaves = leafTasks(under: task)

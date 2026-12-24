@@ -649,7 +649,8 @@ LF = project finish. In reverse topological order:
 - A summary gate's late dates are its children's earliest LS and latest LF,
   used for links into the summary. A started child counts with the late finish it is
   shown with, no earlier than its actual start plus its duration (H-011 Task 10, H-014 Task 6,
-  H-004 Task 30: slack 0 above a subtask 1,176 hours late). A manual subtask counts by its own dates (real plans; G-004).
+  H-004 Task 30: slack 0 above a subtask 1,176 hours late). A manual subtask counts by its own dates (real plans; G-004), and a
+  manual summary by the dates it was given as well as its late ones (G-004 Programme).
 - Constraints and deadlines (6.4).
 - LS = the earlier of (LF − d) and the start ceiling, with
   LF recomputed as LS + d.
@@ -693,10 +694,14 @@ In a plan scheduled from its start, a manual task is never late: its late dates 
 earlier than its own (real plans), and its slack is the slack at its finish, since its start
 need not be in working time.
 
-A manually scheduled **summary** shows its subtasks' span as its dates, and the dates it was
-given beside them. Its late start is no earlier than the start it was given, its late finish no
-earlier than the finish it was given, and its slack is counted from those given dates. It is
-never critical when its subtasks go beyond them (real plans; G-001 to G-004).
+A manually scheduled **summary** shows the dates it was given as its start, finish and early
+dates, and the length of its subtasks' span as its duration (G-001 to G-004). Project XML has
+those dates in `Start`, `Finish`, `EarlyStart` and `EarlyFinish`; `ManualDuration` is the working
+time between them. An `.mpp` file has the subtasks' span as start and finish instead, with the
+given dates as the early and manual ones (Project's own G-001 to G-004). Its late start is no
+earlier than the start it was given, its late finish no earlier than the finish it was given,
+and its slack is counted from those given dates. It is never critical when its subtasks go
+beyond them (real plans; G-001 to G-004).
 
 A manual task keeps the start it was given (`manualStart`) whatever its links
 and constraints say; its finish is the one it was given with it (`manualFinish`), or that start plus its duration on its calendars (6.6)

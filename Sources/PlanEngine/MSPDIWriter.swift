@@ -196,7 +196,9 @@ public enum MSPDIWriter {
         let numbers = project.outlineNumbers()
         var out = [summary]
         for (index, task) in project.tasks.enumerated() {
-            out.append(self.task(task, id: index + 1, outlineNumber: numbers[index], sizes: sizes))
+            // A summary task's duration is its subtasks'; the one a manual one was given is its dates'.
+            let given = task.isSummary && task.isManual ? task.manualStart.flatMap { start in task.manualFinish.map { calendarTime.workingMinutes(from: start, to: $0) } } : nil
+            out.append(self.task(task, id: index + 1, outlineNumber: numbers[index], sizes: sizes, manualMinutes: given))
         }
         return out
     }
@@ -212,7 +214,7 @@ public enum MSPDIWriter {
         return total > 0 ? Int(rounding: weighted / total) : 0
     }
 
-    static func task(_ task: PlanTask, id: Int, outlineNumber: String, sizes: UnitSizes) -> XMLItem {
+    static func task(_ task: PlanTask, id: Int, outlineNumber: String, sizes: UnitSizes, manualMinutes: Int? = nil) -> XMLItem {
         let duration = task.duration
         let actual = Int(rounding: Double(duration.minutes) * Double(task.percentComplete) / 100)
         var owned: [XMLItem] = [
@@ -291,7 +293,7 @@ public enum MSPDIWriter {
             if !task.isSummary, task.manualStart == nil, task.manualFinish == nil { owned.removeAll { $0.name == "Finish" } }
             if let start = task.manualStart { kept.set("ManualStart", start.iso8601, in: .task) }
             if let finish = task.manualFinish { kept.set("ManualFinish", finish.iso8601, in: .task) }
-            if task.manualStart != nil { kept.set("ManualDuration", XSDDuration.text(minutes: duration.minutes), in: .task) }
+            if task.manualStart != nil { kept.set("ManualDuration", XSDDuration.text(minutes: manualMinutes ?? duration.minutes), in: .task) }
         }
         return XMLItem("Task", children: SchemaOrder.merge(owned, kept, order: MSPDISchema.taskOrder))
     }

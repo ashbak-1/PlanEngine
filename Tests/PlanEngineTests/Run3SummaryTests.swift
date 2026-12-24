@@ -22,4 +22,29 @@ final class Run3SummaryTests: XCTestCase {
         XCTAssertEqual(p.t(phase).lateFinish, at(13, 17))
         XCTAssertEqual(p.t(phase).totalSlack, 0)
     }
+
+    /// G-001 to G-004: a manual summary shows the dates it was given, with its subtasks' length,
+    /// and the summary above it counts it with those dates, late ones included.
+    func testAManualSummaryShowsTheDatesItWasGiven() {
+        var programme = 0, stage = 0
+        var p = plan { p in
+            programme = p.add("Programme", 1)
+            stage = p.add("Stage", 8, level: 2)
+            p.edit(stage) { $0.isManual = true; $0.manualStart = at(2, 8); $0.manualFinish = at(11, 17) }
+            p.add("Draft", 3, level: 3)
+            p.add("Outside", 15)
+        }
+        for _ in 0..<2 {
+            XCTAssertEqual(p.t(stage).start, at(2, 8))
+            XCTAssertEqual(p.t(stage).finish, at(11, 17))
+            XCTAssertEqual(p.t(stage).earlyFinish, at(11, 17))
+            XCTAssertEqual(p.t(stage).duration.minutes, 3 * 480)
+            XCTAssertEqual(p.t(programme).finish, at(11, 17))
+            XCTAssertEqual(p.t(programme).lateStart, at(2, 8))
+            XCTAssertEqual(p.t(programme).totalSlack, 0)
+            p.reschedule() // It still has the finish it was given.
+        }
+        let saved = String(decoding: MSPDIWriter.data(p), as: UTF8.self)
+        XCTAssertTrue(saved.contains("<ManualDuration>PT64H0M0S</ManualDuration>"), "8 days, as given")
+    }
 }
