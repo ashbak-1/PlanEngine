@@ -49,7 +49,6 @@ struct FinishLevellingRun: ~Copyable {
             // One that is As Soon As Possible is not where the finish puts it, and one under way stays (PL-40 Fay, PL-57 Hal).
             fixed[task] = item.isFinished || item.actualStart != nil || item.isManual || item.priority >= 1000 || item.duration.isElapsed
                 || item.duration.minutes == 0 || item.constraint.kind == .asSoonAsPossible
-                || item.constraint.kind == .mustStartOn || item.constraint.kind == .mustFinishOn
             for row in schedule.assignmentsOf[task] {
                 guard project.assignments[row].units > 0, let person = schedule.resourceOf[row], project.resources[person].type == .work else { continue }
                 let booking = schedule.clocks.booking(project.assignments[row], of: item)

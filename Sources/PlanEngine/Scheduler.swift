@@ -1003,11 +1003,15 @@ struct SchedulingRun: ~Copyable {
     /// Where a task's links see it: a manually scheduled summary has the dates it was given, whatever
     /// its subtasks' (PM-30, PM-41).
     func startForLinks(_ task: Int) -> WallTime {
-        isSummary[task] && facts[task].isManual && project.scheduleFromStart ? facts[task].manualStart ?? earlyStart[task] : earlyStart[task]
+        if delays[task].minutes < 0 && !isSummary[task] { return earlyStart[task].adding(minutes: -delays[task].minutes) }
+        return isSummary[task] && facts[task].isManual && project.scheduleFromStart ? facts[task].manualStart ?? earlyStart[task] : earlyStart[task]
     }
 
     func finishForLinks(_ task: Int) -> WallTime {
-        isSummary[task] && facts[task].isManual && project.scheduleFromStart ? facts[task].manualFinish ?? earlyFinish[task] : earlyFinish[task]
+        // Levelling from the finish leaves the task's early dates, but what follows it waits for the delay too
+        // (PL-53 to PL-56: two days earlier, and its follower's early start two days later).
+        if delays[task].minutes < 0 && !isSummary[task] { return earlyFinish[task].adding(minutes: -delays[task].minutes) }
+        return isSummary[task] && facts[task].isManual && project.scheduleFromStart ? facts[task].manualFinish ?? earlyFinish[task] : earlyFinish[task]
     }
 
     /// Where an inactive task's successors see it: zero-length, placed by its links
@@ -1503,6 +1507,8 @@ struct SchedulingRun: ~Copyable {
             // Levelling moved it earlier, by so much time before its finish (PL-40, PL-53).
             scheduledStart[task] = start(of: task, toFinishAt: scheduledFinish[task].adding(minutes: delays[task].minutes))
             scheduledFinish[task] = finish(of: task, from: scheduledStart[task])
+            // That is its late start then; its late finish stays the one it had (PL-40, PL-41, PL-53 to PL-58).
+            lateStart[task] = scheduledStart[task]
         }
     }
 
@@ -1752,6 +1758,8 @@ struct SchedulingRun: ~Copyable {
             if !project.scheduleFromStart {
                 // Nor can it move past its own late finish (S-013 Task B).
                 free = min(free ?? total, time.workingMinutes(from: earlyFinish[task], to: max(earlyFinish[task], lateFinish[task])))
+                // One that levelling moved earlier starts at its late start and has none left (PL-53 to PL-58).
+                if delays[task].minutes < 0 { free = 0 }
             }
             let finished = item.isFinished
             project.tasks[task].totalSlack = finished ? 0 : total
