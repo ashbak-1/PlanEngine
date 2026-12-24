@@ -14,11 +14,13 @@ struct TaskClock {
     /// The task's duration, and with its splits, that `lengths` stand for.
     var nominal = 0
     var gaps = 0
+    /// On a fixed-duration task, the calendars of the people on it that are not its own.
+    var people: [WorkingTime] = []
     /// How long each assignment waits after the task starts, when any does.
     var waits: [Int]? = nil
     /// The people on a fixed-duration task whose work was set before, and how long it takes them:
     /// the task lasts at least until they are done when it moves (SPEC 6.13).
-    var people: [(clock: WorkingTime, length: Int)]? = nil
+    var keptWork: [(clock: WorkingTime, length: Int)]? = nil
 
     /// From the task's start to the end of assignment `part`'s work.
     func reach(_ part: Int, _ duration: Int) -> Int { length(part, duration) + (waits?[part] ?? 0) }
@@ -188,17 +190,20 @@ final class ClockFactory {
         if task.isManual { return TaskClock(parts: [base], base: base) }
         // A fixed-duration task's dates are on its own calendar; its assignments fit
         // inside them (R-004, R-011).
+        let scheduled = assignments.filter { isScheduled($0, of: task) }
         if task.type == .fixedDuration {
             var clock = TaskClock(parts: [base], base: base)
-            if project.scheduleFromStart, !task.isFinished {
-                for assignment in assignments where keepsWork(assignment, of: task) && isScheduled(assignment, of: task) {
-                    let own = self.clock(for: assignment, of: task)
-                    if own !== base { clock.people = (clock.people ?? []) + [(own, Int(rounding: Double(assignment.work) / assignment.units))] }
+            let moves = project.scheduleFromStart && !task.isFinished
+            for assignment in scheduled {
+                let own = self.clock(for: assignment, of: task)
+                if own === base { continue }
+                if !clock.people.contains(where: { $0 === own }) { clock.people.append(own) }
+                if moves && keepsWork(assignment, of: task) {
+                    clock.keptWork = (clock.keptWork ?? []) + [(own, Int(rounding: Double(assignment.work) / assignment.units))]
                 }
             }
             return clock
         }
-        let scheduled = assignments.filter { isScheduled($0, of: task) }
         if scheduled.isEmpty { return TaskClock(parts: [base], base: base) }
         var clock = TaskClock(parts: scheduled.map { self.clock(for: $0, of: task) }, base: base)
         if scheduled.contains(where: { $0.delay + $0.levelingDelay > 0 }) { clock.waits = scheduled.map { $0.delay + $0.levelingDelay } }
