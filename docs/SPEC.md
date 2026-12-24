@@ -1112,11 +1112,16 @@ those that give Project's results in the L, V and PL families and the random pla
     people, whatever their units (L-003, L-005, L-008, V-003, PL-16; units: L-002, L-010);
     manually scheduled (PL-18); under way, only with splitting off (PL-08, PL-18); then, of two
     tasks, the one that would have less slack left after going behind the other. That is the
-    smaller sum of total slack, start and finish, all in the plan's working time and as they
-    were before levelling (138 of the 139 pairs of PL-31 to PL-39, PL-47 to PL-52 and PL-64;
-    PL-61 for the task types). Alike, the earlier start (L-002, L-007, V-010, PL-02 Dee); the
-    earlier late start; higher priority; the higher row. A deadline and a constraint count only
-    through the slack they leave (PL-02, PL-20, PL-21, PL-31).
+    smaller sum of the late finish before levelling and the start *as it is now*, delays
+    included, in the plan's working time (138 of the 139 pairs of PL-31 to PL-39, PL-47 to PL-52
+    and PL-64, where neither has moved yet; PL-73, PL-79 to PL-81 and PL-83 for tasks that have).
+    Alike, the earlier start now; the earlier start before levelling (L-002, L-007, V-010, PL-02
+    Dee, PL-80 Ida); the earlier late start; higher priority; the higher row. A deadline and a
+    constraint count only through the slack they leave (PL-02, PL-20, PL-21, PL-31).
+    Where *nothing follows either task*, a delay counts for more than slack: one that has not
+    been moved goes before one that has (PL-59, PL-67, PL-74 to PL-77); of two that have, the one
+    that starts first now, then the one that started first before levelling (PL-78), then the one
+    with less slack (PL-82). One successor on either of the two is enough for the slack rule (PL-79).
 11. *Priority, standard*: priority first (PL-19), then the same (PL-31, PL-32, PL-64, PL-65).
     A constraint does not go first by itself: No Earlier Than and No Later Than tasks lose
     where their sum is larger (PL-31, PL-32).
@@ -1127,10 +1132,12 @@ those that give Project's results in the L, V and PL families and the random pla
 **Where it goes**
 
 13. To the next moment, from its first work on that day, with room for its units beside the
-    tasks that rank better. Each of those is busy from its first to its last work of a day: a
+    tasks *of that day* that rank better. Whom else it meets where it lands, better or worse, is
+    looked at when that day comes, and by the starts of then (all 390 clashes of PL-48 to PL-50,
+    PL-59 and PL-65 to PL-83). Each of those is busy from its first to its last work of a day: a
     break in it is not used (PL-26, H-057 Task 19, H-006 Task 35), but by a task that can be
     split (PL-44). Priority 1000 tasks always
-    count (PL-12 Ben, PL-26, H-002 Task 26); finished ones and other work that ranks worse but
+    count (PL-12 Ben, PL-26); finished ones and other work that ranks worse but
     cannot move do not (H-007 Task 37).
 14. With room there at once, because what fills the day is work that cannot move, it waits as
     long as the day's work above what it holds takes at its units (PL-16 Eve, H-006 Task 10,
@@ -1141,11 +1148,7 @@ those that give Project's results in the L, V and PL families and the random pla
     whole (PL-12 Cai, H-046 Task 32). A task of fixed duration is never split: it goes past the
     other's finish (H-057 Task 19, probably H-046 Task 27).
 
-Not settled **[verify]**: in Standard and Priority order a task sometimes also passes one that ranks
-below it, where that one starts just where it would land (PL-59 P02, P09, P12; seven clashes of PL-67)
-or has been delayed before without having given way to it (PL-59 P10, P14). It does not in L-002,
-L-007 and the 14 clashes of PL-68, which have no deadlines. No rule found fits all of them.
-Nor is it known how two tasks on calendars of different day lengths compare (PL-51 P02, PL-63).
+Not settled **[verify]**: how two tasks on calendars of different day lengths compare (PL-51 P02, PL-63).
 
 A task's delay is stored in elapsed days from its start before levelling.
 

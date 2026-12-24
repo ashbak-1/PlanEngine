@@ -64,6 +64,28 @@ final class Run3LevelTests: XCTestCase {
         XCTAssertEqual(tasks.map { p.t($0).start }, [at(9, 8), at(5, 8), at(2, 8)])
     }
 
+    /// PL-79: a task that has moved gives way where nothing follows either; else the one with less slack left stays.
+    func testAMovedTaskAndTheOneItMeets() {
+        // W stays, M gives way and would go on where X starts. M has less slack than X.
+        for followed in [false, true] {
+            var w = 0, m = 0, x = 0
+            var p = pats { p in
+                let gate = p.add("Gate", 0)
+                w = p.add("W", 3); m = p.add("M", 2); x = p.add("X", 3)
+                p.edit(w) { $0.deadline = at(4, 17) }
+                p.edit(m) { $0.deadline = at(11, 17) }
+                p.edit(x) { $0.deadline = at(19, 17) }
+                p.addLink(from: gate, to: x, lag: .days(3))
+                if followed { p.addLink(from: m, to: p.add("Next", 1)) }
+                return [w, m, x]
+            }
+            p.levelResources(standard)
+            XCTAssertEqual(p.t(w).start, at(2, 8))
+            XCTAssertEqual(p.t(m).start, followed ? at(5, 8) : at(10, 8))
+            XCTAssertEqual(p.t(x).start, followed ? at(9, 8) : at(5, 8))
+        }
+    }
+
     /// PL-46: within slack a task goes as far as its slack, though the clash stays.
     func testWithinSlackGoesAsFarAsTheSlack() {
         var a = 0, b = 0
