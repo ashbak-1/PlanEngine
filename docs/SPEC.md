@@ -566,10 +566,11 @@ SNET and FNET are floors either way. **Dates win** (on, the default):
 | Constraint | Forward pass | Backward pass |
 |---|---|---|
 | MSO, MFO | on the date as typed, links ignored | late dates are its own (S-002, S-010, S-018) |
-| SNLT, FNLT | no later than the date, links ignored beyond it | LS or LF ≤ date |
+| SNLT, FNLT | no later than the date, links ignored beyond it; a SNLT task's finish links never place it: with nothing else it starts with the plan (PP-14, H-015 Task 11, H-017 Task 23) | LS or LF ≤ date |
 
 Slack then counts from where the links alone would have put the task (X-002 Task 30: 33
-hours late), on the task's own calendar (X-023 Task 23).
+hours late), on the task's own calendar (X-023 Task 23), to its late start or to where it was
+put, whichever is earlier (PP-14).
 
 **Links win** (off):
 

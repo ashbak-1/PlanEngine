@@ -722,6 +722,8 @@ struct SchedulingRun: ~Copyable {
                 es = start(of: task, toFinishAt: date)
                 ef = date
             case .startNoLaterThan:
+                // Its finish links do not place it, only say how late it is (PP-14, H-015 Task 11, H-017 Task 23).
+                if finishFloor != nil { (es, ef) = dates(of: task, startFloor ?? planStart, nil) }
                 let limit = normalizedStart(of: task, date)
                 if es > limit { es = limit; ef = finish(of: task, from: limit) }
             default: // finish no later than
@@ -1200,7 +1202,8 @@ struct SchedulingRun: ~Copyable {
             let started = item.actualStart != nil && item.actualFinish == nil
             // A manual one may start or finish outside working time, so its finish counts too.
             let atFinish = started || item.isManual && project.scheduleFromStart
-            var total = atFinish ? finishSlack : linkedStart[task] != nil ? startSlack : min(startSlack, finishSlack)
+            var total = atFinish ? finishSlack : linkedStart[task] != nil
+                ? min(startSlack, time.workingMinutes(from: slackStart, to: earlyStart[task])) : min(startSlack, finishSlack)
             if started {
                 // Shown no earlier than the actual start plus the duration (K-010: −6 hours of
                 // slack, late finish shown at the early finish).

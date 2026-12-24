@@ -217,4 +217,22 @@ final class Run3ProgressTests: XCTestCase {
         XCTAssertEqual(p.t(visit).duration.minutes, 4 * 480)
         XCTAssertEqual(p.assignments[0].work, 2 * 480)
     }
+
+    /// PP-14: where dates win, finish links do not place a Start No Later Than task.
+    func testFinishLinksDoNotPlaceAStartNoLaterThanTask() {
+        var early = 0, late = 0
+        let p = plan { p in
+            let survey = p.add("Survey", 4)
+            early = p.add("Early", 1, after: [survey])
+            late = p.add("Late", 1, after: [survey])
+            for (task, day) in [(early, 10), (late, 3)] {
+                p.edit(task) {
+                    $0.predecessors[0].type = .finishToFinish
+                    $0.constraint = Constraint(.startNoLaterThan, date: at(day, 8))
+                }
+            }
+        }
+        XCTAssertEqual([p.t(early).start, p.t(late).start], [at(2, 8), at(2, 8)])
+        XCTAssertEqual([p.t(early).totalSlack, p.t(late).totalSlack], [-3 * 480, -3 * 480], "as late as the link says it should start")
+    }
 }
