@@ -1133,6 +1133,15 @@ struct SchedulingRun: ~Copyable {
                 finishCeiling = projectFinish
                 finishLinked = false
             }
+            if fromFinish && !finishLinked && finishCeiling == projectFinish && outgoing[task].contains(where: { index in
+                let entry = links[index]
+                return !ignoredLinks.contains(index) && (isSummary[entry.succ] || facts[entry.succ].actualFinish == nil)
+                    && entry.link.type != .startToStart && (node < count || !entry.link.type.fromStart)
+            }) {
+                // From the finish, one with an FS, FF or SF successor answers to that, also after the plan's finish.
+                finishCeiling = projectFinish.adding(minutes: 100 * 366 * 1440)
+                scheduledCeiling = finishCeiling
+            }
             // Nor does a summary's own deadline or No Later Than date hold its subtasks then (PS-16, PS-27).
             let heldByDates = node < count || !multiple
             if node >= count && heldByDates && !project.honorConstraints, let date = item.constraint.date,
@@ -1180,7 +1189,10 @@ struct SchedulingRun: ~Copyable {
                     : neededFinish.isEmpty ? shownLateFinish(succ) : neededFinish[succ] ?? shownLateFinish(succ)
                 if fromFinish && node >= count {
                     switch entry.link.type {
-                    case .finishToStart: scheduledCeiling = min(scheduledCeiling, time.addWorking(scheduledStart[succ], -lag))
+                    case .finishToStart:
+                        // One that is under way needs it by the time its own progress reaches (H-024 Task 31).
+                        let from = !isSummary[succ] && next.actualStart != nil ? progressPoint(succ) : scheduledStart[succ]
+                        scheduledCeiling = min(scheduledCeiling, time.addWorking(from, -lag))
                     case .finishToFinish: scheduledCeiling = min(scheduledCeiling, time.addWorking(scheduledFinish[succ], -lag))
                     default: break
                     }
@@ -1192,13 +1204,7 @@ struct SchedulingRun: ~Copyable {
                     if !isSummary[succ] && next.actualStart != nil {
                         // A started successor needs its predecessor by the time its own
                         // progress reaches (X-006 Task 3, X-028 Task 17).
-                        if let underWay = taskClock[succ].underWay {
-                            let clock = taskClock[succ]
-                            from = clock.resume(after: clock.progress(from: earlyStart[succ], done: underWay.done), stop: underWay.stop)
-                        } else {
-                            from = finish(of: succ, from: earlyStart[succ], working: reached(succ))
-                        }
-                        from = normalizedStart(of: succ, from)
+                        from = progressPoint(succ)
                         // A started milestone still has until its late finish (run 1: X-002 Task 21, X-014 Task 14).
                         if minutes(succ) == 0 { from = max(lateFinish[succ], earlyFinish[succ]) }
                     } else if !isSummary[succ] && next.levelingDelay.minutes > 0 && !next.isManual {
@@ -1243,7 +1249,7 @@ struct SchedulingRun: ~Copyable {
                 }
             }
             if isInactive[task] { shadowLate[task] = startCeiling.map { SchedulingRun.earlier(passedOn, $0) } ?? passedOn }
-            let endsIts = (multiple || project.scheduleFromStart && item.constraint.kind == .startNoLaterThan)
+            let endsIts = (multiple || !placingFromFinish && item.constraint.kind == .startNoLaterThan)
                 && node < count && !isInactive[task] && endsChain(task)
             // A last task's Start No Later Than date is its late start, whatever its deadline (PS-12 to PS-15).
             let lateOnDate = endsIts && !started && item.constraint.kind == .startNoLaterThan && item.constraint.date != nil
@@ -1430,6 +1436,18 @@ struct SchedulingRun: ~Copyable {
             lateStart[task] = earlyStart[task]
             lateFinish[task] = max(earlyFinish[task], facts[task].deadline ?? earlyFinish[task])
         }
+    }
+
+    /// Where the progress of a task under way has got to: what is left of it starts there.
+    private func progressPoint(_ task: Int) -> WallTime {
+        let point: WallTime
+        if let underWay = taskClock[task].underWay {
+            let clock = taskClock[task]
+            point = clock.resume(after: clock.progress(from: earlyStart[task], done: underWay.done), stop: underWay.stop)
+        } else {
+            point = finish(of: task, from: earlyStart[task], working: reached(task))
+        }
+        return normalizedStart(of: task, point)
     }
 
     /// Whether a link of its own holds a Finish No Earlier Than task past its date.
