@@ -224,6 +224,8 @@ struct SchedulingRun: ~Copyable {
     var openLateStart: [WallTime] = []
     /// From the finish, the latest start the successors of a task on its own date allow.
     var askedLateStart: [Int: WallTime] = [:]
+    /// From the finish where links win: As Soon As Possible tasks with room at the end of a chain of such tasks.
+    var hasRoom: [Bool] = []
     var openLateFinish: [WallTime] = []
     /// Set once that pass has placed the plan: `lateStart` then holds where.
     var placedFromFinish = false
@@ -956,9 +958,13 @@ struct SchedulingRun: ~Copyable {
         }
         let multiple = project.multipleCriticalPaths && project.scheduleFromStart
         let fromFinish = !project.scheduleFromStart && !placingFromFinish
+        if fromFinish && !project.honorConstraints { hasRoom = Array(repeating: false, count: count) }
         for node in order.reversed() {
             defer {
-                if fromFinish && node < count && !isSummary[node] { placeFromFinish(node) }
+                if fromFinish && node < count && !isSummary[node] {
+                    placeFromFinish(node)
+                    if !hasRoom.isEmpty { hasRoom[node] = isOpen(node) && (lateStart[node] > earlyStart[node] || leadsToRoom(node)) }
+                }
             }
             if node < count && isSummary[node] {
                 let kids = rollupChildren(node)
@@ -1001,6 +1007,11 @@ struct SchedulingRun: ~Copyable {
             // From the finish, everything but an As Soon As Possible task goes as late as its
             // successors allow where they are scheduled (S-016 Task B, S-020 and S-035 Task B).
             let givesWay = fromFinish && node < count && item.constraint.kind != .asSoonAsPossible
+            // Where links win, a dated one goes to where its As Soon As Possible successors need it, wherever they
+            // were put, unless one of them has room or leads to one that has (SPEC 6.11).
+            let needed = givesWay && !hasRoom.isEmpty && item.constraint.date != nil && item.actualStart == nil
+                && item.constraint.kind != .startNoLaterThan && item.constraint.kind != .finishNoLaterThan
+            let staysPut = needed && leadsToRoom(task)
             if let p = parent[task] { finishCeiling = givesWay ? rollupScheduledCeiling[p] : rollupFinishCeiling[p] }
             var scheduledCeiling = parent[task].map { rollupScheduledCeiling[$0] } ?? projectFinish
             var dateCeiling = parent[task].map { rollupDateCeiling[$0] } ?? projectFinish
@@ -1045,8 +1056,10 @@ struct SchedulingRun: ~Copyable {
                 let lag = lagMinutes(entry.link, predecessor: task, seenBySuccessor: false)
                 // The others have as long as those have, not where they are scheduled (H-001 Tasks 7, 9, 14, 16, 17 and 20).
                 let open = fromFinish && next.actualStart == nil && (isSummary[succ] || next.constraint.kind != .asSoonAsPossible)
-                let succStart = givesWay ? scheduledStart[succ] : open ? openLateStart[succ] : late && !(isSummary[succ] && next.actualStart != nil) ? max(lateStart[succ], earlyStart[succ]) : lateStart[succ]
-                let succFinish = givesWay ? scheduledFinish[succ] : open ? openLateFinish[succ] : late ? max(lateFinish[succ], earlyFinish[succ])
+                let asked = needed && isOpen(succ)
+                let givesWay = givesWay && !asked
+                let succStart = asked && staysPut ? earlyStart[succ] : givesWay ? scheduledStart[succ] : open ? openLateStart[succ] : late && !(isSummary[succ] && next.actualStart != nil) ? max(lateStart[succ], earlyStart[succ]) : lateStart[succ]
+                let succFinish = asked && staysPut ? earlyFinish[succ] : givesWay ? scheduledFinish[succ] : open ? openLateFinish[succ] : late ? max(lateFinish[succ], earlyFinish[succ])
                     // A started one's as it is shown, when it is already late (H-029 Task 12, H-053 Task 1, H-061 Task 1, H-065 Task 3).
                     : shownLateFinish(succ)
                 if fromFinish && node >= count {
@@ -1266,6 +1279,17 @@ struct SchedulingRun: ~Copyable {
             lateStart[task] = lateBegin
             lateFinish[task] = lateEnd
         }
+    }
+
+    /// An As Soon As Possible task that has not started.
+    private func isOpen(_ node: Int) -> Bool {
+        !isSummary[node] && facts[node].constraint.kind == .asSoonAsPossible && facts[node].actualStart == nil
+            && !facts[node].isManual && !isInactive[node]
+    }
+
+    /// Whether an As Soon As Possible successor of the task has room, itself or through its own successors.
+    private func leadsToRoom(_ task: Int) -> Bool {
+        outgoing[task].contains { !ignoredLinks.contains($0) && links[$0].succ < count && !isSummary[links[$0].succ] && hasRoom[links[$0].succ] }
     }
 
     /// Where a plan scheduled from its finish puts a task once its late dates are known:

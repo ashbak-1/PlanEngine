@@ -431,4 +431,47 @@ final class Run3DatesTests: XCTestCase {
         read.reschedule()
         XCTAssertEqual(read.assignments.first?.work, 16 * 60)
     }
+
+    /// From the finish (27 March, Must Start On 16 March), how far what follows a dated task pulls it: DF-22, DF-25,
+    /// H-010, H-021, H-092.
+    func testWhatPullsADatedTaskEarlierFromTheFinish() {
+        func start(_ honour: Bool, _ build: (inout Project, Int) -> Void) -> (WallTime, Int) {
+            var visit = 0
+            let p = plan { p in
+                p.scheduleFromStart = false
+                p.honorConstraints = honour
+                p.finishDate = at(27, 17)
+                visit = p.add("Visit", 2)
+                p.edit(visit) { $0.constraint = Constraint(.mustStartOn, date: at(16, 8)) }
+                build(&p, visit)
+            }
+            return (p.t(visit).start, p.t(visit).totalSlack)
+        }
+        func dated(_ p: inout Project, _ visit: Int) {
+            let dated = p.add("Dated", 2, after: [visit])
+            p.edit(dated) { $0.deadline = at(12, 17) }
+            p.add("Next", 1, after: [dated])
+        }
+        // A deadline on a task with a follower that has room doesn't pull it, whether another late one is there or not.
+        XCTAssertEqual(start(false, dated).0, at(16, 8))
+        XCTAssertEqual(start(false) { p, visit in
+            dated(&p, visit)
+            let alone = p.add("Alone", 2, after: [visit])
+            p.edit(alone) { $0.deadline = at(12, 17) }
+        }.0, at(16, 8))
+        // Every follower late: the one that needs it soonest does. One that isn't ASAP always does.
+        XCTAssertEqual(start(false) { p, visit in
+            let after = p.add("After", 9, after: [visit])
+            p.add("Last", 1, after: [after])
+        }.0, at(12, 8))
+        XCTAssertEqual(start(false) { p, visit in
+            dated(&p, visit)
+            let limited = p.add("Limited", 2, after: [visit])
+            p.edit(limited) { $0.constraint = Constraint(.finishNoLaterThan, date: at(13, 17)) }
+        }.0, at(10, 8))
+        // Where dates win it stays, as late as they make it (DF-23).
+        let kept = start(true, dated)
+        XCTAssertEqual(kept.0, at(16, 8))
+        XCTAssertEqual(kept.1, -40 * 60)
+    }
 }

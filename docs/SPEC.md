@@ -830,6 +830,13 @@ assignments) are working minutes after the task's start on the assignment's cale
 5. A started task's late dates are its own (S-020, S-028 Task A).
 6. Slack counts from the early dates (S-006 Task B); free slack is no more than the room to
    the task's own late finish (S-013 Task B).
+   Where links win, a task with a date (MSO, MFO, SNET, FNET) that has not started goes to where its
+   successors' late dates need it, also when an ASAP one was itself put at its early dates (DF-22 Visit 1,
+   DF-25 Visits 1 to 7, 12 and 13). When one of its ASAP successors has room (it finishes before its late
+   finish), or leads to one that has through ASAP tasks only, its ASAP successors ask nothing: only the
+   others and started ones do, and without any it stays on its date (DF-13, DF-22 Visits 2, 5, 6 and 8, DF-25
+   Visits 8 to 11, DF-09, DF-17 and DF-24 Begun; H-010 Task 10, H-021 Task 1, H-092). Where dates win it stays, and its
+   total slack is what its successors ask less what it has (DF-14, DF-23: nine tasks).
 7. A summary spans its subtasks where they are put, whether or not they follow anything (PM-22,
    PM-24, PM-31 to PM-35). An ASAP subtask counts with its early dates instead when it was put
    before the start that an FS or SS link, its own or on a summary above it, allows from where the
