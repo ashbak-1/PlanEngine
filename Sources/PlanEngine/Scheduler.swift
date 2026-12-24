@@ -1258,7 +1258,7 @@ struct SchedulingRun: ~Copyable {
                 }
             }
             if isInactive[task] { shadowLate[task] = startCeiling.map { SchedulingRun.earlier(passedOn, $0) } ?? passedOn }
-            let endsIts = (multiple || !placingFromFinish && item.constraint.kind == .startNoLaterThan)
+            let endsIts = (multiple || item.constraint.kind == .startNoLaterThan)
                 && node < count && !isInactive[task] && endsChain(task)
             // A last task's Start No Later Than date is its late start, whatever its deadline (PS-12 to PS-15).
             let lateOnDate = endsIts && !started && item.constraint.kind == .startNoLaterThan && item.constraint.date != nil
