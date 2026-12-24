@@ -569,4 +569,38 @@ final class Run3DatesTests: XCTestCase {
             XCTAssertEqual(p.t(long).start, at(17, 8))
         }
     }
+
+    /// DF-30, DF-35, DF-36: what SS and SF followers ask of a "finish no earlier than" task held past its date.
+    func testWhatFollowersAskOfATaskHeldPastItsFinishNoEarlierThanDate() {
+        for honour in [false, true] {
+            var plain = 0, deadline = 0, beyond = 0, followed = 0, inside = 0
+            let p = plan { p in
+                p.honorConstraints = honour
+                p.add("Long", 40) // 24 April
+                let before = p.add("Before", 8)
+                func job(_ name: String, after: [Int] = [before], level: Int = 1) -> Int {
+                    let job = p.add(name, 2, level: level, after: after)
+                    p.edit(job) { $0.constraint = Constraint(.finishNoEarlierThan, date: at(5, 17)) }
+                    return job
+                }
+                func follow(_ job: Int, _ type: LinkType) {
+                    let next = p.add("After", 10)
+                    p.edit(next) { $0.predecessors = [Dependency(predecessorUID: job, type: type)]; $0.outlineLevel = 1 }
+                }
+                plain = job("Plain"); follow(plain, .startToStart)
+                deadline = job("Deadline"); follow(deadline, .startToStart)
+                p.edit(deadline) { $0.deadline = at(20, 17) }
+                beyond = job("Beyond"); follow(beyond, .startToFinish)
+                followed = job("Followed"); follow(followed, .startToStart)
+                p.add("Next", 5, after: [followed])
+                p.add("Phase", 1, after: [before])
+                inside = job("Inside", after: [], level: 2); follow(inside, .startToStart)
+            }
+            XCTAssertEqual(p.t(plain).totalSlack, 176 * 60)
+            XCTAssertEqual(p.t(deadline).totalSlack, 176 * 60)
+            XCTAssertEqual(p.t(beyond).totalSlack, 256 * 60)
+            XCTAssertEqual(p.t(followed).totalSlack, 200 * 60)
+            XCTAssertEqual(p.t(inside).totalSlack, 240 * 60)
+        }
+    }
 }

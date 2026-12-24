@@ -690,11 +690,18 @@ LF = project finish. In reverse topological order:
   for SS (H-002, H-009, PS-09: 13:00) and the time itself for SF (H-006, PS-09: 12:00). Otherwise the link
   limits only the late finish, to the successor's (X-009 Task 5, S-021 Task A, H-018 Task 26,
   X-012 Task 24, X-007 Task 18). A started task is not limited by SS
-  or SF links, nor is one that finishes on its Finish No Earlier Than date (real plans; G-010), and a
-  summary does not pass such a limit to its subtasks (X-021 Task 4, X-026 Task 7). One that its links
-  hold past that date is limited as any other task (H-031 Task 34, H-084 Task 24, H-044 Task 26), but
-  never made late: a limit before its early start counts for nothing (H-018 Task 15, H-037 Task 30,
-  H-039 Task 17, H-043 Task 13, H-098 Task 17).
+  or SF links, and a summary does not pass such a limit to its subtasks (X-021 Task 4, X-026 Task 7).
+- From the start, SS and SF successors ask nothing of a Finish No Earlier Than task on its date (real plans; G-010;
+  DF-30 to DF-32), nor of one that only its summary's link holds past it (DF-35 and DF-36, both phases; H-041 Task 12). One that a link
+  of its own holds past the date (FS, FF or SS, with or without a lag, whether links or dates win):
+  - goes by its FS and FF successors alone when it, or a summary above it, has any, in whatever order the links
+    are (DF-35 and DF-36, four tasks each; H-033 Task 17, H-063 Task 13);
+  - otherwise has the earliest limit of its SS and SF successors as its late start, whatever its deadline, and also
+    after the plan's finish (DF-30 to DF-32 all, DF-35 and DF-36 Own deadline, Milestone follows; H-031 Task 34, H-084 Task 24);
+  - is never made late by them: a limit before its early start counts for nothing (H-018 Task 15, H-037 Task 30,
+    H-039 Task 17, H-043 Task 13, H-098 Task 17).
+  With several critical paths, one that nothing limits then finishes late when it finishes early, as the last task of
+  a chain does (H-040 Tasks 11 and 14, H-041 Tasks 12 and 22).
 - A finished successor limits nothing (X-005 Task 9, X-021 Task 17). A started one limits an
   FS link by the point its progress has reached (X-006 Task 3, X-028 Task 17), a started
   milestone by its late finish (run 1: X-002, X-014). One of fixed duration, which was not
