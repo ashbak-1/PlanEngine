@@ -319,3 +319,75 @@ PL-65,level,priority,0,00,priority order: the clashes of PL-59
 PL-66,level,id,0,00,id order: the clashes of PL-59
 PL-67,level,standard,0,00,"standard order: 14 clashes of three tasks, the third linked"
 PL-68,level,standard,0,00,standard order: 14 clashes of three tasks without deadlines
+DF-01,open,,,,from the finish; late tasks with a deadline and a link and one of them and neither
+DF-02,duration,Visit,1440,,as DF-01; Visit (which they follow) set to 3 days and back to 2
+DF-02,duration,Visit,960,,as DF-01; Visit (which they follow) set to 3 days and back to 2
+DF-03,duration,Other,1440,,as DF-01; Other (unrelated) set to 3 days and back to 5
+DF-03,duration,Other,2400,,as DF-01; Other (unrelated) set to 3 days and back to 5
+DF-04,duration,Both,1440,,as DF-01; Both and Link and Date and Neither each set to 3 days and back to 2
+DF-04,duration,Both,960,,as DF-01; Both and Link and Date and Neither each set to 3 days and back to 2
+DF-04,duration,Link,1440,,as DF-01; Both and Link and Date and Neither each set to 3 days and back to 2
+DF-04,duration,Link,960,,as DF-01; Both and Link and Date and Neither each set to 3 days and back to 2
+DF-04,duration,Date,1440,,as DF-01; Both and Link and Date and Neither each set to 3 days and back to 2
+DF-04,duration,Date,960,,as DF-01; Both and Link and Date and Neither each set to 3 days and back to 2
+DF-04,duration,Neither,1440,,as DF-01; Both and Link and Date and Neither each set to 3 days and back to 2
+DF-04,duration,Neither,960,,as DF-01; Both and Link and Date and Neither each set to 3 days and back to 2
+DF-05,open,,,,a person and a material on tasks that a link or a date finishes on a Saturday
+DF-06,open,,,,from the finish; a phase that starts with a stage that has an early subtask
+DF-07,open,,,,as DF-06 without the early subtask
+DF-08,duration,Friday,2640,,manual tasks on a four-day week that start on a day off
+DF-08,duration,Friday short,240,,manual tasks on a four-day week that start on a day off
+DF-08,duration,Saturday,2640,,manual tasks on a four-day week that start on a day off
+DF-08,duration,Monday,2640,,manual tasks on a four-day week that start on a day off
+DF-09,percent,Begun,50,,from the finish; Begun is started and then made longer so that what follows it no longer fits
+DF-09,duration,Begun,7200,,from the finish; Begun is started and then made longer so that what follows it no longer fits
+DF-10,percent,Begun,50,,as DF-09 with Begun finished as well
+DF-10,duration,Begun,7200,,as DF-09 with Begun finished as well
+DF-10,percent,Begun,100,,as DF-09 with Begun finished as well
+DF-11,percent,Begun,50,,as DF-09 with dates winning over links
+DF-11,duration,Begun,7200,,as DF-09 with dates winning over links
+DF-12,percent,Begun,50,,as DF-10 with dates winning over links
+DF-12,duration,Begun,7200,,as DF-10 with dates winning over links
+DF-12,percent,Begun,100,,as DF-10 with dates winning over links
+DF-13,open,,,,from the finish; late tasks with a deadline and a link: alone and followed by another task
+DF-14,open,,,,as DF-13 with dates winning over links
+DF-15,open,,,,an As Late As Possible task whose move puts End past the finish of the plan
+DF-16,percent,At 25,25,,fixed-duration tasks of 16 hours by day and night whose person works 8 of them; percentages before and after
+DF-16,percent,At 50,50,,fixed-duration tasks of 16 hours by day and night whose person works 8 of them; percentages before and after
+DF-16,percent,At 60,60,,fixed-duration tasks of 16 hours by day and night whose person works 8 of them; percentages before and after
+DF-16,percent,At 75,75,,fixed-duration tasks of 16 hours by day and night whose person works 8 of them; percentages before and after
+DF-16,percent,Nobody 75,75,,fixed-duration tasks of 16 hours by day and night whose person works 8 of them; percentages before and after
+DF-16,percent,Tiles 75,75,,fixed-duration tasks of 16 hours by day and night whose person works 8 of them; percentages before and after
+DF-17,percent,Begun,50,,as DF-09 with Begun longer; its FF and SS followers are late too
+DF-17,duration,Begun,7200,,as DF-09 with Begun longer; its FF and SS followers are late too
+DF-18,percent,Begun,50,,as DF-17 with Begun finished as well
+DF-18,duration,Begun,7200,,as DF-17 with Begun finished as well
+DF-18,percent,Begun,100,,as DF-17 with Begun finished as well
+DF-19,duration,Follows,1920,,a fixed-duration task whose person is away for all of it; then a longer one
+DF-19,duration,Alone,1920,,a fixed-duration task whose person is away for all of it; then a longer one
+DF-20,open,,,,manual tasks of several lengths put on a Saturday
+DF-21,open,,,,manual tasks put on a day off: where the longer duration begins
+DF-22,open,,,,from the finish; does a late follower with a deadline of its own pull its predecessor earlier
+DF-23,open,,,,as DF-22 with dates winning over links
+DF-24,percent,Begun,50,,from the finish; what else goes to its early dates after a started task that ends late
+DF-24,duration,Begun,7200,,from the finish; what else goes to its early dates after a started task that ends late
+DF-24,percent,Started inside,50,,from the finish; what else goes to its early dates after a started task that ends late
+DF-24,duration,Started inside,7200,,from the finish; what else goes to its early dates after a started task that ends late
+DF-25,open,,,,from the finish; which late followers pull a dated predecessor earlier
+DF-26,percent,Begun,10,,from the finish; Begun is started while its link asks for a later start; what follows it
+DF-27,open,,,,from the finish, dates win; do summaries count late subtasks early
+DF-28,percent,Begun,50,,from the finish, links win; summaries after a started task that ends late
+DF-28,duration,Begun,7200,,from the finish, links win; summaries after a started task that ends late
+DF-29,percent,Begun,50,,as DF-28 with dates winning
+DF-29,duration,Begun,7200,,as DF-28 with dates winning
+DF-30,open,,,,from the start, dates win; do SS and SF followers limit a finish-no-earlier-than task
+DF-31,open,,,,as DF-30 with links winning
+DF-32,open,,,,as DF-30 with milestones
+DF-33,open,,,,from the finish, dates win; how a summary counts a late subtask with a link of its own
+DF-34,open,,,,as DF-33 with links winning
+DF-35,open,,,,from the start, dates win; an SS follower without a lag on a finish-no-earlier-than task held past its date
+DF-36,open,,,,as DF-35 with SF followers
+DF-37,open,,,,manual tasks put on a day off at several times: where the longer duration begins
+DF-38,open,,,,from the start, dates win; an SS follower on a finish-no-earlier-than task by length, holding links and limit
+DF-39,open,,,,as DF-38 with links winning
+DF-40,open,,,,from the start, dates win; the milestone of the saved plan with everything together

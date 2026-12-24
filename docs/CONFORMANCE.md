@@ -560,6 +560,34 @@ working on them had seen those results:
 
 These plans are now known, so the next such measurement needs new ones.
 
+### 3.19 Run 3, second round: 100 more unseen plans (24 December 2026)
+
+H-101 to H-200 come from the same generator (seeds 101 to 200) and were made, and run in Project,
+while the second round of rules was being found. Nobody working on the rules saw them. H-193 hung
+at levelling. All three engines start from the plans Project really opened.
+
+| 99 unseen plans, 3,070 tasks | Before run 3 | First round | Second round |
+|---|---|---|---|
+| Right start and finish | 78.3% | 82.0% | 86.4% |
+| Right dates and slack | 58.5% | 69.1% | 75.9% |
+| The 66 without levelling: dates | 84.6% | 88.7% | 91.1% |
+| The 66 without levelling: dates and slack | 66.1% | 78.0% | 84.2% |
+| The 33 levelled: dates | 66.1% | 69.3% | 77.4% |
+| The 33 levelled: dates and slack | 43.8% | 52.0% | 59.8% |
+| Plan's finish right | 69 | 76 | 79 |
+| Plans without any difference | 9 | 17 | 23 |
+| Values that differ | 7,074 | 5,448 | 4,215 |
+
+Per plan, 59 came closer in the second round and 10 went further, most of all H-152 (94 to 162) and
+H-146 (11 to 64), both levelled by ID.
+
+The second round also asked Project 78 more small questions: PL-31 to PL-68 (levelling) and DF-01 to
+DF-40 (dates, slack and plans scheduled from their finish).
+
+Open: a plan scheduled from its finish, which tasks go early; levelling, where a task lands beside one
+ranked below it, and calendars with days of different lengths; one real plan in which a milestone with a
+Finish No Earlier Than date has slack that 73 answers say its start link should take.
+
 ## 4. Fields compared and tolerances
 
 | Item | Fields | Tolerance |
