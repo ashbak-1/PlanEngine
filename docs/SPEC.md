@@ -400,6 +400,9 @@ as that share of the predecessor's duration: in K-001 an FF+100% link from a
   person the task can run longer than total work ÷ total units (R-002, R-018);
   that is phase 5 work (assignment dates and timephased work).
 - A task's work = Σ assignment work. Assignment start and finish = the task's.
+- A material or cost runs from the first person's start to the last one's finish (H-005 Task 24,
+  H-007 Task 41, H-009 Task 35, H-017 Task 12, H-020 Task 22); on a task without people, for the
+  task's own working time (H-015 Task 41, H-017 Task 7).
 - Assignment % work complete = the task's % complete.
 
 ### 5.6 Costs

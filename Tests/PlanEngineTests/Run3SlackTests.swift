@@ -1,0 +1,35 @@
+// PlanEngine: Microsoft Project XML plans in Swift
+// Copyright (c) 2026 Ashley Baksa. MIT licence; see LICENSE.
+
+import XCTest
+@testable import PlanEngine
+
+/// Late dates and slack Microsoft Project showed in conformance run 3 (docs/SPEC.md, 6.7 and 6.8).
+final class Run3SlackTests: XCTestCase {
+    /// A person who works on `days` only, 8 to 5.
+    func person(_ name: String, _ days: [Weekday], in p: inout Project) -> Int {
+        let uid = p.calendars.map(\.uid).max()! + 1
+        var calendar = ProjectCalendar(uid: uid, name: name, baseCalendarUID: p.calendarUID)
+        for day in Weekday.allCases where !days.contains(day) { calendar.week[day] = .nonWorking }
+        p.calendars.append(calendar)
+        let resource = p.addResource(name: name)
+        p.resources[p.resources.firstIndex { $0.uid == resource }!].calendarUID = uid
+        return resource
+    }
+
+    /// H-005 Task 24: the material is there from the first person's start to the last one's finish.
+    func testAMaterialRunsWithThePeople() {
+        var p = Project(name: "Test", startDate: at(2, 8))
+        let job = p.add("Job", 5)
+        p.edit(job) { $0.type = .fixedDuration }
+        let pat = person("Pat", [.tuesday, .wednesday, .thursday], in: &p)
+        let tiles = p.addResource(name: "Tiles", type: .material)
+        p.assign(resource: pat, to: job)
+        let supply = p.assign(resource: tiles, to: job)!
+        p.reschedule()
+        XCTAssertEqual(p.t(job).start, at(2, 8))
+        XCTAssertEqual(p.t(job).finish, at(6, 17))
+        XCTAssertEqual(p.assignments.first { $0.uid == supply }?.start, at(3, 8))
+        XCTAssertEqual(p.assignments.first { $0.uid == supply }?.finish, at(5, 17))
+    }
+}
