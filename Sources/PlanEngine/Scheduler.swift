@@ -956,12 +956,8 @@ struct SchedulingRun: ~Copyable {
                 continue
             }
             var lateEnd = finishCeiling
-            // A manually scheduled task keeps the limit's own time of day (M-001), and so does
-            // a finish-driven task that already reaches it (X-004 Task 20, X-022 Task 2).
-            // unless it is the task's own date that sets it (X-005 Task 15).
-            let ownDate = !project.honorConstraints && item.constraint.date == finishCeiling
-                && (item.constraint.kind == .finishNoLaterThan || item.constraint.kind == .mustFinishOn)
-            let keepsTime = item.isManual || !ownDate && ((finishDriven[task] || fromFinish) && finishCeiling <= earlyFinish[task])
+            // A manually scheduled task keeps the limit's own time of day (M-001).
+            let keepsTime = item.isManual || fromFinish && finishCeiling <= earlyFinish[task]
             if minutes(task) > 0 && !item.duration.isElapsed && !keepsTime {
                 // A late finish at the start of working time is shown at the end of the
                 // previous working time (K-006: 4 March 17:00, not 5 March 08:00); a
@@ -970,6 +966,9 @@ struct SchedulingRun: ~Copyable {
                 lateEnd = taskClock[task].previousWorkingEnd(finishCeiling)
             }
             var lateBegin = latestStart(of: task, toFinishAt: lateEnd)
+            // A finish-driven task that can still start when it does keeps the limit itself
+            // (X-004 Task 20, X-022 Task 2, X-023 Task 18).
+            if finishDriven[task] && lateBegin == earlyStart[task] && finishCeiling <= earlyFinish[task] { lateEnd = finishCeiling }
             if let ceiling = startCeiling, ceiling < lateBegin {
                 lateBegin = ceiling
                 if finishDate.map({ start(of: task, toFinishAt: $0) }) != ceiling { lateEnd = finish(of: task, from: ceiling) }

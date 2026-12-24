@@ -660,9 +660,10 @@ LF = project finish. In reverse topological order:
 - A late finish at the start of working time is the end of the previous
   working time on any of the task's calendars (K-006: 4 March 17:00, not 5 March
   08:00; R-004). Milestones and elapsed tasks keep the time itself (X-014, S-011), as do a
-  manually scheduled task (M-001) and one whose finish a link or date decided and that
-  already reaches the limit (X-004 Task 20, X-022 Task 2), unless its own FNLT or MFO date
-  is the limit (X-005 Task 15).
+  manually scheduled task (M-001) and one whose finish a link or date decided and that can
+  still start when it does (X-004 Task 20, X-022 Task 2, X-023 Task 18). One that would have
+  to start earlier does not (X-005 Task 15, H-002 Task 3, H-003 Task 25, H-005 Task 3, H-008
+  Task 5, H-018 Task 7).
 - Finished tasks (actual finish set) have LS = ES and LF = EF.
 - Started tasks: LS = the actual start. Their LF is shown no earlier than
   LS + d (K-010), and their total slack is the finish slack alone (K-019, and

@@ -47,4 +47,28 @@ final class Run3SlackTests: XCTestCase {
         XCTAssertEqual(p.t(job).lateStart, at(9, 8))
         XCTAssertEqual(p.t(job).totalSlack, 5 * 480)
     }
+
+    /// A task a date holds until Sunday: its late finish is the limit itself only while it can still
+    /// start when it does (X-023 Task 18), and the end of working time before it otherwise (H-005 Task 3).
+    func testALimitAtAnotherTimeOfDay() {
+        func late(_ limit: WallTime) -> PlanTask {
+            var p = Project(name: "Test", startDate: at(2, 8))
+            let job = p.add("Job", 1)
+            p.edit(job) {
+                $0.constraint = Constraint(.finishNoEarlierThan, date: at(8, 17))
+                $0.deadline = limit
+            }
+            let pat = person("Pat", [.monday, .tuesday, .wednesday, .thursday], in: &p)
+            p.assign(resource: pat, to: job)
+            p.reschedule()
+            XCTAssertEqual(p.t(job).start, at(5, 8))
+            XCTAssertEqual(p.t(job).finish, at(8, 17))
+            return p.t(job)
+        }
+        XCTAssertEqual(late(at(6, 12)).lateStart, at(5, 8))
+        XCTAssertEqual(late(at(6, 12)).lateFinish, at(6, 12))
+        XCTAssertEqual(late(at(6, 12)).totalSlack, -240)
+        XCTAssertEqual(late(at(5, 8)).lateStart, at(4, 8))
+        XCTAssertEqual(late(at(5, 8)).lateFinish, at(4, 17))
+    }
 }
