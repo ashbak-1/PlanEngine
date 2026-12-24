@@ -583,7 +583,11 @@ A deadline limits the late finish: LF ≤ deadline. It never moves the task.
 - **Split in-progress tasks** (`splitsInProgressTasks`, on by default): once some of a started
   task is done (more than 0%), what is left of it waits for its own finish-to-start and
   start-to-start links. When they let it go on later than its progress has reached, the task gets
-  a split there, as long as the wait; the split follows the predecessor when that moves again.
+  a split there, as long as the wait; the split follows the predecessor when that moves again, and
+  goes when nothing is left to wait for (T-002: the predecessor longer, then shorter). A stop at that
+  point which is not the wait the links asked for by the predecessors' dates before the edit is
+  someone's own: it stays, and only grows. A plan that comes without those dates can't tell the two
+  apart, so its stop stays once the links ask for none.
   What is left also waits until the task finishes no earlier than its own FF and SF links and its
   FNET date ask (real plans; G-006, G-008). When no working time lies between its finish and that
   time, it finishes at exactly that time. A link on a summary above (X-023 Task 13) and an actual
