@@ -119,6 +119,31 @@ final class ConformanceTests: XCTestCase {
             XCTAssertTrue(unexpected.isEmpty, "\n" + Conformance.table(unexpected.prefix(40)))
         }
     }
+
+    /// The plans as Project's import left them (`Conformance/opened`), recalculated: nothing was edited or levelled,
+    /// so what differs is a date rule and nothing else (CONFORMANCE 3.24). None may differ in more values than recorded.
+    func testRecalculatesPlansAsProjectOpenedThem() throws {
+        let urls = Conformance.xmlFiles(under: Conformance.root.appendingPathComponent("opened"))
+        var differences: [Conformance.Difference] = []
+        for url in urls {
+            let data = try Data(contentsOf: url)
+            var project = try MSPDIReader.read(data).project
+            project.reschedule()
+            differences += Conformance.compare(url.deletingPathExtension().lastPathComponent,
+                                               expected: try Conformance.Expected(xml: data), actual: project)
+        }
+        let known = Conformance.knownDifferences()
+        let open = differences.filter { !known.contains($0.key) && !known.contains($0.anyCaseKey) }
+        let cases = Set(open.map(\.caseName)).count
+        let summary = "Plans as Project opened them: \(urls.count) recalculated by PlanEngine; "
+            + "\(urls.count - cases) match exactly, \(cases) have differences (\(open.count) values)."
+        print(summary)
+        Conformance.writeReport(title: "Recalculating plans as Microsoft Project opened them", summary: summary, open: open)
+        try Conformance.checkNoStepBack(open, against: "open-as-opened.txt")
+        if ProcessInfo.processInfo.environment["CONFORMANCE_STRICT"] != nil {
+            XCTAssertTrue(open.isEmpty, "\n" + Conformance.table(open.prefix(40)))
+        }
+    }
 }
 
 enum Conformance {

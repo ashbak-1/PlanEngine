@@ -1096,7 +1096,11 @@ G_COUNT = 10
 
 # ---------------------------------------------------------------- H: hold-out plans
 
-H_COUNT = 300
+# Of seeds 353 to 460 only these, all levelled, went through Project (CONFORMANCE 3.23).
+H_SEEDS = [*range(1, 353),
+           357, 359, 361, 362, 373, 376, 379, 380, 384, 387, 392, 394, 396, 399, 400, 405, 406, 407, 415, 416,
+           418, 419, 425, 431, 437, 443, 444, 447, 448, 452, 460,
+           *range(461, 661)]
 
 
 def h_case(seed):
@@ -1280,10 +1284,10 @@ def build():
         plan, actions, text = g_case(n)
         add(plan, actions, text)
     summary.append(("G", G_COUNT, 0))
-    for seed in range(1, H_COUNT + 1):
+    for seed in H_SEEDS:
         plan, actions = h_case(seed)
         add(plan, actions, f"hold-out random plan, seed {seed}, {len(plan.tasks)} tasks")
-    summary.append(("H", H_COUNT, 0))
+    summary.append(("H", len(H_SEEDS), 0))
 
     out = io.StringIO()
     writer = csv.writer(out, lineterminator="\n")
