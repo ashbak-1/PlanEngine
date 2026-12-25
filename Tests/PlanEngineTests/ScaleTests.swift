@@ -19,16 +19,35 @@ final class ScaleTests: XCTestCase {
         return project
     }
 
-    private func seconds(_ count: Int) -> Double {
+    /// The same with someone on every task, and if asked for someone else who has no work on it.
+    private func plan(_ count: Int, withIdlePeople: Bool) -> Project {
         var project = plan(count)
+        project.resources = [Resource(uid: 1, name: "Ann"), Resource(uid: 2, name: "Ben")]
+        for uid in 1...count {
+            project.assignments.append(Assignment(uid: 2 * uid, taskUID: uid, resourceUID: 1, work: 480))
+            guard withIdlePeople else { continue }
+            var idle = Assignment(uid: 2 * uid + 1, taskUID: uid, resourceUID: 2)
+            (idle.start, idle.finish) = (at(0, 8), at(0, 8))
+            project.assignments.append(idle)
+        }
+        return project
+    }
+
+    private func seconds(_ plan: Project) -> Double {
+        var project = plan
         let clock = ContinuousClock()
         let best = (0..<5).map { _ in clock.measure { project.reschedule() } }.min()!
         return Double(best.components.seconds) + Double(best.components.attoseconds) / 1e18
     }
 
     func testReschedulingGrowsInProportionToThePlan() {
-        let small = seconds(2_000), large = seconds(8_000)
+        let small = seconds(plan(2_000)), large = seconds(plan(8_000))
         XCTAssertLessThan(large / small, 9, "four times the tasks took \(large / small) times as long")
+    }
+
+    func testPeopleWithoutWorkDoNotSlowALargePlanDown() {
+        let without = seconds(plan(4_000, withIdlePeople: false)), with = seconds(plan(4_000, withIdlePeople: true))
+        XCTAssertLessThan(with / without, 3, "people without work took \(with / without) times as long")
     }
 
     func testWorkingMinutesMatchesCountingDayByDay() {

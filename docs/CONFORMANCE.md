@@ -759,6 +759,87 @@ opened and recalculated: 4,208 values differed, now 3,352, and none of the 651 f
   question of scheduling, not levelling.
 - **The plans scored here** can join the answer key. H-315, H-313, H-399, H-359, H-425 and H-431 hold half of what differs in the levelled ones.
 
+### 3.24 Run 5: dates before levelling (25 December 2026)
+
+The dates of plans that are not levelled came first this time. More plans need them right than are ever levelled, and a wrong date before
+levelling also spoils what levelling does with it. The 80 plans scored in 3.23 and three that hang at levelling joined the answer key first.
+
+**A new permanent check.** `Conformance/opened/` holds every plan as Project had it right after opening, before any edit or levelling. The
+tests now recalculate those too (`testRecalculatesPlansAsProjectOpenedThem`), and `open-as-opened.txt` holds what may still differ. It shows a
+wrong rule for dates by itself, where the other two lists mix it with progress, edits and levelling.
+
+The rules found are in SPEC 6.3 to 6.7, 6.11, 6.13 and 7:
+
+- **Late dates and slack:** what a chain ends with where only SS and SF links follow, or a summary's successors, a deadline or a date that
+  dates win over (6.7).
+- **Pinned tasks:** which late dates count after the first round, for tasks held to a date, already late or under way (6.4).
+- **Tasks under way:** how long a stop lasts, what a wait does to a fixed duration or a milestone, and that all of the wait counts at once when
+  a task gets under way (6.5).
+- **From the finish:** which tasks have room to go to their early dates, and what comes before them (6.11).
+- **People without work** on a task others work on don't decide when it starts or ends (6.13).
+
+| Values that differ | Before | After |
+|---|---|---|
+| The 835 older cases, not levelled | 2,320 | 1,140 |
+| The 835 older cases, levelled from the start | 4,654 | 4,209 |
+| The 835 older cases, levelled from the finish | 769 | 507 |
+| **The 835 older cases, all** | **7,743** | **5,856** |
+| All 1,113 cases, with the plans added in this round | 16,634 | 13,212 |
+| 879 plans as Project opened them | 3,735 | 1,550 |
+| 929 files Project wrote, recalculated | 7,164 | 4,919 |
+
+Of the plans as opened, 633 match in every value (554 before), and of the files recalculated 598 (511).
+
+**On plans nobody had seen.** Another 200 random plans, H-461 to H-660, were run in Project; H-544 and H-568 hung. Each group was scored once,
+before any rule was drawn from it, and only then used to find more rules. The last group is the fairest measure of the round:
+
+| Right start and finish | Plans | Before | After |
+|---|---|---|---|
+| H-461 to H-510 | 50 | 88.0% | 88.9% |
+| H-511 to H-560 | 49 | 93.0% | 93.2% |
+| **H-561 to H-660** | **99** | **89.8%** | **91.5%** |
+
+| H-561 to H-660, 3,091 tasks | Before | After |
+|---|---|---|
+| Right dates and slack | 82.6% | 86.4% |
+| Plans with every date right | 57 | 68 |
+| Plans with every value right | 22 | 34 |
+| The 59 not levelled: dates | 96.5% | 98.1% |
+| The 59 not levelled: dates and slack | 92.8% | 96.3% |
+| The 59 not levelled: plans with every date right | 43 | 51 |
+| The 40 levelled: dates | 80.1% | 81.8% |
+| The 40 levelled: dates and slack | 67.9% | 72.1% |
+| Values that differ | 3,225 | 2,661 |
+
+All 200 then joined the answer key.
+
+**Real plans.** 28 private plans (14,904 tasks) were compared as in 3.16, on their starts and finishes: 58 tasks differ, 99.6% are right. The
+58 are in three files that look as if another program calculated them, with dates that don't follow from their own links and constraints. The
+other 25 match on every start and finish. Over all fields, 1,101 values differed before and 1,084 do now; none got worse.
+
+**What rose.** Of the older cases, H-034 (125 to 130) and H-104 (29 to 34); 119 others came closer. In H-104 one early start was wrong
+before and is right now, and levelling, which goes by it, now picks another task. Of the plans added in this round, seven differ more than with the
+engine before it, by 82 values in all: H-571 and H-419 most (27 and 25), both levelled. None of the older plans differs more as opened.
+
+**Files.** A stop in a task's daily work was read as ending before the days off of the only person at work then (H-405).
+
+**Speed.** In the same session, rescheduling 5,000 tasks went from 10.0 to 8.8 ms on average and levelling them from 46.7 to 45.1 ms. The engine
+no longer copies whole tasks while it schedules, and no longer searches all calendars for each person. The second matters in plans where people
+have calendars of their own: 5,000 tasks for 500 people went from 35 to 18 ms, and 483 of the random plans in one (15,154 tasks) from 740 to 111 ms.
+
+**Open,** for a next round:
+
+- **Three or more tasks passing one another** while levelling, and stops beside others whose load changes, as in 3.23. The answers of
+  Project to small questions about them are collected, and no rule is drawn from them yet.
+- **Plans from their finish:** what is left are single tasks with a cause of their own (H-329, H-361, H-431, H-496, H-542).
+- **Negative slack of manual tasks under way** (H-220 Task 7: -84 hours). PlanEngine gives 0.
+- **The duration of some manual tasks:** in 98 of them as opened, Project's Duration is not what its own Actual Duration and Remaining Duration
+  add up to (1,097 hours against 24 in one). It comes from its import of XML; their dates are right. PlanEngine gives the sum.
+  This is about 128 of the 1,550 values.
+- **Scheduling again after an edit.** No plan changes when it is scheduled a second time, but after one edit (a percentage or a longer duration
+  on every seventh task, 6,114 edits) 46 change once more at the next calculation; 42 did before. Not asked of Project yet.
+- **No result:** H-361, H-376, H-418, H-544 and H-568 hang Project. They count only as opened.
+
 ## 4. Fields compared and tolerances
 
 | Item | Fields | Tolerance |

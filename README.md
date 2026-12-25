@@ -42,8 +42,9 @@ Python 3: they unpack Microsoft Project's results from `Conformance/archives`.
   generated test plans; see [docs/CONFORMANCE.md](docs/CONFORMANCE.md).
 
 - **No step back:** `Conformance/open-differences.txt` holds how many values still
-  differ from Microsoft Project in each case, and `open-recalculations.txt` in each file
-  Project saved, opened and recalculated. The tests fail if any case gets
+  differ from Microsoft Project in each case, `open-recalculations.txt` in each file
+  Project saved, opened and recalculated, and `open-as-opened.txt` in each plan as Project
+  first opened it, before any edit. The tests fail if any case gets
   worse, and ask for the file to be lowered when one gets better.
 
 ## Licence
