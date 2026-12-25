@@ -29,4 +29,29 @@ final class Run6DatesTests: XCTestCase {
         XCTAssertEqual(p.t(task).duration.minutes, 2400)
         XCTAssertEqual(p.t(task).finish, at(9, 17))
     }
+
+    /// Project's answers (16.0.20625): a manual task keeps its mode, dates and length when it gets a subtask, and
+    /// still has them when the subtask moves out again.
+    func testAManualTaskKeepsItsDatesAsASummary() {
+        var first = 0, second = 0
+        var p = plan { p in
+            first = p.add("First", 5)
+            second = p.add("Second", 2)
+            for (uid, day) in [(first, 2), (second, 9)] {
+                p.setManual(uid, true)
+                p.setManualStart(uid, at(day, 8))
+            }
+        }
+        p.indent(second)
+        p.setDuration(second, .days(10))
+        XCTAssertTrue(p.t(first).isSummary && p.t(first).isManual)
+        XCTAssertEqual(p.t(first).start, at(2, 8))
+        XCTAssertEqual(p.t(first).finish, at(6, 17))
+        XCTAssertEqual(p.t(first).duration.minutes, 4800)
+        p.outdent(second)
+        XCTAssertTrue(!p.t(first).isSummary && p.t(first).isManual)
+        XCTAssertEqual(p.t(first).start, at(2, 8))
+        XCTAssertEqual(p.t(first).finish, at(6, 17))
+        XCTAssertEqual(p.t(first).duration.minutes, 2400)
+    }
 }
