@@ -873,6 +873,57 @@ every value (633).
 **Open,** besides 3.24: the ordinary dates that are still wrong. Of the 117 tasks in the plans as opened, 99 are among the 3,916 in plans scheduled from their
 finish (35 plans), and 18 among the 20,883 in the others (13 plans).
 
+### 3.26 Run 7: plans scheduled from their finish (25 December 2026)
+
+After run 5 the wrong ordinary dates were nearly all in plans scheduled from their finish. This run is about those, and about dates after an edit.
+
+**What Project was asked.** 250 new random plans (family H): seeds 661 to 810 as they come, and 100 between 812 and 1390 that are all scheduled from their finish,
+without a levelling step. Project's answers to two of them, 770 and 1332, are of no use: after a longer duration one task had no work or length left, and its
+assignment was dated months before the plan. They are left out everywhere, which leaves 248. To see which edit moves what, 53 plans with edits were also saved after each edit but the last
+(192 files, which stay out of the repository).
+
+**Unseen plans.** 98 of the 248 were compared only once the rules were final. Tasks whose start and finish are both right, before this run and after it:
+
+| | Plans | Tasks | Before | After |
+|---|---|---|---|---|
+| As Project opened them, from the start | 38 | 1,251 | 99.76% | 99.76% |
+| As Project opened them, from the finish | 60 | 1,765 | 93.71% | 99.09% |
+| After edits, from the start | 27 | 895 | 96.87% | 99.66% |
+| After edits, from the finish | 56 | 1,672 | 85.83% | 89.59% |
+
+**All plans.** The same count over everything in the answer key, except that "after edits" leaves out plans with a levelling step and the small questions:
+
+| | Plans | Tasks | Before | After |
+|---|---|---|---|---|
+| As Project opened them, from the start | 817 | 24,813 | 99.92% | 99.94% |
+| As Project opened them, from the finish | 310 | 7,721 | 95.82% | 99.68% |
+| After edits, from the start | 379 | 11,788 | 99.57% | 99.90% |
+| After edits, from the finish | 180 | 5,366 | 89.32% | 94.76% |
+
+The 28 real plans (3.16), none of them scheduled from its finish, give the same dates as before.
+
+**What changed.** SPEC 6.11 is rewritten. The main points:
+
+- One rule replaces five about late subtasks and dated tasks: what matters is whether a task *leads to* one that stays at its early dates, through any
+  tasks and summaries (point 7).
+- What is left of a started task: where it goes for what follows it, for a deadline and after another edit (point 5).
+- What a started task holds, and what goes on from there (point 6).
+- Finished summaries, SS links to a started task, leads on finish links, and people without work (points 1 and 2).
+- In plans from their start: which started tasks a Finish No Later Than date doesn't hold, and a Must Finish On date outside working time (SPEC 6.5).
+- Another duration gives no work to someone who has none on the task (SPEC 6.13).
+
+**Counts.** The comparison now calculates once more after the last edit, as the run does. For the plans that were there before, unexplained values went from 13,112 to
+12,208 in the results, from 4,828 to 4,062 in files recalculated, and from 1,452 to 871 in plans as opened. The new plans add 4,741, 2,756 and 829.
+Eight older plans are further off than before in the results: H-022, H-123, H-240, H-308, H-362, H-431, H-463 and H-611, and FN-40 by one value. In the recalculated files H-112 is (23 values,
+now 67): all of it follows from one task that is half an hour off.
+
+**Open.**
+
+- Edits in plans from their finish. The errors are uneven: in the 56 unseen plans 174 tasks are wrong, 114 of them in six plans, where one wrong task
+  moves everything linked to it.
+- A partly done task with a person and a material (SPEC 6.11), and one with a fixed duration opened again, when the file doesn't say where it went on (H-986 Task 3).
+- In plans as opened: H-008 Task 29, H-085 Task 28, H-129 Task 9, H-205 Task 3, H-216 Task 2, H-244 Task 28 and H-492 Task 2, among others.
+
 ## 4. Fields compared and tolerances
 
 | Item | Fields | Tolerance |

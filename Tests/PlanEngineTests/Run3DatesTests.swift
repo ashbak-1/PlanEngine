@@ -219,8 +219,9 @@ final class Run3DatesTests: XCTestCase {
         XCTAssertEqual(p.assignments.map(\.work), [16 * 60, 0])
         XCTAssertEqual(p.assignments.map(\.start), [at(3, 8), at(2, 17)])
         XCTAssertEqual(p.assignments[1].finish, at(2, 17))
+        // Another duration gives them none either (H-299 Task 10, H-628 Task 31, H-1049 Task 17).
         p.setDuration(job, .days(3))
-        XCTAssertEqual(p.assignments.map(\.work), [24 * 60, 24 * 60])
+        XCTAssertEqual(p.assignments.map(\.work), [24 * 60, 0])
     }
 
     /// H-065 Task 3, H-053 Task 1 and 5 more: what a started, late task leaves the ones its finish follows is counted
