@@ -917,6 +917,9 @@ The 28 real plans (3.16), none of them scheduled from its finish, give the same 
 Eight older plans are further off than before in the results: H-022, H-123, H-240, H-308, H-362, H-431, H-463 and H-611, and FN-40 by one value. In the recalculated files H-112 is (23 values,
 now 67): all of it follows from one task that is half an hour off.
 
+**Afterwards.** Files of plans levelled from their finish lost their delays when they were opened, because only positive ones were read. With the
+negative ones read (and written), the files recalculated go from 6,823 to 6,456 values; 19 plans are closer and none is further off.
+
 **Open.**
 
 - Edits in plans from their finish. The errors are uneven: in the 56 unseen plans 174 tasks are wrong, 114 of them in six plans, where one wrong task

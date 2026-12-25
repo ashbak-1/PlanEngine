@@ -406,7 +406,7 @@ private struct Building {
         out.add("Deadline", row.date(TaskField.deadline))
         out.add("LevelAssignments", row.flag(TaskField.levelAssignments))
         out.add("LevelingCanSplit", row.flag(TaskField.levelingCanSplit))
-        if let delay = row.int(TaskField.levelingDelay), delay > 0 {
+        if let delay = row.int(TaskField.levelingDelay), delay != 0 {
             out.add("LevelingDelay", delay)
             out.add("LevelingDelayFormat", 8)
         }

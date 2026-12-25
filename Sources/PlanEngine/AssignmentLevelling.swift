@@ -91,6 +91,13 @@ struct AssignmentLevellingRun: ~Copyable {
         return !item.isFinished && item.actualStart == nil && !item.isManual
             && item.constraint.kind != .mustStartOn && item.constraint.kind != .mustFinishOn
             && item.priority < 1000 && !item.duration.isElapsed && item.duration.minutes > 0
+            && (options.people == nil || workRows(task).contains { isLevelled($0) })
+    }
+
+    /// Whether the plan is levelled for whoever has this assignment.
+    private func isLevelled(_ row: Int) -> Bool {
+        guard let resource = schedule.clocks.resource(project.assignments[row].resourceUID) else { return false }
+        return options.levels(resource)
     }
 
     private func workRows(_ task: Int) -> [Int] {
@@ -167,7 +174,7 @@ struct AssignmentLevellingRun: ~Copyable {
 
     /// Someone who could not do the item's work even with nothing else to do.
     private func tooMuch(_ item: Item) -> String? {
-        for row in item.rows {
+        for row in item.rows where isLevelled(row) {
             let (start, finish) = span(row, item.task, from: item.start)
             guard finish > start, let resource = schedule.clocks.resource(project.assignments[row].resourceUID) else { continue }
             let most = resource.availability.isEmpty ? resource.maxUnits : resource.availability.map(\.units).max() ?? 0
@@ -179,7 +186,7 @@ struct AssignmentLevellingRun: ~Copyable {
     /// The last day the item would give someone more work than the day holds, if any.
     private func clash(_ item: Item) -> Int? {
         var last: Int? = nil
-        for row in item.rows {
+        for row in item.rows where isLevelled(row) {
             let (start, finish) = span(row, item.task, from: item.start)
             guard finish > start else { continue }
             let units = project.assignments[row].units
@@ -243,7 +250,7 @@ struct AssignmentLevellingRun: ~Copyable {
         if start > wanted {
             // Whole elapsed days when the time of day is the same, as Project writes them.
             let minutes = start.minuteOfDay == wanted.minuteOfDay ? days * 1440 : start.minutes - wanted.minutes
-            schedule.delays[task] = PlanDuration(minutes: minutes, unit: .days, isElapsed: true)
+            schedule.delays[task] = PlanDuration(minutes: minutes + schedule.delays[task].minutes, unit: .days, isElapsed: true)
         }
         if start > wanted || rows.contains(where: { waits[$0] ?? 0 > 0 }) {
             report.delayedTasks.append(project.tasks[task].uid)

@@ -21,12 +21,34 @@ public struct LevelingOptions: Hashable, Sendable {
     /// Stop a task where someone is needed elsewhere and go on with it later, rather than delay
     /// all of it (PL-12). Not used when individual assignments are levelled.
     public var splitsTasks: Bool
+    /// The UIDs of the people to level, or nil for everyone. The work of the others doesn't count, and a task moves only
+    /// for these, though everyone on it moves with it.
+    public var people: Set<Int>?
+    /// Move manually scheduled tasks as well.
+    public var movesManualTasks: Bool
+    /// Start by clearing the levelling delays there are on the tasks of the people to level. Without this a task that
+    /// moves gets its new delay on top of the one it has.
+    public var clearsDelays: Bool
 
-    public init(order: Order = .priorityStandard, onlyWithinSlack: Bool = false, individualAssignments: Bool = false, splitsTasks: Bool = false) {
+    public init(order: Order = .priorityStandard, onlyWithinSlack: Bool = false, individualAssignments: Bool = false, splitsTasks: Bool = false,
+                people: Set<Int>? = nil, movesManualTasks: Bool = true, clearsDelays: Bool = true) {
         self.order = order
         self.onlyWithinSlack = onlyWithinSlack
         self.individualAssignments = individualAssignments
         self.splitsTasks = splitsTasks
+        self.people = people
+        self.movesManualTasks = movesManualTasks
+        self.clearsDelays = clearsDelays
+    }
+
+    /// Whether the plan is levelled for a resource: a person asked for, whose *Can Level* is on.
+    func levels(_ resource: Resource) -> Bool {
+        resource.type == .work && people.map { $0.contains(resource.uid) } ?? true && resource.passThrough.value("CanLevel") != "0"
+    }
+
+    /// Whether levelling may stop a task part way: its *Leveling Can Split* is on.
+    func splits(_ task: PlanTask) -> Bool {
+        splitsTasks && task.passThrough.value("LevelingCanSplit") != "0"
     }
 }
 
@@ -56,8 +78,10 @@ extension Project {
         reschedule()
     }
 
-    private mutating func clearLevelingDelays() {
-        for index in tasks.indices {
+    /// Clears the delays of every task, or of those that have work for some of these people.
+    private mutating func clearLevelingDelays(of people: Set<Int>? = nil) {
+        let theirs = people.map { people in Set(assignments.lazy.filter { people.contains($0.resourceUID) }.map(\.taskUID)) }
+        for index in tasks.indices where theirs.map({ $0.contains(tasks[index].uid) }) ?? true {
             // Levelling moved a manually scheduled task's own start.
             if tasks[index].isManual, tasks[index].levelingDelay.minutes > 0, let start = tasks[index].manualStart {
                 tasks[index].manualStart = start.adding(minutes: -tasks[index].levelingDelay.minutes)
@@ -65,13 +89,13 @@ extension Project {
             }
             tasks[index].levelingDelay = PlanDuration(minutes: 0, unit: .days, isElapsed: true)
         }
-        for index in assignments.indices { assignments[index].levelingDelay = 0 }
+        for index in assignments.indices where theirs.map({ $0.contains(assignments[index].taskUID) }) ?? true { assignments[index].levelingDelay = 0 }
     }
 
     /// Delays tasks so no work resource has more work on a day than it can do (SPEC 7.1).
     @discardableResult
     public mutating func levelResources(_ options: LevelingOptions = LevelingOptions()) -> LevelingReport {
-        clearLevelingDelays()
+        if options.clearsDelays { clearLevelingDelays(of: options.people) }
         let first = Scheduler.scheduled(&self)
         guard scheduleFromStart else {
             guard !options.individualAssignments else {
@@ -159,6 +183,8 @@ struct LevellingRun: ~Copyable {
     private var clash: (person: Int, day: Int, losers: Set<Int>, hadTurn: Set<Int>) = (-1, 0, [], [])
     /// People already reported as having a day levelling cannot fix.
     private var overloaded = Set<Int>()
+    /// Tasks that may be stopped part way.
+    private let canSplit: [Bool]
     /// How often each task has moved; a plan that cannot be levelled stops there.
     private var moves: [Int]
 
@@ -174,7 +200,7 @@ struct LevellingRun: ~Copyable {
         self.options = options
         schedule = first
         let count = schedule.count
-        people = project.resources.indices.filter { project.resources[$0].type == .work }
+        people = project.resources.indices.filter { options.levels(project.resources[$0]) }
             .sorted { project.resources[$0].uid < project.resources[$1].uid }
         rowsOf = Array(repeating: [], count: count)
         rowsOfPerson = Array(repeating: [], count: project.resources.count)
@@ -193,6 +219,8 @@ struct LevellingRun: ~Copyable {
         settled = Array(repeating: false, count: project.resources.count)
         begun = Array(repeating: [], count: project.resources.count)
         moves = Array(repeating: 0, count: count)
+        let canSplit = options.splitsTasks ? project.tasks.prefix(count).map { options.splits($0) } : Array(repeating: false, count: count)
+        self.canSplit = canSplit
         isFollowed = schedule.followers.prefix(count).map { !$0.isEmpty }
         for (node, followers) in schedule.followers.enumerated() {
             for next in followers { sources[next].append(node) }
@@ -202,8 +230,9 @@ struct LevellingRun: ~Copyable {
             firstGaps[task] = SchedulingRun.span(item) - item.duration.minutes
             let must = item.constraint.kind == .mustStartOn || item.constraint.kind == .mustFinishOn, isLate = item.constraint.kind == .asLateAsPossible
             fixed[task] = item.isFinished || item.priority >= 1000 || item.duration.isElapsed || item.duration.minutes == 0
-                || project.honorConstraints && must || isLate
-            if fixed[task], options.splitsTasks, item.constraint.kind == .mustStartOn, !item.isFinished, item.priority < 1000, !item.duration.isElapsed, item.duration.minutes > 0 {
+                || project.honorConstraints && must || isLate || item.isManual && !options.movesManualTasks
+            if fixed[task], canSplit[task], item.constraint.kind == .mustStartOn, !item.isFinished, item.priority < 1000, !item.duration.isElapsed, item.duration.minutes > 0,
+               !item.isManual || options.movesManualTasks {
                 fixed[task] = false
                 onlyStops[task] = true
             }
@@ -545,7 +574,7 @@ struct LevellingRun: ~Copyable {
     }
 
     /// Whether levelling may stop a task part way. A fixed duration is never split (H-046 Task 27, H-057 Task 19).
-    private func splits(_ task: Int) -> Bool { options.splitsTasks && !schedule.facts[task].isFixedDuration }
+    private func splits(_ task: Int) -> Bool { canSplit[task] && !schedule.facts[task].isFixedDuration }
 
     /// The first moment from `start` on which `own` units fit beside the better tasks of the day the clash is on.
     /// Whom it meets there is looked at when its new day comes (PL-59, PL-74 to PL-83).
@@ -706,7 +735,7 @@ struct LevellingRun: ~Copyable {
             schedule.facts[task].manualFinish = nil
         } else {
             let first = item.isManual ? item.start : schedule.delayBase[task]
-            var minutes = move.to.minutes - first.minutes
+            var minutes = move.to.minutes - first.minutes + (item.isManual ? item.levelingDelay.minutes : 0)
             if schedule.isHeldByDate(task), delay.minutes > 0, start.minutes < first.minutes + delay.minutes {
                 // Its date holds it, but each day it clashes on still adds to its delay (PL-22 Task 6, H-015 Task 9).
                 minutes = delay.minutes + move.to.minutes - move.from.minutes

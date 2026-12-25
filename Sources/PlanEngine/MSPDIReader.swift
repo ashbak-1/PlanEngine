@@ -416,7 +416,7 @@ private struct Reading {
         }
         task.isActive = node.bool("Active") ?? true
         task.ignoresResourceCalendars = node.bool("IgnoreResourceCalendar") ?? false
-        if let delay = node.int("LevelingDelay"), delay > 0 {
+        if let delay = node.int("LevelingDelay"), delay != 0 {
             let delayFormat = DurationFormatCode(code: node.int("LevelingDelayFormat") ?? 8)
             if !delayFormat.isPercent {
                 // Tenths of a minute, whatever the format, as Project 16 writes it (Project run 1:

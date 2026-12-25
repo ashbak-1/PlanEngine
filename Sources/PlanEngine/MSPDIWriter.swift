@@ -263,7 +263,7 @@ public enum MSPDIWriter {
         ]
         owned += earnedValue(task.earnedValue, variances: [.cv])
         if task.ignoresResourceCalendars { owned.append(XMLItem.leaf("IgnoreResourceCalendar", true)) }
-        if task.levelingDelay.minutes > 0 {
+        if task.levelingDelay.minutes != 0 {
             let (value, format) = levelingDelay(task.levelingDelay, sizes: sizes)
             owned.append(XMLItem.leaf("LevelingDelay", value))
             owned.append(XMLItem.leaf("LevelingDelayFormat", format))

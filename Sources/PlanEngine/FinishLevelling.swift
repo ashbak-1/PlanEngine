@@ -32,7 +32,7 @@ struct FinishLevellingRun: ~Copyable {
         schedule = SchedulingRun(project: project)
         schedule.passes()
         let count = schedule.count
-        people = project.resources.indices.filter { project.resources[$0].type == .work }
+        people = project.resources.indices.filter { options.levels(project.resources[$0]) }
             .sorted { project.resources[$0].uid < project.resources[$1].uid }
         rowsOf = Array(repeating: [], count: count)
         rowsOfPerson = Array(repeating: [], count: project.resources.count)
