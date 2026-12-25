@@ -197,7 +197,7 @@ public struct PlanTask: Identifiable, Hashable, Sendable {
     public var manualFinish: WallTime?
     /// Schedule on the task calendar only, not the resources' (SPEC 6.6).
     public var ignoresResourceCalendars: Bool
-    /// Added to the early start by levelling (SPEC 6.10, 7.1).
+    /// Added to the early start by levelling, or, negative, to the finish in a plan scheduled from its finish (SPEC 6.10, 7.1).
     public var levelingDelay: PlanDuration
     /// In currency units.
     public var fixedCost: Double

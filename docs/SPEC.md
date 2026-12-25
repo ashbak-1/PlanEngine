@@ -248,7 +248,7 @@ dropped.
 | `Active` | `isActive` (missing = active). Not on Microsoft's published schema pages; Project 16 writes `Name`, `Active`, `Manual` in that order (runs 1 and 2). PlanEngine writes `Active` only for an inactive task, as `0` |
 | `Manual` | `isManual`; for a manual task the reader keeps `ManualStart`, `ManualFinish` and `ManualDuration`, or `Start` and `Finish` without them, as what was entered. Written right after `Active`'s place, and only for manual tasks |
 | `IgnoreResourceCalendar` | `ignoresResourceCalendars` (6.6) |
-| `LevelingDelay`, `LevelingDelayFormat` | `levelingDelay`. In tenths of a minute whatever the format, as Project 16 writes it (Project run 1: 3 elapsed days is `43200` with format 8), not in the format's unit as Microsoft's example page shows |
+| `LevelingDelay`, `LevelingDelayFormat` | `levelingDelay`. In tenths of a minute whatever the format, as Project 16 writes it (Project run 1: 3 elapsed days is `43200` with format 8), not in the format's unit as Microsoft's example page shows. Negative in a plan levelled from its finish (7.1) |
 | `FixedCost`, `FixedCostAccrual` | `fixedCost`, `fixedCostAccrual` (1 start, 2 end, 3 prorated: Project 16's `PjAccrueAt` values, not the order on Microsoft's element page; Project run 2, family E) |
 | `Cost`, `ActualCost`, `RemainingCost` | written, calculated (5.6) |
 | `PredecessorLink` | `predecessors` (see 4.5) |
@@ -1231,7 +1231,8 @@ those that give Project's results in the L, V and PL families and the random pla
 
 **Going through the plan**
 
-1. Clear every levelling delay and reschedule. "Before levelling" below means these dates.
+1. Clear every levelling delay and reschedule. "Before levelling" below means these dates. The delays can also stay
+   (`clearsDelays`): a task that moves then gets its new delay on top.
 2. Go through the plan day by day, and on each day through the people in the order of the
    resource sheet. Where someone's work that day is more than the day holds, the best tasks
    stay as long as the day has room, the very best also where it alone is too much for the day, unless work that
@@ -1247,6 +1248,12 @@ those that give Project's results in the L, V and PL families and the random pla
    H-235, H-300). One of priority 1000 on the same day counts too (H-192 Tasks 2 and 7); on another day it is
    taken along (PL-94). Nor does a task move when that leaves the person's own work on it as it was (H-003 Task 27).
 
+Levelling can be for some people only (`people`). Then only the days of those are looked at and only the delays of their tasks are
+cleared; a task that moves takes everyone on it along. Project has the same three choices (one resource, clearing first, manually scheduled
+tasks), but it hasn't been asked what it does with them **[verify]**. A person whose *Can Level* is off is left out in the same way, and
+a task whose *Leveling Can Split* is off is delayed whole with splitting on too, as Microsoft describes these fields; both are read from the
+file's `CanLevel` and `LevelingCanSplit` **[verify]**.
+
 **What can move**
 
 5. Not finished, elapsed or priority 1000 tasks, nor Must Start On and Must Finish On where
@@ -1256,7 +1263,7 @@ those that give Project's results in the L, V and PL families and the random pla
 6. Of a task under way only what is left moves: it stops where its progress has got to and
    goes on later (PL-24), with a Must Start On date too (H-214 Task 3).
 7. Manually scheduled tasks move too (PL-17 Ann and Cai, PL-19 Ann); their own start changes,
-   and clearing puts it back **[verify]**: no probe can clear levelling yet. One that starts on a day off of its people goes to their
+   and clearing puts it back **[verify]**: no probe can clear levelling yet. They can be told to stay (`movesManualTasks`); the others then go round them. One that starts on a day off of its people goes to their
    next working day even with nothing to give way to (H-002 Task 9, H-009 Task 11), and there does all its
    work, what it did on the day off too (PL-91 to PL-93).
 8. Where dates win, a delay takes a task no further than its latest date. For Start No Later

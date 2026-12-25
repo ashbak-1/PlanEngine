@@ -227,6 +227,28 @@ final class FileTests: XCTestCase {
         XCTAssertEqual(after.duration.minutes, 960)
     }
 
+    /// A plan levelled from its finish has negative delays, in Project XML as well.
+    func testKeepsTheDelaysOfAPlanLevelledFromItsFinish() throws {
+        var project = Project(name: "Levelled", startDate: moment(2, 8))
+        project.scheduleFromStart = false
+        project.finishDate = moment(27, 17)
+        project.resources = [Resource(uid: 1, name: "Ann")]
+        for uid in 1...2 {
+            var task = PlanTask(uid: uid, name: "Task \(uid)", duration: PlanDuration(minutes: 960))
+            task.constraint = Constraint(.asLateAsPossible)
+            project.tasks.append(task)
+            project.assignments.append(Assignment(uid: uid, taskUID: uid, resourceUID: 1, units: 1, work: 960))
+        }
+        project.reschedule()
+        project.levelResources()
+        XCTAssertEqual(project.tasks.map(\.levelingDelay.minutes).sorted(), [-2 * 1440, 0])
+        for var after in [try RoundTripTests.roundTrip(project).project, try MSPDIReader.read(MSPDIWriter.data(project)).project] {
+            XCTAssertEqual(after.tasks.map(\.levelingDelay.minutes), project.tasks.map(\.levelingDelay.minutes))
+            after.reschedule()
+            XCTAssertEqual(after.tasks.map(\.start), project.tasks.map(\.start))
+        }
+    }
+
     func testAnEmptyPlan() throws {
         let after = try RoundTripTests.roundTrip(Project(name: "Empty", startDate: moment(2, 8))).project
         XCTAssertTrue(after.tasks.isEmpty && after.resources.isEmpty && after.assignments.isEmpty)
