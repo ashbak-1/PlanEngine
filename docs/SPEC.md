@@ -393,7 +393,12 @@ as that share of the predecessor's duration: in K-001 an FF+100% link from a
 - For fixed work tasks, a new duration spreads the same work over it: units stay as they were, and the resource
   is loaded less than its units (H-015 Task 1, H-016 Task 6: 24 hours over 40 at 100%, a load of 60%) or more
   (PP-18: 16 hours in 8, a load of 200%; H-045 Task 24). Someone who is done before the new finish anyway keeps
-  their dates (H-032 Task 17).
+  their dates (H-032 Task 17). How far such work is spread is known only from the assignment's start and finish, so they
+  count when the plan is scheduled again. Where all have one calendar and nobody is on the task for its whole duration
+  any more, the dates are from before an edit (a day off put inside the task) and don't count: the duration stays.
+- An assignment's start and finish also count as input where its work alone doesn't say when it is on: work on a task
+  of fixed duration, and somebody without work whose start is their finish (6.13). An app that keeps plans in a
+  form of its own must keep them, or its dates can move when it opens a plan again.
 - A **manually scheduled** task's duration is working time on its own calendar, whoever works on it.
   Changing it sets the finish, and each one's work becomes units × the time they have in between
   (H-019 Task 20, PM-26, PP-21). They are on it from its start to its finish as given, working time or not
@@ -860,6 +865,12 @@ start it was given, and don't wait for what it follows (PM-41, PM-42). What foll
 dates it was given, also when its subtasks run beyond them (PM-30, PM-41); its predecessors' late
 dates come from its subtasks' (PM-42). A summary switched to manual keeps the dates it has (PM-04,
 PM-06), and a duration set on it moves the finish it was given (PM-02, PM-05, PM-10 to PM-12).
+Project itself shows the time between the dates it was given as its duration; only its files and *Scheduled Duration* have the subtasks'.
+
+A manual task with dates that gets its first subtask stays manual and keeps them; when the subtask moves out again it still has them and
+the length between them. One with only a name becomes automatic and goes by its subtasks from then on (nine questions put to
+Project 16.0.20625 on 25 December 2026). PlanEngine gives every manual task dates when it schedules, so an app that lets a task have
+none makes that switch itself.
 
 A manual task keeps the start it was given (`manualStart`) whatever its links
 and constraints say; its finish is the one it was given with it (`manualFinish`), or that start plus its duration on its calendars (6.6)

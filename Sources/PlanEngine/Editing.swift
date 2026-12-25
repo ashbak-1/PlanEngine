@@ -84,6 +84,7 @@ extension Project {
             tasks[index].predecessors.removeAll { $0.predecessorUID == parentUID }
             tasks[parentIndex].predecessors.removeAll { $0.predecessorUID == uid }
             assignments.removeAll { $0.taskUID == parentUID }
+            keepGivenDates(ofNewSummary: parentIndex)
         }
         reschedule()
     }
@@ -91,9 +92,23 @@ extension Project {
     /// Moves the task and its subtasks one level up.
     public mutating func outdent(_ uid: Int) {
         guard canOutdent(uid), let index = taskIndex(uid: uid) else { return }
-        let end = subtreeEnd(of: index)
+        let end = subtreeEnd(of: index), oldParent = parentIndices()[index]
         for row in index..<end { tasks[row].outlineLevel -= 1 }
+        // The rows that were level with it are its subtasks now.
+        if subtreeEnd(of: index) > index + 1 { keepGivenDates(ofNewSummary: index) }
+        if let oldParent, tasks[oldParent].isManual, subtreeEnd(of: oldParent) == oldParent + 1,
+           let start = tasks[oldParent].manualStart, let finish = tasks[oldParent].manualFinish {
+            // No summary any more, it lasts from the start to the finish it was given, not as long as its subtasks did.
+            tasks[oldParent].duration.minutes = ClockFactory(project: self).base(tasks[oldParent]).workingMinutes(from: start, to: finish)
+            tasks[oldParent].manualFinish = finish
+        }
         reschedule()
+    }
+
+    /// A manually scheduled task keeps its dates when it gets its first subtask (SPEC 6.9).
+    private mutating func keepGivenDates(ofNewSummary index: Int) {
+        guard tasks[index].isManual, !tasks[index].isSummary, tasks[index].manualFinish == nil else { return }
+        tasks[index].manualFinish = tasks[index].finish
     }
 
     /// Sets a task's duration and keeps its assignments in step (SPEC 5.5).

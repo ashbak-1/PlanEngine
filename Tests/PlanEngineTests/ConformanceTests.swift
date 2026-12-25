@@ -133,10 +133,10 @@ final class ConformanceTests: XCTestCase {
                                                expected: try Conformance.Expected(xml: data), actual: project)
         }
         let known = Conformance.knownDifferences()
-        let open = differences.filter { !known.contains($0.key) && !known.contains($0.anyCaseKey) }
+        let open = differences.filter { !known.contains("opened/" + $0.key) && !known.contains($0.anyCaseKey) }
         let cases = Set(open.map(\.caseName)).count
         let summary = "Plans as Project opened them: \(urls.count) recalculated by PlanEngine; "
-            + "\(urls.count - cases) match exactly, \(cases) have differences (\(open.count) values)."
+            + "\(urls.count - cases) match exactly, \(cases) have differences (\(open.count) values), \(differences.count - open.count) known."
         print(summary)
         Conformance.writeReport(title: "Recalculating plans as Microsoft Project opened them", summary: summary, open: open)
         try Conformance.checkNoStepBack(open, against: "open-as-opened.txt")
@@ -627,7 +627,7 @@ enum Conformance {
 
     // MARK: Known differences and the report
 
-    /// Lines of `case | item | field | reason`; `*` as the case matches every case.
+    /// Lines of `case | item | field | reason`; `*` as the case matches every case, and `opened/` before it means the plan as opened.
     static let openDifferencesHeader = """
         # How many values still differ from Microsoft Project, by case. A case may not get worse.
         # Written by Tools/conformance/record.sh; an empty list is the release gate (docs/CONFORMANCE.md, 5).

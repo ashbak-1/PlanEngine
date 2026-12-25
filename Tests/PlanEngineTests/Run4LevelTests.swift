@@ -41,7 +41,7 @@ final class Run4LevelTests: XCTestCase {
     /// PL-111 to PL-113: beside one on a calendar with a shorter day, a task goes where the work of every day they share fits.
     func testGoesWhereItFitsBesideAShorterDay() {
         var a = 0, b = 0
-        var p = pats { p in
+        let p = pats { p in
             var week: [Weekday: DaySchedule] = [:]
             for day in Weekday.allCases where day != .saturday && day != .sunday { week[day] = DaySchedule([WorkInterval(10, 0, 12, 0), WorkInterval(13, 0, 15, 0)]) }
             p.calendars.append(ProjectCalendar(uid: 50, name: "Four hours", week: week))

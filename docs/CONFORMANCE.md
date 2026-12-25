@@ -840,6 +840,39 @@ have calendars of their own: 5,000 tasks for 500 people went from 35 to 18 ms, a
   on every seventh task, 6,114 edits) 46 change once more at the next calculation; 42 did before. Not asked of Project yet.
 - **No result:** H-361, H-376, H-418, H-544 and H-568 hang Project. They count only as opened.
 
+### 3.25 Run 6: Plan View against the same plans (25 December 2026)
+
+This round looked at what an app loses between Project's file and the engine. Plan View keeps plans in a form of its own, so all 879 plans as
+Project opened them (24,799 tasks) and the 28 private ones (14,904) were scheduled in Plan View and in PlanEngine by itself:
+
+| Right start and finish | PlanEngine | Plan View before | Plan View after |
+|---|---|---|---|
+| 879 plans as Project opened them | 99.53% | 98.85% | 99.53% |
+| 28 real plans | 99.61% | 99.30% | 99.61% |
+
+After the round the two give the same dates for every task. Three things were missing, and any app that keeps its own copy of a plan has to
+pass them on:
+
+- **Manually scheduled summaries:** `isManual` and both given dates, and their own dates afterwards, not those of their subtasks (SPEC 6.9).
+- **An assignment's start and finish,** where its work alone doesn't say when it is on (SPEC 5.5).
+- **The task that has just got under way:** `Scheduler.schedule(_:justStarted:)` (SPEC 6.5).
+
+**Changes in the engine.** The totals of the three lists stay the same with them:
+
+- **Shared fixed work** lost length when a day off was put inside it: five days for two people came back as four. The dates its assignments had from
+  before the edit counted as how far the work was spread. They no longer do where all have one calendar and nobody fills the duration. For people on
+  different calendars the old dates still count, because the results can't tell the two cases apart (H-160 Task 32); **[open]**.
+- **Indenting under a manual task** keeps the dates it was given, and outdenting again its length. Project was asked nine small questions about
+  it (SPEC 6.9).
+
+**Known differences.** The duration of 98 manually scheduled tasks as opened, and of 100 in the results, is not the sum of Project's own Actual and
+Remaining Duration (3.24). They are listed in `known-differences.txt`, by task. In eight more results PlanEngine doesn't give that sum either; they stay
+open. This alone lowers the open values from 13,212 to 13,112 for the results and from 1,550 to 1,452 for the plans as opened, where 652 plans now match in
+every value (633).
+
+**Open,** besides 3.24: the ordinary dates that are still wrong. Of the 117 tasks in the plans as opened, 99 are among the 3,916 in plans scheduled from their
+finish (35 plans), and 18 among the 20,883 in the others (13 plans).
+
 ## 4. Fields compared and tolerances
 
 | Item | Fields | Tolerance |

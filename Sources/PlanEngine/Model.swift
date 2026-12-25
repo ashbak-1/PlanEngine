@@ -597,7 +597,8 @@ public struct Assignment: Identifiable, Hashable, Sendable {
     public var passThrough: [PassThrough]
 
     // Calculated
-    /// When this assignment works, on its own calendar (SPEC 6.6).
+    /// When this assignment works, on its own calendar (SPEC 6.6). Scheduling again starts from both: they alone say how
+    /// far fixed work is spread, and when somebody on a task of fixed duration is there (SPEC 5.5).
     public var start: WallTime
     public var finish: WallTime
     public var cost: Double
