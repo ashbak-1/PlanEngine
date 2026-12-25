@@ -9,7 +9,7 @@ public enum ResultFiles {
     /// time a test asks. The tests stop when that fails: without results they would pass having compared nothing.
     public static let root: URL = {
         let repository = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        #if os(macOS) || os(Linux)
+        #if os(macOS)
         let unpack = Process()
         unpack.executableURL = URL(fileURLWithPath: "/usr/bin/env")
         unpack.arguments = ["python3", repository.appendingPathComponent("Tools/conformance/results.py").path, "unpack"]

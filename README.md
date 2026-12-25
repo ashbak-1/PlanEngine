@@ -17,7 +17,7 @@ later; see [docs/MPP.md](docs/MPP.md)).
 |---|---|
 | `docs/` | The specification the code is built from, what is known of `.mpp` files, and the checklist of rules still to confirm against Microsoft Project |
 | `Sources/PlanEngineMPP` | The reader and writer for `.mpp` files, on top of the engine |
-| `Sources/PlanEngine` | The engine: model, Project XML reader and writer, calendars, scheduler, CSV export. Plain Swift and Foundation, builds on macOS, iOS and Linux |
+| `Sources/PlanEngine` | The engine: model, Project XML reader and writer, calendars, scheduler, CSV export. Plain Swift and Foundation, for macOS and iPadOS |
 | `Tests/` | Tests of both |
 | `Conformance/`, `Tools/conformance` | Test plans, Microsoft Project's results for them, and the tools that make and check both |
 | `Tools/bench` | Speed measurement |
@@ -31,14 +31,13 @@ swift build
 swift test
 ```
 
-It needs Swift 5.9 or later and builds on macOS, iOS and Linux. The tests also need
-Python 3: they unpack Microsoft Project's results from `Conformance/archives`.
+It needs Swift 5.9 or later and is for macOS and iPadOS only. The tests run on a Mac and
+also need Python 3: they unpack Microsoft Project's results from `Conformance/archives`.
 
 ### Continuous integration
 
-- **Engine** (every push and pull request, Linux): builds and runs the tests.
-- **Conformance** (pull requests that add Project results, and on request,
-  Linux): PlanEngine must match every result Microsoft Project saved for the
+- **Engine** (every push and pull request, on a Mac): builds for Mac and iPad and runs the tests.
+- **Conformance** (on request, on a Mac): PlanEngine must match every result Microsoft Project saved for the
   generated test plans; see [docs/CONFORMANCE.md](docs/CONFORMANCE.md).
 
 - **No step back:** `Conformance/open-differences.txt` holds how many values still

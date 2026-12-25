@@ -15,15 +15,18 @@ concurrency:
 
 jobs:
   test:
-    name: Build and test (Linux, Swift 6.0)
-    runs-on: ubuntu-latest
-    container: swift:6.0-jammy
-    timeout-minutes: 20
+    # The rule that protects main requires this check by its name: change both together.
+    name: Build for Mac and iPad, test on Mac
+    runs-on: xcode-27
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
-      - name: Python, which unpacks Project's results for the tests
-        run: apt-get update -q && apt-get install -yq --no-install-recommends python3
-      - name: Build
+      - name: Build for iPad
+        shell: bash
+        run: |
+          set -o pipefail
+          xcodebuild build -scheme PlanEngine-Package -destination 'generic/platform=iOS' -derivedDataPath .build/ipad 2>&1 | tee ipad.log
+      - name: Build for Mac
         shell: bash
         run: |
           set -o pipefail
@@ -48,6 +51,7 @@ jobs:
             conformance-differences.tsv
           if-no-files-found: ignore
 
+  # The jobs below only run Python and post the result. They don't build PlanEngine, so any runner does.
   inputs:
     name: Conformance inputs are up to date
     runs-on: ubuntu-latest
@@ -86,7 +90,7 @@ jobs:
           {
             echo "### Engine CI: ${RESULT}"
             echo "Commit \`${SHA}\`"
-            for f in logs/build.log logs/test.log; do
+            for f in logs/ipad.log logs/build.log logs/test.log; do
               [ -f "$f" ] || continue
               echo ""
               echo "**$(basename "$f")**"

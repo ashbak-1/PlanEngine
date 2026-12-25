@@ -8,7 +8,7 @@ let package = Package(
     name: "PlanEngine",
     platforms: [
         .macOS(.v14),
-        .iOS(.v17),
+        .iOS(.v17),  // iPadOS: Swift packages have no name of its own for it.
     ],
     products: [
         .library(name: "PlanEngine", targets: ["PlanEngine"]),

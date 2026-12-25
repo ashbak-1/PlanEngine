@@ -29,7 +29,7 @@ PlanEngineConformance.bas             levelling), calculates, saves .xml and .mp
         │                          (Conformance/project/, committed as Conformance/archives/:
         │                          synthetic data only)
         ▼
-ConformanceTests (CI, Linux)       PlanEngine reads the same input, applies the same
+ConformanceTests (CI, on a Mac)    PlanEngine reads the same input, applies the same
                                    edits, calculates, and compares every field
                                    below with Project's saved values
         │
@@ -888,6 +888,5 @@ MPPKit is AGPL-3.0. PlanEngine is MIT. To keep it that way:
 
 - Only generated plans are committed. They contain no real names or data.
 - Real plans stay on your machine.
-- Comparisons run on Linux runners; only the app builds and screenshots use
-  macOS runners. The repository is public (from 2026-12-20), so standard
-  GitHub-hosted runners are free; a private repository ran out of minutes.
+- Comparisons run on macOS runners. They ran on Linux until 25 December 2026, which was cheaper while the
+  repository was private. It is public (from 2026-12-20), so standard GitHub-hosted runners are free.
