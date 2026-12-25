@@ -15,8 +15,8 @@ struct XMLBytes {
     }
 
     private static let maxDepth = 200
-    /// Something follows the root element. Foundation's parser on Linux ignores
-    /// that, so `XMLItem.parse` reports it itself.
+    /// Something follows the root element. `XMLItem.parse` reports that itself, in
+    /// plainer words than Foundation's parser.
     private(set) var hasContentAfterRoot = false
     var line: Int { 1 + bytes[..<at].lazy.filter { $0 == UInt8(ascii: "\n") }.count }
 

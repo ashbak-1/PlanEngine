@@ -2,9 +2,6 @@
 // Copyright (c) 2026 Ashley Baksa. MIT licence; see LICENSE.
 
 import Foundation
-#if canImport(FoundationXML)
-import FoundationXML
-#endif
 
 public struct XMLItemAttribute: Hashable, Sendable {
     public var name: String

@@ -3,7 +3,7 @@ name: Conformance
 # The release gate in docs/CONFORMANCE.md, section 5: PlanEngine must match every
 # result Microsoft Project saved, apart from the differences listed in
 # Conformance/known-differences.txt. Run on request before a release. On every
-# pull request the Engine workflow checks that no case got worse. Linux only.
+# pull request the Engine workflow checks that no case got worse.
 on:
   workflow_dispatch:
 
@@ -13,13 +13,10 @@ permissions:
 jobs:
   gate:
     name: PlanEngine matches Microsoft Project
-    runs-on: ubuntu-latest
-    container: swift:6.0-jammy
-    timeout-minutes: 20
+    runs-on: xcode-27
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
-      - name: Python, which unpacks Project's results for the tests
-        run: apt-get update -q && apt-get install -yq --no-install-recommends python3
       - name: Compare
         shell: bash
         env:

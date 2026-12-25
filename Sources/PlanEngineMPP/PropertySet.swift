@@ -154,10 +154,8 @@ struct PropertySet {
 enum Codepage {
     static func decode(_ bytes: [UInt8], _ page: Int) -> String {
         if bytes.allSatisfy({ $0 < 0x80 }) { return String(decoding: bytes, as: UTF8.self) }
-        #if canImport(Darwin)
         let encoding = CFStringConvertEncodingToNSStringEncoding(CFStringConvertWindowsCodepageToEncoding(UInt32(page)))
         if encoding != UInt(kCFStringEncodingInvalidId), let text = String(bytes: bytes, encoding: String.Encoding(rawValue: encoding)) { return text }
-        #endif
         return String(bytes: bytes, encoding: .windowsCP1252) ?? String(bytes: bytes, encoding: .isoLatin1) ?? ""
     }
 }

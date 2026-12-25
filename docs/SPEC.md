@@ -31,9 +31,8 @@ what the same values mean here.
 | Resource levelling (7.1), peak units and over-allocation (5.7) | |
 | Custom field formulas (5.12); CSV export of the task list (8) | |
 
-Platforms: macOS 14, iPadOS 17 and iOS 17 or later. The engine (`PlanEngine`
-Swift package) is plain Swift plus Foundation and also builds on Linux, so its
-tests run on any CI machine.
+Platforms: macOS 14 and iPadOS 17 or later (`Package.swift` says iOS, the name Swift packages have for
+iPadOS). The engine (`PlanEngine` Swift package) is plain Swift plus Foundation. Its tests run on a Mac.
 
 ## 2. Time
 
