@@ -1127,7 +1127,7 @@ task moves, each person starts at their first working time in it and is done whe
 may be before the task (H-009 Task 30 Eve, H-017 Task 12 Eve), and the task's duration grows when someone
 needs longer than it lasts (H-009 Task 30: 20 hours became 33 over Ann's leave; H-017 Task 6: 40 to 129;
 H-021 Task 11: 16 to 32; H-001 Task 12: 64 to 70). A duration that grew stays grown (H-006 Task 31, H-009
-Task 35, H-017 Task 12). All 79 assignments with work on fixed-duration tasks in the H and R results start and end
+Task 35, H-017 Task 12), also one that did at a step of levelling, wherever the task goes after that. All 79 assignments with work on fixed-duration tasks in the H and R results start and end
 this way.
 
 Someone the task left nothing to do (no work, though at more than 0%) stays without work when the task moves, and is
@@ -1182,8 +1182,10 @@ A split stops a task's work for a while: Project's Split Task from `from` to `to
 done before the stop and the stop's length, so it moves with the task. Both count in the time the task
 is placed in: of the people on it, together, or of its own calendar when it has nobody, is manual or has a fixed
 duration; in elapsed time for an elapsed one. The stop itself is at one time for everyone, whatever hours each works and
-whenever they start (H-009 Tasks 13 and 16, H-015 Task 4, H-086 Task 14). [open] When people with different calendars are
-on a task, each one's finish still moves by the stop's length in their own time. The task
+whenever they start (H-009 Tasks 13 and 16, H-015 Task 4, H-086 Task 14). From then on each of them keeps their stops in their own
+working time: when the task moves, or is stopped again, they stop after as much of their own work and for as long as before (H-009, H-523 Task 7).
+[open] A plan keeps only the task's stops, and each person's are worked out from those when it is scheduled again, which can move the end of such a
+task once more (nine tasks in the 361 levelled plans). The task
 keeps its duration; its finish (and each assignment's) moves by the stop
 (C-001: 5 days split for 2 finished on the 10th, not the 6th). Work and cost
 are spread over the working time outside the stop. Project's files
@@ -1233,20 +1235,19 @@ those that give Project's results in the L, V and PL families and the random pla
 
 1. Clear every levelling delay and reschedule. "Before levelling" below means these dates. The delays can also stay
    (`clearsDelays`): a task that moves then gets its new delay on top.
-2. Go through the plan day by day, and on each day through the people in the order of the
-   resource sheet. Where someone's work that day is more than the day holds, the best tasks
-   stay as long as the day has room, the very best also where it alone is too much for the day, unless work that
-   cannot move already takes some of it (H-119). The others have to move: the worst goes first, or, where that
-   one cannot, the next worst that can (PL-44 Dee, H-009, PL-68); then look again from the first day anything moved from.
-   One that is still on the day after it moved waits until each of the others has had its turn (H-192, H-244).
-   A move is not taken back, even when what it made room for moves too.
-3. A person's only task on a day stays, however much it asks for, unless the day is a day off
-   (H-026 Task 30). A day no move can fix is reported.
-4. A task does not move when that would take along a task of that day it should give way to, so that the
-   other starts no sooner than the task now does, or has left the day and is at work where the task lands. Its
-   successor moves instead, or the clash stays (PL-14, PL-15, PL-19 Dee, H-026 Task 35, H-174 Tasks 20 and 32,
-   H-235, H-300). One of priority 1000 on the same day counts too (H-192 Tasks 2 and 7); on another day it is
-   taken along (PL-94). Nor does a task move when that leaves the person's own work on it as it was (H-003 Task 27).
+2. Go through the plan day by day, and on each day through the people in the order of the resource sheet. Where someone's work that
+   day is more than the day holds, their whole day is worked out at once: who has to leave each moment, and where each of those goes on
+   (10 to 20). Then go on from the first day anything moved from. A day on which the same work is left as before stays as it was worked out.
+3. A person's only task on a day stays, however much it asks for, also once the others have left, unless the day is a day off
+   (H-026 Task 30, H-091 Task 14). A day no move can fix is reported.
+4. A task does not move when that would take along a task of that day that goes before it, so that the other starts no sooner than the
+   task now does, or has left the day and is at work where the task lands (PL-14, PL-15, PL-19 Dee, H-026 Task 35, H-174 Tasks 20 and 32,
+   H-235, H-300). The same holds for a follower of its own that also had to leave a moment that day (H-519), not for one further down the
+   chain (H-1793 Task 2). What is left of a follower of its own that is under way and goes before it may not be taken along at all; further
+   down the chain it may (H-1905 Task 2). One of priority 1000 on the same day counts too (H-192 Tasks 2 and 7); on another day it is taken along (PL-94).
+   Nor does a task move when that leaves the person's own work on it as it was (H-003 Task 27). The day then goes back to the
+   moment the task had to leave, and the next worst leaves instead (PL-44 Dee, H-009, PL-68), or the clash stays. A task that could not
+   move is tried once more after others have.
 
 Levelling can be for some people only (`people`). Then only the days of those are looked at and only the delays of their tasks are
 cleared; a task that moves takes everyone on it along. Project has the same three choices (one resource, clearing first, manually scheduled
@@ -1277,67 +1278,97 @@ file's `CanLevel` and `LevelingCanSplit` **[verify]**.
    under way does not move at all (PL-46 Ann, H-036 Task 12). Moves already made stay (H-059,
    H-091 Task 9).
 
+**When there is too much to do**
+
+10. There is too much to do at a moment when more units are at work than the person has and just before it there were not, when the day's
+    work is more than the day holds, and when the work from that moment on is more than what is left of the day. The work of
+    tasks that have left their place and have no other yet counts in the day's.
+11. At the first such moment of a day the worst of all tasks at work from then on leaves, then the next worst, until there is no longer
+    too much to do. With splitting on, the next worst go on leaving while there is more to do in the rest of the day than there is time.
+    Once one has gone on later that day, only two kinds of task leave a moment after that: those that begin no earlier than it did, and
+    those that had to leave one before. Of these the ones worst by 13's first three points leave first (in any order but ID), and with
+    splitting off the ones that have not had to leave yet before those that have. One that has just gone on at the moment itself stays
+    there; where another had to leave for it, one from before gives way in its place. When none of those that went on are left on the day,
+    all of this starts anew.
+    A task does not leave a moment only because of tasks that cannot move and wait for it there.
+
 **Who goes first**, the first difference deciding:
 
-10. *Standard*: more
+12. A task's own predecessor goes before it, unless the task is under way.
+13. *Standard*: more
     people, whatever their units (L-003, L-005, L-008, V-003, PL-16; units: L-002, L-010);
-    manually scheduled (PL-18); under way (PL-08, PL-18; PL-90 with splitting on); then, of two
-    tasks, the one that would have less slack left after going behind the other. That is the
-    smaller sum of the late finish before levelling and the start *as it is now*, delays
-    included, in the plan's working time (138 of the 139 pairs of PL-31 to PL-39, PL-47 to PL-52
-    and PL-64, where neither has moved yet; PL-73, PL-79 to PL-81 and PL-83 for tasks that have).
-    Alike, the earlier start now; the earlier start before levelling (L-002, L-007, V-010, PL-02
-    Dee, PL-80 Ida); the earlier late start; higher priority; the higher row. A deadline and a
-    constraint count only through the slack they leave (PL-02, PL-20, PL-21, PL-31).
-    Where *nothing follows either task*, a delay counts for more than slack: one that has not
+    manually scheduled (PL-18); under way (PL-08, PL-18; PL-90 with splitting on).
+    Then, with splitting off, where neither is under way: one that has not been moved goes before one that has if it starts earlier, and of two
+    that have both been moved the one that starts first now goes on, whatever follows them (H-026, H-134, H-300).
+    Then, where *nothing follows either task*, one that has not
     been moved goes before one that has (PL-59, PL-67, PL-74 to PL-77); of two that have, the one
-    that starts first now, then the one that started first before levelling (PL-78), then the one
-    with less slack (PL-82). One successor on either of the two is enough for the slack rule (PL-79).
-    With splitting off, of two tasks that have *both been moved*, neither under way, the one that starts first now goes
-    on, whatever follows them (H-026, H-134, H-300).
-11. *Priority, standard*: priority first (PL-19), then the same (PL-31, PL-32, PL-64, PL-65).
+    that starts first now, then the one that started first before levelling (PL-78). One successor on either of the two is enough for
+    the rule that follows (PL-79).
+    Then the one that would have less slack left after going behind the other: its slack before levelling, less how far its finish has gone since, less
+    the working time from its start now to the other's finish now (138 of the 139 pairs of PL-31 to PL-39, PL-47 to PL-52
+    and PL-64, where neither has moved yet; PL-73, PL-79 to PL-81 and PL-83 for tasks that have). With splitting on its start is not
+    before the day itself. That wait is measured in the time of the task waited for, which matters where the two are on calendars of
+    different day lengths (all 84 pairs of PL-51, PL-63, PL-95 and PL-97).
+    Alike, the earlier start now; the earlier start before levelling (L-002, L-007, V-010, PL-02
+    Dee, PL-80 Ida); higher priority; the earlier late start; the higher row. A deadline and a
+    constraint count only through the slack they leave (PL-02, PL-20, PL-21, PL-31). Leaving a day off (7) is not being moved.
+14. *Priority, standard*: priority first (PL-19), then the same (PL-31, PL-32, PL-64, PL-65).
     A constraint does not go first by itself: No Earlier Than and No Later Than tasks lose
-    where their sum is larger (PL-31, PL-32).
-12. *ID only*: with splitting off, a task under way whose progress got to an earlier day (PL-17 Ben, Dee
-    and Eve, PL-89: on the day it has got to it gives way, and what is left only goes to the next day; PL-88: with splitting on it doesn't count); one with a latest date (Start or Finish No Later Than, Must Start or Finish
-    On) (PL-01); the higher row (V-011). With splitting on, of two that have both been moved, neither under way, the one
-    that starts first now goes on (H-224 Tasks 20 and 29).
+    where they have more slack left (PL-31, PL-32).
+15. *ID only*, splitting off: the two rules for tasks that have been moved, as in 13. Then a task under way since an earlier day, once its
+    progress has got past that day (PL-17 Ben, Dee and Eve, PL-88; on the day it has got to it gives way: PL-89), but not against one that has not
+    been moved and begins that day. Then one with a latest date (Start or Finish No Later Than, Must Start or Finish
+    On) (PL-01), but not against one that has been moved and starts earlier; of two such, one that must start or finish on its date before a
+    Finish No Later Than. Then the higher row (V-011).
+    With splitting on: one with a latest date, but not against one of lower priority whose part at work began earlier; of two that have both
+    been moved, neither under way, the one whose part at work began first, unless its priority is lower (H-224 Tasks 20 and 29); the higher row.
+
+Going first is no order: three tasks can beat one another in turn. The one that leaves is then found by going through them by ID and
+keeping the loser.
 
 **Where it goes**
 
-13. To the next moment, from its first work on that day, with room for its units beside the
-    tasks *of that day* that rank better. Whom else it meets where it lands, better or worse, is
-    looked at when that day comes, and by the starts of then (all 390 clashes of PL-48 to PL-50,
-    PL-59 and PL-65 to PL-83). Each of those is busy from its first to its last work of a day: a
-    break in it is not used (PL-26, H-057 Task 19, H-006 Task 35), but by a task that can be
-    split (PL-44). Priority 1000 and As Late As Possible tasks always
-    count (PL-12 Ben, PL-26), and so does one that was found unable to leave that day (H-086 Task 5). Finished ones do not
-    (H-007 Task 37), nor do the others that have to move from the day (H-192, H-244).
-    A task whose own calendar gives it a *shorter day* than the person's is met by the day: the moving task goes to
-    the first moment from which the work of each day they share fits the day (PL-111 to PL-113). The moments to
-    try are where a part of the other's day ends. With splitting off it goes one of those at a time, and is
-    compared again there (PL-28 and PL-33 day by day, H-119).
-14. With room there at once, because what fills the day is work that cannot move, it waits as
-    long as the day's work above what it holds takes at its units (PL-16 Eve, H-006 Task 10,
-    H-027 Task 24, H-163 Task 17; PL-106 and PL-107 for finished tasks, 32 pairs). One that can be split
-    waits that long from where the other's work begins, and works until then (PL-108).
-15. With *Leveling can create splits*, a task that has work before the clash stops there and
-    goes on at that moment (PL-12 Ann and Ben, H-009 Task 13, H-046 Task 16), also what is left of a
+16. Those that have to leave a moment get their new places in turn, the best first by 13's first three points and then the one with less slack
+    left; where nothing follows either, the one that starts first.
+17. Each goes on at the next moment that day at which another's work ends, if there is room: if the work from there on fits the rest of
+    the day, or the day's work as a whole fits the day. With splitting off, those that would give way to it there don't count. Without room it is the next such moment.
+    - Work ends where a task finishes, where it stops, and where a part of its own day ends when its calendar gives it a *shorter day* than the
+      person's (PL-111 to PL-113, H-119).
+    - What is done of a task under way gives such a moment only once its rest has gone on later. A finished task gives none (H-007 Task 37), but
+      its work is in the way like any other (PL-106 and PL-107).
+    - In a break of a task with a shorter day, in which the person could work, another goes on whatever else there is to do
+      (PL-98 to PL-100, H-810). A break before the place a task has got that day is none (PL-44).
+    - With splitting off, one that was at work before goes on at the very moment it has to leave when from there on only tasks that can't move are
+      at work, one of them begins there, and the day's work then fits.
+    - For what is left of a task under way, As Late As Possible tasks that begin after it don't count.
+    - With splitting on, room is when there isn't too much to do there (10). It doesn't go on at that very moment, and where it was before that day only
+      when there are not too many units at work there, tasks with a shorter day left out, or when the day's work fits.
+18. One that finds no place that day
+    - goes to the next day when the next moment another's work ends falls past its own day;
+    - otherwise to the finish on a later day of one of the others that have work on this day that can move, the first beside
+      which its work fits that day, tasks with a shorter day left out (all 390 clashes of PL-48 to PL-50, PL-59 and PL-65 to PL-83);
+    - otherwise it fills the day: it starts so late that it does just what the others leave room for (PL-16 Eve, H-006 Task 10,
+      H-027 Task 24, H-163 Task 17), but not back where it was;
+    - otherwise to the next day.
+
+    With splitting on, a day filled by work that cannot move sends it to the next day at once. What is left of a task under way doesn't wait for
+    tasks that go behind it, nor, in ID order on the day its progress has got to, for any that isn't under way (PL-17, PL-89). Where the
+    others leave no room and a task with a shorter day goes on past the day, only tasks that can't move and what is left of others under way are waited for.
+    The room is what is left after the last of the others ends, and from the moment the task had to leave. With splitting off, a task that was at work before that moment starts before
+    it instead, counted from its first work that day, when there is no room from the moment on, or when what is left of another that was at work that day has to
+    leave as well.
+19. Whom else it meets on a later day, better or worse, is looked at when that day comes, by the starts of then.
+20. With *Leveling can create splits*, a task that has work before the clash stops there and
+    goes on at its new place (PL-12 Ann and Ben, H-009 Task 13, H-046 Task 16), also what is left of a
     task under way and a manually scheduled one (PL-25). It also stops for what is done of a task that
     ranks worse, which stays where it is (PL-88, H-151 Task 8). One that clashes at its start is delayed
     whole (PL-12 Cai, H-046 Task 32), and so is one that a stop does not help, as its links have it finish on a date
     (H-224 Task 29). A task of fixed duration is never split: it goes past the
-    other's finish (H-057 Task 19, probably H-046 Task 27). Where the other is on another calendar that is
-    the end of its day, again and again until the rest fits (PL-103 to PL-105, H-151 Task 31), with
-    splitting on or off.
+    other's finish (H-057 Task 19, probably H-046 Task 27). One that has to leave the very moment where it had just gone on keeps a piece of work there:
+    as much as the others leave time for until it goes on again.
 
-Of two tasks on calendars of different day lengths each wait is measured in the time of the task waited for: the slack
-a task has, less the working time from its start to the other's finish on the other's calendar (all 84 pairs of
-PL-51, PL-63, PL-95 and PL-97).
-
-Not settled **[verify]**: with splitting on, where a task first stops beside two others of which one has a short
-day (PL-98 to PL-100); with splitting off, three or more tasks of which some have a short day passing one another
-again and again, where Project settles much sooner (PL-28, PL-33 to PL-38, H-004: CONFORMANCE 3.23).
+Not settled **[verify]**: half of the dates still wrong in the plans these rules come from are in 19 of 263 plans (CONFORMANCE 3.27). Where the cause is known, it is
+a Must Finish On task that stays though links win (H-1899 Task 5), or a day looked at again after one of its moves was refused (H-528, H-607).
 
 A task's delay is stored in elapsed days from its start before levelling.
 

@@ -236,18 +236,19 @@ final class Run3LevelTests: XCTestCase {
         }
     }
 
-    /// H-192 Tasks 2 and 7: a task does not give way when that would move a priority 1000 task that is in the way too.
-    func testAPriority1000FollowerHoldsATask() {
-        for priority in [500, 1000] {
+    /// H-192 Tasks 2 and 7: a task does not give way when that would move a priority 1000 task that is in the way too,
+    /// or one that had to give way on the same day (H-519).
+    func testAFollowerOnTheSameDayHoldsATask() {
+        for (priority, type) in [(1000, LinkType.startToStart), (500, .startToStart), (1000, .finishToStart)] {
             var a = 0, b = 0, c = 0
             var p = pats { p in
-                a = p.add("A", 2); b = p.add("B", 1); c = p.add("C", 1, after: [b], type: .startToStart)
+                a = p.add("A", 2); b = p.add("B", 1); c = p.add("C", 1, after: [b], type: type)
                 p.edit(c) { $0.priority = priority }
                 return [a, b, c]
             }
             p.levelResources(LevelingOptions(order: .idOnly))
-            XCTAssertEqual(p.t(a).start, at(priority == 1000 ? 3 : 2, 8))
-            XCTAssertEqual(p.t(b).start, at(priority == 1000 ? 2 : 4, 8))
+            XCTAssertEqual(p.t(a).start, at(type == .startToStart ? 3 : 2, 8))
+            XCTAssertEqual(p.t(b).start, at(type == .startToStart ? 2 : 4, 8))
         }
     }
 
@@ -339,6 +340,7 @@ final class Run3LevelTests: XCTestCase {
     }
 
     /// PL-108 0.5 3d +0.5: a task that can be split works until a finished one begins, and then waits as long as the day has too much work.
+    /// With splitting off all of it does, from the moment it had to leave (TR-016 P5).
     func testATaskStopsForFinishedWork() {
         for splits in [false, true] {
             var a = 0, b = 0
@@ -352,7 +354,7 @@ final class Run3LevelTests: XCTestCase {
             p.edit(a) { $0.actualStart = $0.start; $0.actualFinish = $0.finish; $0.percentComplete = 100 }
             p.reschedule()
             p.levelResources(LevelingOptions(order: .standard, splitsTasks: splits))
-            XCTAssertEqual(p.t(b).start, at(2, splits ? 8 : 10))
+            XCTAssertEqual(p.t(b).start, at(2, splits ? 8 : 15))
             // Monday 13:00 to 15:00.
             if splits { XCTAssertEqual(p.t(b).finish, at(3, 10)) }
         }

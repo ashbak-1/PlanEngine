@@ -702,7 +702,7 @@ can be levelled again and again, each time a day further. The first day on which
 decision that went wrong, instead of everything that follows from it. Project did this for 30 cases on 633 days. Those results are not
 in the repository; the cases they come from are. Three small questions became cases (PL-111 to PL-113).
 
-The rules found are in SPEC 6.10 (what a levelling delay counts from) and 7.1:
+The rules found are in SPEC 6.10 (what a levelling delay counts from) and 7.1 (written anew in 3.27; the numbers here are those of then):
 
 - **Who stays on a full day,** and that each of the others has its turn before one moves again (points 2 and 13).
 - **As Late As Possible tasks never move** (5). Before, they were moved last.
@@ -926,6 +926,64 @@ negative ones read (and written), the files recalculated go from 6,823 to 6,456 
   moves everything linked to it.
 - A partly done task with a person and a material (SPEC 6.11), and one with a fixed duration opened again, when the file doesn't say where it went on (H-986 Task 3).
 - In plans as opened: H-008 Task 29, H-085 Task 28, H-129 Task 9, H-205 Task 3, H-216 Task 2, H-244 Task 28 and H-492 Task 2, among others.
+
+### 3.27 Run 8: levelling, step by step (26 December 2026)
+
+The dates before levelling are nearly all right since 3.26. In levelled plans about one task in seven still had a wrong start or finish.
+
+**What Project was asked.** Project can level a stretch of time only. With a stretch that grows moment by moment, it shows the steps it takes on
+a day one after the other, person by person. 83 random plans were recorded this way. 84 small plans with several questions each (families TG, TS and TR) were made to settle what the
+recordings left open. The recordings, the small plans and the random plans from H-1391 on are not in the repository yet.
+
+**What was wrong.** PlanEngine moved one task at a time past another and then looked at the day again. Project works out a person's day as a whole:
+it takes everything off a moment that has to leave it, gives each of those a new place on the day, and goes on from there, before it looks at any other day.
+SPEC 7.1 is written anew. The main points:
+
+- **When there is too much to do** at a moment, and who leaves it: at first the worst of all, later only those that come after the last new place, and those that
+  have had to leave before (10 and 11).
+- **Who goes first** depends on what has been moved already, and a task's own predecessor goes before it (12 to 15).
+- **Where it goes:** the next moment another's work ends that day; the finish of another task on a later day; what is left of the day; or the next day (16 to 18).
+- **What a move may take along,** and that the day goes back to the moment when a move is refused (4).
+- **Stops of several people** and fixed durations that grew are kept while a plan is levelled (6.15 and 6.13).
+
+**On plans nobody had seen.** Tasks whose start and finish are both right. H-1391 to H-1681 were looked at while the rules were being found.
+H-1683 to H-1999 were compared once the rules were final:
+
+| Levelled plans | Plans | Tasks | Before | After |
+|---|---|---|---|---|
+| L, V and PL | 133 | 3,806 | 96.5% | 98.3% |
+| H-001 to H-810, from the start | 222 | 7,078 | 85.4% | 91.3% |
+| H-001 to H-810, from the finish | 41 | 1,117 | 83.2% | 83.2% |
+| H-1391 to H-1681, from the start | 78 | 2,498 | 90.5% | 94.0% |
+| H-1391 to H-1681, from the finish | 20 | 627 | 83.3% | 83.3% |
+| Unseen: H-1683 to H-1999, from the start | 79 | 2,543 | 81.8% | 87.0% |
+| Unseen: H-1683 to H-1999, from the finish | 15 | 421 | 67.2% | 67.2% |
+| Unseen, all | 94 | 2,964 | 79.7% | 84.2% |
+
+Among the unseen plans from their start, 46 have every date right (38 before), 134 fewer tasks are wrong, and four plans are further off, by 17 tasks. Half of
+what is wrong is in seven of the 79. Looking at the worst of them afterwards gave one more rule: a task that had to leave the day too, or is under way, stops
+another's move only as that one's own follower (4). With it the same 94 plans are at 85.0%, those from their start at 87.9%, and nothing else changes.
+
+**Counts.** Unexplained values in the results: 16,949 before, 13,253 now. 82 cases are closer and 17 further off, by 338 values together. Most of
+that is H-208 (37 to 165), H-015 (106 to 142), H-607 (9 to 40) and H-239 (111 to 141); then H-113, H-528, H-399, H-026, H-104, PL-34, H-641 and H-540, and
+five cases by one value each.
+
+**Files.** The files Project wrote, recalculated, go from 6,365 to 6,105 values: ten are closer, because people with different hours now keep their own stops, and none is further off.
+Plans as Project opened them stay as they were.
+
+**Scheduled again.** Of the 12,001 tasks in the levelled plans, 24 get another date when the levelled plan is scheduled once more, in nine plans (4 before); after saving and opening it is 35 (43 before). It
+starts with a task whose people work different hours and which was stopped (SPEC 6.15).
+
+**Speed.** In the same session, levelling 5,000 chained tasks takes 54 ms (46 before), and 20,000 take 271 ms (246). Where many tasks want the same person at
+once it is faster than before: 300 tasks without links for one person take 0.2 s (1.3), and 5,000 for 20 people 2.9 s (15.8). Rescheduling, reading and writing are as
+before. Levelling 3,442 plans with all 48 combinations of options (165,000 runs) never crashes, and none takes over 0.1 s.
+
+**Open,** for a next round:
+
+- **Plans from their finish** are still levelled by the simpler rules of 3.20. The rules found here, the other way round, are the obvious next step.
+- **The plans with most wrong dates:** H-604, H-220, H-313, H-474, H-399, H-244, H-556 and H-469, and of the unseen ones H-1837, H-1830, H-1905, H-1949, H-1989 and H-1899. In
+  H-1899 a Must Finish On task stays though links win, as in H-208 (Task 1), H-474 (Task 25), H-631 (Task 13) and H-1724 (Task 11); others move.
+- **The recorded plans** and the small questions can join the answer key.
 
 ## 4. Fields compared and tolerances
 
