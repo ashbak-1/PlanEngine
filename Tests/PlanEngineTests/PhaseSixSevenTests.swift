@@ -41,7 +41,7 @@ final class PhaseSixSevenTests: XCTestCase {
 
     func testFormulas() throws {
         var alpha = 0
-        var p = plan { p in
+        let p = plan { p in
             alpha = p.add("Alpha", 3)
             p.edit(alpha) { $0.fixedCost = 300; $0.priority = 800 }
         }

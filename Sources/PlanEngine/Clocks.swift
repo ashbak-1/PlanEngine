@@ -398,13 +398,18 @@ final class ClockFactory {
         guard assignments.count > 1, task.duration.minutes > 0 else { return nil }
         var out: [Int] = []
         var differs = false
-        for (assignment, clock) in zip(assignments, clocks) {
+        let spreads = task.type == .fixedWork && task.splits.isEmpty ? zip(assignments, clocks).map { assignment, clock in
+            assignment.isFlat && assignment.overtimeWork == 0 && assignment.finish > assignment.start
+                ? clock.workingMinutes(from: assignment.start, to: assignment.finish) : 0
+        } : []
+        // On one calendar somebody is on it for as long as it lasts; if nobody is, the dates are from before the calendar
+        // or the task changed. On several, the time each has may not add up to the duration anyway (H-160 Task 32).
+        let areCurrent = spreads.contains { $0 >= task.duration.minutes - 1 }
+            || !spreads.isEmpty && clocks.contains { $0 !== clocks[0] }
+        for (row, assignment) in assignments.enumerated() {
             guard assignment.work > 0, var span = Scheduler.assignmentSpan(assignment) else { return nil }
-            if task.type == .fixedWork, task.splits.isEmpty, assignment.isFlat, assignment.overtimeWork == 0, assignment.finish > assignment.start {
-                // Fixed work spread over another time than its units give takes that time (H-032 Task 17).
-                let spread = clock.workingMinutes(from: assignment.start, to: assignment.finish)
-                if spread > 0 { span = spread }
-            }
+            // Fixed work spread over another time than its units give takes that time (H-032 Task 17).
+            if areCurrent, spreads[row] > 0 { span = spreads[row] }
             // Work is kept in whole minutes, so the span is only that exact.
             let same = Double(abs(span - task.duration.minutes)) <= 1 + 0.5 / (assignment.units * assignment.shape.average)
             out.append(same ? task.duration.minutes : span)
