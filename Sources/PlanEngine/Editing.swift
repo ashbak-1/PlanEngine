@@ -152,6 +152,15 @@ extension Project {
             for (uid, clock) in others { time[uid] = clock.workingMinutes(from: before.start, to: finish) }
             fitted = (finish, time)
         }
+        if length.minutes > 0 && length.minutes < previous && fitted != nil && !before.isManual {
+            // In a shorter one too, nobody counts after they are done (H-550 Task 20).
+            let spans = people.filter { $0.finish > $0.start }.map { (clock: clocks.clock(for: $0, of: before), from: $0.start, to: $0.finish) }
+            if spans.count == people.count, let finish = ClockFactory.finish(of: spans, minutes: length.minutes) {
+                var time: [Int: Int] = [:]
+                for (person, span) in zip(people, spans) { time[person.uid] = finish > span.from ? span.clock.workingMinutes(from: span.from, to: min(span.to, finish)) : 0 }
+                fitted = (finish, time)
+            }
+        }
         for row in assignments.indices where assignments[row].taskUID == uid {
             // A material's units and a cost resource's amount do not follow the duration
             // (SPEC 5.6).
@@ -183,8 +192,13 @@ extension Project {
     @discardableResult
     public mutating func setPercentComplete(_ uid: Int, _ percent: Int) -> Bool {
         guard let index = taskIndex(uid: uid), !tasks[index].isSummary, tasks[index].isActive else { return false }
+        let isStart = tasks[index].percentComplete == 0 && tasks[index].actualStart == nil
         var value = min(100, max(0, percent))
-        if passesAllWork(tasks[index], percent: value) { value = 100 }
+        switch workDone(on: tasks[index], percent: value) {
+        case .all: value = 100
+        case .none: value = 0
+        case .some: break
+        }
         tasks[index].percentComplete = value
         if value == 0 {
             tasks[index].actualStart = nil
@@ -197,23 +211,32 @@ extension Project {
                 tasks[index].actualFinish = nil
             }
         }
-        reschedule()
+        if isStart && (1..<100).contains(value) { Scheduler.schedule(&self, justStarted: uid) } else { reschedule() }
         return true
     }
 
-    /// Whether this much of a fixed-duration task reaches past the last of its people's work: the task is
-    /// finished then (DF-16, H-095 Task 14).
-    private func passesAllWork(_ task: PlanTask, percent: Int) -> Bool {
-        guard task.type == .fixedDuration, !task.isManual, (1..<100).contains(percent) else { return false }
-        var last: WallTime?
-        for assignment in assignments where assignment.taskUID == task.uid && assignment.work > 0 {
+    private enum WorkDone { case none, some, all }
+
+    /// How much of its people's work this percentage of a fixed-duration task reaches. Past the last of it the task is
+    /// finished (DF-16, H-095 Task 14). Before the first of it, or when nobody has any time for it, nothing is done
+    /// and it stays at 0% (H-196 Task 15, H-216 Task 4; H-059 Task 19, H-294 Task 11).
+    private func workDone(on task: PlanTask, percent: Int) -> WorkDone {
+        guard task.type == .fixedDuration, !task.isManual, (1..<100).contains(percent), task.finish > task.start else { return .some }
+        var first: WallTime?, last: WallTime?, hasPeople = false
+        for assignment in assignments where assignment.taskUID == task.uid && assignment.units > 0 {
             guard resource(uid: assignment.resourceUID)?.type == .work else { continue }
+            hasPeople = true
+            guard assignment.work > 0 else { continue }
+            first = min(first ?? assignment.start, assignment.start)
             last = max(last ?? assignment.finish, assignment.finish)
         }
-        guard let last, last > task.start, last < task.finish else { return false }
+        guard hasPeople else { return .some }
+        guard let first, let last else { return .none }
         let clocks = ClockFactory(project: self)
         let done = Int(rounding: Double(task.duration.minutes) * Double(percent) / 100)
-        return (task.duration.isElapsed ? clocks.elapsed : clocks.base(task)).addWorking(task.start, done) >= last
+        let reached = (task.duration.isElapsed ? clocks.elapsed : clocks.base(task)).addWorking(task.start, done)
+        if last > task.start, last < task.finish, reached >= last { return .all }
+        return first > task.start && reached <= first ? .none : .some
     }
 
     // MARK: Links

@@ -7,13 +7,12 @@ extension Project {
     public func parentIndices() -> [Int?] {
         var parents: [Int?] = []
         parents.reserveCapacity(tasks.count)
-        var stack: [Int] = []
-        for (index, task) in tasks.enumerated() {
-            while let top = stack.last, tasks[top].outlineLevel >= task.outlineLevel {
-                stack.removeLast()
-            }
-            parents.append(stack.last)
-            stack.append(index)
+        var stack: [(index: Int, level: Int)] = []
+        for index in tasks.indices {
+            let level = tasks[index].outlineLevel
+            while let top = stack.last, top.level >= level { stack.removeLast() }
+            parents.append(stack.last?.index)
+            stack.append((index, level))
         }
         return parents
     }

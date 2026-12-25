@@ -295,8 +295,10 @@ enum TimephasedWork {
         var out: [(from: WallTime, to: WallTime)] = []
         var reached = start
         func add(_ from: WallTime, _ to: WallTime) {
-            guard to > from, clock.workingMinutes(from: from, to: to) > 0 else { return }
-            if let last = out.last, clock.workingMinutes(from: last.to, to: from) == 0 { out[out.count - 1].to = to } else { out.append((from, to)) }
+            guard to > from else { return }
+            // A stop lasts until the work goes on, over their days off too: others may have time then (H-405 Task 6).
+            if let last = out.last, clock.workingMinutes(from: last.to, to: from) == 0 { out[out.count - 1].to = to }
+            else if clock.workingMinutes(from: from, to: to) > 0 { out.append((from, to)) }
         }
         for piece in pieces {
             add(reached, piece.start)

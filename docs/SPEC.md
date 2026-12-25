@@ -550,9 +550,10 @@ For a leaf task with duration d on its calendar:
    of the previous working time (S-001).
 2. The parent's gate passes its floors down.
 3. The project start holds only a task without links, its own or its summaries', and one
-   an FF link would start before it. Other links may start a task before the project
+   an FF link would start before it. From the start such a link then counts for nothing: a task with no other link is
+   like one without any (H-093 Task 4, H-103 Task 7, H-284 Task 20). Other links may start a task before the project
    does (X-010 Task 19 and S-021 Task C against X-012 Task 17), and so may its own SNET or
-   FNET date when it has no links (real plans; G-005).
+   FNET date when it has no links (real plans; G-005), or its MFO date (H-243 Task 3).
 4. Constraint (6.4).
 5. ES = the later of the start floor, moved to working time, and the latest start that
    reaches the finish floor. When the finish floor decides, EF is exactly that floor,
@@ -606,11 +607,28 @@ early dates of the first round (X-012 Task 35) and gives way to its successors w
 are scheduled, never to slack they have already lost (X-007 Task 2, X-010 Task 5).
 A summary that has started holds it by its late start all the same, also when that is
 before the summary's start (SS: H-019 Task 2, H-032 Tasks 2 and 9; FS: H-094 Task 2, H-046 Task 13).
+A started task holds it to where that did start, over an FS or SS link (H-117 Task 2, H-262 Task 6), or to its late start
+when it is manual (H-091, H-551 Task 3). After a lead it may go up to its follower's own late finish, however late that already
+is (H-314 Task 5, H-359 Task 6).
+
+In that second round:
+
+- Pinned tasks keep their late dates, also when one follows another that now ends later (H-262 Task 6, H-283 Task 14).
+- One that can start no later but finish later counts with that later finish (H-548 Task 26).
+- One that was already late stays where it is, but what follows a pinned task, however far down, goes by its *late* dates
+  (H-163 Task 7, H-275 Task 23, H-332 Task 19, H-359 Tasks 11 and 12, H-419 Task 34, H-467 Task 11). The slack of a task held
+  to its date still counts from where the links had it in the first round (H-419 Tasks 36, 39 and 44).
+- With several critical paths, a chain ends late where it ended in the first round (H-262 Tasks 9 and 33).
+- One under way whose duration is elapsed lasts until its late finish, what is done staying done (H-236 Task 16, H-274 Task 29).
+  So does one of fixed duration when it gets under way, keeping its percentage (H-536 Task 23), and what is left of any other goes
+  to its late finish then, with a stop before it (H-318 Task 9).
 
 The plan's finish stays the one of the first round, also when a follower now ends later
 (DF-15 End, −7 hours of slack; H-043 Task 21, −9 hours).
 
 A deadline limits the late finish: LF ≤ deadline. It never moves the task.
+
+An MFO task under a summary with an earliest date gives way to that date where links win (H-515 Task 2).
 
 ### 6.5 Progress
 
@@ -637,13 +655,20 @@ A deadline limits the late finish: LF ≤ deadline. It never moves the task.
   FNET date ask (real plans; G-006, G-008). When no working time lies between its finish and that
   time, it finishes at exactly that time. Where dates win, a task that would wait past
   its Finish No Later Than or Must Finish On date does not wait at all (PP-07, X-023 Task 13, H-006
-  Task 37); a start date it has already met neither holds it nor limits its late dates (PP-07, H-013 Task 6). An actual
+  Task 37); its late dates then count what the link asked (H-139 Task 16, H-182 Task 5, H-252 Task 9, H-284 Task 13). An elapsed
+  one does wait past its Finish No Later Than date (H-122 Task 13). A start date it has already met neither holds it nor limits its late dates (PP-07, H-013 Task 6). An actual
   start with 0% done doesn't split it.
-- A **fixed-duration** task under way is not split: its duration takes in the wait, and its % complete
+- A stop is as long as it takes to reach the finish asked for, also over days off of someone on the task (H-553 Task 20).
+- When a task **gets under way**, all of the wait its links ask for counts at once, not only what a later move adds
+  (H-108 Task 17, H-176 Task 2). An app that sets a percentage itself says so with `Scheduler.schedule(_:justStarted:)`.
+- A **fixed-duration** task under way is not split, nor one of any type with an elapsed duration (H-176 Task 2, H-269 Task 6, H-278
+  Task 12): its duration takes in the wait, and its % complete
   falls to the share that is done of the longer duration (G-009: 40 hours, 40% became 48, 33%; G-007:
   32 hours, 50% became 56, 29%; H-015 Task 24, an elapsed one). Its people's work stays (6.13). Only what a
   predecessor's move adds counts: in a plan opened as Project saved it the duration has it already
   (real plans). When the predecessor then gets shorter, the duration stays (PP-01).
+- A **milestone** under way whose FS or SS predecessor moves on gets the move as its duration, all of it still to do at 0%, after a stop
+  as long (H-509 Task 6). Levelling doesn't do this.
 - A predecessor's late finish is then where what is left starts. Microsoft
   describes the option as rescheduling "remaining duration and work when a task slips, or when
   it reports progress ahead of schedule"; the T cases ask Project for the details [verify].
@@ -652,7 +677,9 @@ A deadline limits the late finish: LF ≤ deadline. It never moves the task.
   setting 0% clears both.
 - A percentage that takes a fixed-duration task past the last of its people's work makes it 100%, finished
   at its finish (DF-16: people done after 9 of 16 hours, 60% and 75%, not 50%; H-095 Task 14). A material's
-  quantity doesn't count, and a task without people keeps the percentage (DF-16 Tiles 75, Nobody 75).
+  quantity doesn't count, and a task without people keeps the percentage (DF-16 Tiles 75, Nobody 75). One that ends before the
+  first of its people starts, or on a task whose people have no time for it, stays 0% (H-196 Task 15, H-216 Task 4; H-059 Task 19,
+  H-294 Task 11).
 
 ### 6.6 Calendars used
 
@@ -689,8 +716,11 @@ LF = project finish. In reverse topological order:
   Task 1, H-016 Task 6, H-019 Task 2, H-020 Task 1). The limit is then the next working start
   for SS (H-002, H-009, PS-09: 13:00) and the time itself for SF (H-006, PS-09: 12:00). Otherwise the link
   limits only the late finish, to the successor's (X-009 Task 5, S-021 Task A, H-018 Task 26,
-  X-012 Task 24, X-007 Task 18). A started task is not limited by SS
-  or SF links, and a summary does not pass such a limit to its subtasks (X-021 Task 4, X-026 Task 7).
+  X-012 Task 24, X-007 Task 18) or the task's own early finish if that is later (H-041 Task 2, H-078 Task 13, H-037 Task 27,
+  H-123 Task 17, H-170 Task 6, H-209 Task 8). A started task is not limited by SS
+  or SF links, nor is a manual one (H-120, H-196, H-227, H-262) but for a lead into a summary (H-117 Task 27, H-265 Task 7).
+  A summary does not pass such a limit to its subtasks (X-021 Task 4, X-026 Task 7), only the late finish after a lead
+  (H-037 Tasks 27, 28 and 30).
 - From the start, SS and SF successors limit a Finish No Earlier Than task only when it has a link of its own (FS, FF or SS,
   with or without a lag) and isn't directly inside an automatic summary. Its date doesn't matter, nor do links or dates winning:
   - Without a link of its own they ask nothing (real plans; G-010; DF-30 to DF-32, DF-50 to DF-53 no link), nor with only its summary's
@@ -704,15 +734,17 @@ LF = project finish. In reverse topological order:
     also when that is exactly its early start, with or without a duration, and whichever FS and SS links hold it (DF-38 to
     DF-40: 73 tasks).
   - They never make it late: a limit before its early start counts for nothing (H-018 Task 15, H-037 Task 30,
-    H-039 Task 17, H-043 Task 13, H-098 Task 17).
+    H-039 Task 17, H-098 Task 17), unless no working time lies between: that counts as on it (H-043 Task 13).
   - A lead whose limit is after its early start limits its late finish as above, wherever the task is (DF-48, DF-49; H-044 Task 26).
   With several critical paths, one that nothing limits then finishes late when it finishes early, as the last task of
   a chain does (H-040 Tasks 11 and 14, H-041 Tasks 12 and 22), whatever a later deadline. A deadline before its early start is
   its late start, also where a successor would limit it (DF-52, DF-53).
 - A finished successor limits nothing (X-005 Task 9, X-021 Task 17). A started one limits an
   FS link by the point its progress has reached (X-006 Task 3, X-028 Task 17), a started
-  milestone by its late finish (run 1: X-002, X-014). One of fixed duration, which was not
-  split, never makes its predecessor late (real plans; G-009).
+  milestone by its late finish (run 1: X-002, X-014), and an SS link in the same way (H-127 Task 6, H-129 Task 14, H-252 Task 8;
+  milestones H-184 Task 16, H-187 Task 14), but for an FNET or manual task. One of fixed duration, which was not
+  split, never makes its predecessor late (real plans; G-009). A summary whose subtasks are all finished limits nothing either
+  (H-171 Task 5).
 - A successor's levelling delay comes off its late start, and off its late finish where the link
   sets that (L-002, V-010; PL-109 and PL-110 for all four types), also over a
   start-to-start link (PL-14, PL-15, PL-19 Dee).
@@ -735,6 +767,18 @@ LF = project finish. In reverse topological order:
   them alone, not to what follows the summaries above it (H-017 Tasks 10 and 11, H-004 Tasks 13,
   14 and 17, H-007 Tasks 5 to 7 and 13, H-015 Tasks 16 and 17); one without does answer to that
   (H-007 Tasks 10, 14, 27 and 28, H-004 Task 32, H-015 Task 19). Plans scheduled from their finish ignore the setting.
+  - What answers for a task without successors is the innermost summary above it that has any (H-033 Tasks 18 and 19, H-109 Task 13,
+    H-139 Task 22, H-263 Task 29). When only SS and SF links follow that summary, its subtasks have until its early finish (H-033
+    Task 26, H-047 Task 17, H-107 Task 19, H-268 Task 18). Successors that are finished don't count (H-109 Task 24, H-201).
+  - A task that only SS and SF links follow ends its chain as well, whatever follows its summaries (H-070 Tasks 16 and 18, H-139
+    Task 24, H-277 Task 38, H-288 Task 9): its deadline or else its early finish is its late finish (H-041 Task 23, H-050 Task 15,
+    H-293 Task 17), or for an SNLT task the limit of its late start (H-015 Task 9, H-071 Task 24, H-105 Task 18, H-270 Task 9). A lead
+    that limits its finish takes that away (H-130 Task 14, H-212 Task 24, H-263 Task 15, H-295 Task 16).
+  - A deadline before the start of the last FNET task of a chain doesn't hold it (H-150 and H-295 Task 37). An FNLT date is the late
+    finish whatever the deadline (H-040 Task 33).
+- An SNLT date is the late start of a last task only at the top level (PS-12 to PS-15), not under a summary (H-062 Task 19, H-075 Task
+  16, H-187 Task 26, H-268 Tasks 30 and 34). With one critical path a top-level task that only SS and SF links follow has it too, or
+  what they ask if that is earlier (PS-26, H-119 Task 23).
 - A summary gate's late dates are its children's earliest LS and latest LF,
   used for links into the summary. A started child counts with the late finish it is
   shown with, no earlier than its actual start plus its duration (H-011 Task 10, H-014 Task 6,
@@ -747,10 +791,12 @@ LF = project finish. In reverse topological order:
   calendar, the working time before LF that they have in the task now (H-002 Task 20, H-005 Tasks 3
   and 24, H-007 Tasks 7 and 27; the earlier of the two in all 16 such tasks). Someone whose own work ends
   before the task needs only the time for that (H-020 Task 45, H-050, H-098).
+  Where a limit gives its late *start*, its late finish leaves them that time as well (H-109 Task 27, H-241 Task 33).
 - Where people with their own calendars or lengths work on a task (6.16) and it has a material too, the material is
   there from the first person's start to the last one's finish (6.13), and the task must also start that long before
   LF, in time in which any of them works (H-047 Task 1, H-056 Tasks 5 and 8, H-094 Task 35: 7 or 8 days instead
-  of the longest person's 5). Without a material, only the people count (H-014 Task 3, H-019 Task 12).
+  of the longest person's 5). Without a material, only the people count (H-014 Task 3, H-019 Task 12). Nor does it count for an
+  ALAP task (H-399 Task 25).
 - A late finish at the start of working time is the end of the previous
   working time on any of the task's calendars (K-006: 4 March 17:00, not 5 March
   08:00; R-004). Milestones and elapsed tasks keep the time itself (X-014, S-011), as do a
@@ -758,13 +804,20 @@ LF = project finish. In reverse topological order:
   still start when it does (X-004 Task 20, X-022 Task 2, X-023 Task 18). One that would have
   to start earlier does not (X-005 Task 15, H-002 Task 3, H-003 Task 25, H-005 Task 3, H-008
   Task 5, H-018 Task 7).
+  An elapsed task isn't late by a night or a weekend (H-135 Task 16).
 - Finished tasks (actual finish set) have LS = ES and LF = EF.
 - Started tasks: LS = the actual start, but for a manual one, whose late start is its late finish less its
-  length, no earlier than its own start (all 12 in the results, e.g. PP-08, H-046 Task 26). Their LF is shown no earlier than
+  length, no earlier than its own start (all 12 in the results, e.g. PP-08, H-046 Task 26). A manual one that isn't to start later
+  finishes late when it was put (H-392 Task 8, H-552 Task 9, H-575 Task 6, H-596 Task 5, H-603 Task 39). [open] Project shows some of
+  these with negative slack (H-220 Task 7: −84 hours). Their LF is shown no earlier than
   LS + d (K-010), and that shown finish is what an FF or SF link passes back to the tasks before them, also when
   they are late themselves (FF: H-029 Task 20, H-053 Task 1, H-061 Task 1, H-065 Task 3, H-074 Task 3, H-095 Task 6;
   SF: H-029 Task 12). Their total slack is the finish slack alone (K-019, and
-  all 112 started tasks in the answer key have LS = actual start).
+  all 112 started tasks in the answer key have LS = actual start). For a task with a date, from the start, it counts to:
+  - MFO: its date (H-117 Task 23, H-197 Task 7, H-250 Task 17), with several critical paths its early finish if that is sooner
+    (H-201 Task 7). What comes before it has until then too (H-276 Task 1).
+  - FNET: no earlier than its date (H-051 Task 5, H-061 Task 10, H-183 Task 14, H-184 Task 3).
+  - ALAP: 0, unless a deadline is before its finish (H-129 Task 25, H-154 Task 10, H-188 Task 9; H-051 Task 16).
 
 ### 6.8 Slack and the critical path (both directions)
 
@@ -847,12 +900,14 @@ assignments) are working minutes after the task's start on the assignment's cale
    limit, also when it is later (FN-07); the last task of a chain has until its deadline, also after the plan's finish
    (FN-35, FN-36). A Must Start On or Must Finish On task that nothing follows stays on its date after the plan's finish
    (FN-07 Far).
-   A Must Start On date on a day off is kept as typed (FN-12, FN-13); where links win and the task goes earlier, its early
-   start is the next working time. The limit of an SS link with a lag in working time moves to the next working time of the
-   task's own calendar, that of one without a lag or with an elapsed one stays (FN-10, H-024 Task 11, H-158 Tasks 2 and 5).
+   A Must Start On date on a day off is kept as typed (FN-12, FN-13), as is an SNET one that holds its task where dates win (H-164
+   Task 3, H-329 Task 5, H-573 Task 4, H-632 Task 28, H-660 Task 22); where links win and the task goes earlier, its early
+   start is the next working time. The limit of an SS link with a lag moves to the next working time of the calendar the lag is
+   counted on, that of one without a lag stays (FN-10, H-024 Task 11, H-158 Tasks 2 and 5, H-126 Task 9, H-157 Task 25, H-231 Task 7).
    The late start is the task's own duration before its late finish, whatever its people work of it (H-158 Task 7,
    H-021, H-052, H-145, H-178).
-2. The project start is the earliest late start. The forward pass runs from it, and
+2. The project start is the earliest late start, a Must Start On date as typed (H-362, H-584 Task 5). Where dates win, an FNET task
+   that hasn't started doesn't set it (H-155 Task 2, H-189 Task 3). The forward pass runs from it, and
    nothing starts before it, linked or not (S-020, S-022 Task B). It gives the early dates
    that are shown. A task put earlier than its early start by no working time shows that start as its early one (FN-28
    Task 3, H-138).
@@ -877,14 +932,18 @@ assignments) are working minutes after the task's start on the assignment's cale
    different calendars share what is left is not explained (FN-40 Two people) **[verify]**.
    Where links win, a task whose own link from a started task doesn't allow its late dates, counted from that early
    finish, goes to its early dates whatever its constraint, and so does what follows it for the same reason (DF-09,
-   DF-10, DF-17, DF-18, DF-24, DF-26: 32 tasks; H-024, H-034, H-100: 27 of 28, not H-096 Task 4). A Must Start On or Must
-   Finish On task then gives way to it (H-024 Tasks 16 and 24, H-034 Task 44, H-096 Task 10). A summary's link
-   doesn't do it (DF-09 Inside, H-024 Tasks 43 and 44), nor do dates that win (DF-11, DF-12).
+   DF-10, DF-17, DF-18, DF-24, DF-26: 32 tasks; H-024, H-034, H-100: 27 of 28, not H-096 Task 4). An SNET, Must Start On or Must
+   Finish On task that is needed before its date then goes where that link lets it, not back to its date (H-024 Tasks 16 and 24, H-034
+   Task 44, H-096 Task 10, H-010, H-126, H-496 Tasks 5 and 6); an FNET one does go back (H-308 Task 19). A summary's link
+   does it only when such a task sets where the summary itself starts, over a link of the summary's own (H-096 Tasks 13, 14 and
+   18, H-325 Tasks 3 and 9; not DF-09 Inside, H-024 Tasks 43 and 44, H-126 Task 8), and dates that win never do (DF-11, DF-12).
    The people and materials of a late task put at its early dates stay at its late ones (H-024 Tasks 15, 33
    and 45, H-034 Task 29, PM-24 Tied).
 6. **Room.** An ASAP task put late *could stay early* when one of its followers has room, however many ASAP tasks and
-   summaries lie between: that is, the follower's late start is no earlier than its early start, and it is not fixed (MSO, MFO),
-   started, manual or inactive. So could one beside such an ASAP subtask, in the same summary. Only the dates such a task shows
+   summaries lie between, also one that follows a summary above it (H-024, H-034, H-096, H-158, H-204, H-237 Task 17): that is, the
+   follower's late start is no earlier than its early start, and it is not fixed (MSO, MFO), FNET (H-322 Task 14),
+   started, manual or inactive. An SNLT or FNLT one can have room (H-010 Task 7, H-251 Task 8); an ALAP one has it only when its two starts
+   are the same, since it goes late otherwise (H-324 Tasks 12 and 18, H-158 Task 21). So could one beside such an ASAP subtask, in the same summary. Only the dates such a task shows
    are late: its summary, and what comes before that, go by its early dates (FN-01 to FN-04, FN-15, FN-28, FN-29, DF-27, DF-28,
    DF-33, DF-34, PM-36; H-021 Tasks 26 and 27, H-124 Task 23, H-155 Task 38, H-157 Task 25, H-162 Task 19, H-178 Task 29).
    - Where links win, a task with a date (MSO, MFO, SNET, FNET) that has not started goes to where its successors' late dates
@@ -892,16 +951,20 @@ assignments) are working minutes after the task's start on the assignment's cale
      its ASAP successors has room or leads to one that has, its ASAP successors ask nothing: only the others and started ones do,
      and without any it stays on its date (DF-13, DF-22 Visits 2, 5, 6 and 8, DF-25 Visits 8 to 11, DF-09, DF-17 and DF-24 Begun;
      H-010 Task 10, H-021 Task 1, H-092). Nor does an ASAP successor ask that a later link of its own holds past this task
-     (FN-05, H-096, H-099), unless it stays at its early dates for its deadline.
+     (FN-05, H-096, H-099), unless it stays at its early dates for its deadline; but it does ask an MSO or MFO task (H-138 Task 8,
+     H-190 Task 22), except over an SF link (H-158 Task 12). An SF link to an MSO task that hasn't started moves an MFO task no
+     more than that, though its slack counts it (H-022 Task 6, H-162 Task 1; not an SNET one, FN-07, FN-10).
    - Where dates win, an SNET task whose successors need its *finish* earlier (FS, FF) stays on its date, and its total slack is
      what they ask less what it has (DF-14, DF-23: nine tasks). One whose *start* they limit (SS, SF) does move before its date (FN-06,
      H-069 Task 3, H-079 Tasks 15, 20 and 23, H-164 Tasks 3 and 14, H-155 Tasks 7 and 9). ASAP successors ask nothing there either when
      one of them has room, though the slack still counts what they ask (DF-14, DF-23, DF-33; not H-145 Task 10).
-   - A late ASAP or SNET task with a deadline and a link of its own that nothing follows stays at its early dates,
+   - A late ASAP, ALAP (H-261 Task 11, H-350 Task 32) or SNET task with a deadline and a link of its own that nothing follows stays at its early dates,
      whether links or dates win (PM-21 to PM-24, PM-39, PM-40, DF-01 to DF-04, DF-13, DF-14, DF-22, DF-23, DF-25
-     Last 13: 20 tasks; FN-35 to FN-38: 44 tasks, whatever the deadline); with a successor, or with only its summary's link or an SS
+     Last 13: 20 tasks; FN-35 to FN-38: 44 tasks, whatever the deadline). A link that allows its late dates doesn't do it (H-256 Task
+     28), nor when those end before the deadline, at a weekend say (H-155 Task 12, H-308 Task 18, H-431 Task 22, H-463 Tasks 10 and 17,
+     H-492 Task 17; not elapsed ones, H-115 Task 29). With a successor, or with only its summary's link or an SS
      link from a summary, it goes to its late ones (DF-01 Date, DF-13 Followed, H-021 Task 2, H-096 Task 4, H-100 Task 13, H-052 Task
-     28). An ASAP one's summary and what either follows go by its late dates; an SNET one's summary by its early ones (FN-37, FN-38).
+     28). An ASAP one's summary and what either follows, the subtasks of a summary before it too (H-311 Task 18), go by its late dates; an SNET one's summary by its early ones (FN-37, FN-38).
    - An SNLT or FNLT date never holds a task's early dates, also where dates win: they are where its
      links allow, its followers go by them, and the task itself goes to its late dates for the date (DF-23 Limited 7, H-069
      Tasks 17 and 38, H-079 Tasks 14 and 28).
@@ -909,7 +972,9 @@ assignments) are working minutes after the task's start on the assignment's cale
    PM-24, PM-31 to PM-35), except that an ASAP subtask that could stay early (point 6) counts with its early dates. So does
    one put before the start that an FS or SS link, its own or on a summary above it, allows from another task that was
    itself put at its early dates (H-024 Tasks 43 and 44, H-096 Task 12) or counted early (H-069 Task 11). An SS link from a
-   summary doesn't do it (DF-06, DF-07 Next). Its late dates are its own dates, and its total slack is how
+   summary doesn't do it (DF-06, DF-07 Next), nor any link from a summary to one above the task (H-034, H-189, H-256, H-327, H-659).
+   What comes before a summary over an FS link with a lead goes by an ASAP follower's *early* start for its subtasks with dates (H-138 Task 9,
+   H-237 Task 13, H-299 Task 5), but an SNET or FNET subtask that holds the follower there, by where the follower was put (H-325 Task 17). Its late dates are its own dates, and its total slack is how
    much earlier than its early dates it was put, at its start or its finish, whichever is more;
    0 when it wasn't (H-021 Tasks 8, 13 and 20, H-022 Tasks 4, 8 and 16: up to 382 hours late). One put later than its early dates
    has slack (DF-54 and DF-55, H-068, H-079, H-155, H-178), but 0 with several critical paths (H-164 Tasks 18 and 19). Its free slack is always 0.
@@ -919,7 +984,7 @@ assignments) are working minutes after the task's start on the assignment's cale
    finish when that is later (FN-08, FN-09, FN-38). Before that every task has the late dates the plan's finish gives it, and
    those are what its summaries and predecessors go by. An ALAP, SNET, SNLT or FNLT task without links starts its own chain: its early
    start is its late start, and nothing in a summary starts before the earliest late start in it (FN-08, FN-38 Late one, H-052, H-077,
-   H-147, H-159, H-164).
+   H-147, H-159, H-164), also with an FF or SF link alone (H-164, H-499, H-534, H-660 Task 35).
 
 ### 6.12 Inactive tasks (phase 2)
 
@@ -1029,6 +1094,9 @@ H-001 Task 44 to H-099 Task 20). The task then starts when its links and constra
 off, because that person is there: H-056 Task 34, H-062 Task 21 and H-093 Task 21 (the three asked to start outside
 working time). Its materials still follow the people who have work (H-093 Task 21). A new duration, units or work is
 shared out again as before (DF-19: with 4 days instead of 2, Ann, back for the last 2, has 16 hours).
+On a task of another type the same goes for someone whose work was set to none while others have some: the task starts
+when its links say, and the others' calendars and work alone decide how long it takes (a real plan: from Thursday 17:00,
+with the only one at work back on Monday).
 A file that gives no work and no dates for a person says nothing about it: the work is worked out (DF-16).
 
 ### 6.14 Work contours (phase 5)
@@ -1077,8 +1145,8 @@ keeps its duration; its finish (and each assignment's) moves by the stop
 (C-001: 5 days split for 2 finished on the 10th, not the 6th). Work and cost
 are spread over the working time outside the stop. Project's files
 have no element for a split. It is read from the timephased data as the working time in
-which every assignment that spans it does nothing (all 16 split plans in the answer key),
-and written the same way; a task nobody is on has it on the assignment without a resource
+which every assignment that spans it does nothing (all 16 split plans in the answer key), until the work goes on:
+over days off of the only person at work then as well (H-405 Task 6). It is written the same way; a task nobody is on has it on the assignment without a resource
 (`ResourceUID` −65535) that Project keeps for such tasks.
 
 ## 7. Editing operations
@@ -1090,6 +1158,9 @@ milestone, set constraint, set deadline, set % complete, set actual start and
 finish, add and remove links, set task calendar, add, rename and remove
 resources, assign and unassign with units, set baseline n, clear baseline n,
 edit project settings, edit calendars (work week, exceptions).
+
+A shorter duration on a fixed-duration task ends it when its people, each until they are done, have worked for that long: time in
+which only someone who is done already could work doesn't count (H-160, H-481, H-550 Task 20).
 
 A link is refused between a task and itself, between a summary and one of its
 own subtasks, when it is already there, or when it would be circular: when the
@@ -1292,12 +1363,15 @@ Resources, Cost, Baseline Start, Baseline Finish, Total Slack (days), Critical`
 Plan View recalculates on every edit, so a full reschedule has to feel
 immediate. Release build, a plan of chained tasks with an assignment each:
 5,000 tasks within 12 ms and 20,000 within 50 ms on an M-series Mac
-(`Tools/bench`; 8.4 and 38 ms on 23 December 2026), levelling 5,000 within 50 ms (45 on 24 December), and
-reading and writing 5,000 tasks as XML within 100 and 60 ms (70 and 40). Time must grow in proportion to the plan: `ScaleTests` fails
-if a plan four times the size takes much more than four times as long.
+(`Tools/bench`; 8.5 and 36 ms on 25 December 2026), levelling 5,000 within 50 ms (43), and
+reading and writing 5,000 tasks as XML within 100 and 60 ms (62 and 38). Time must grow in proportion to the plan: `ScaleTests` fails
+if a plan four times the size takes much more than four times as long, or if people without work on a task slow it down.
 
 - Working minutes between two dates come from a running total per calendar, not
   from walking the days between them.
+- A plan can have a calendar for each of its people. They are looked up in one index, made once for each calculation: 5,000 tasks
+  for 500 people with calendars take 18 ms (35 before).
+- The tasks are not copied while they are scheduled.
 
 ## 10. (Removed)
 

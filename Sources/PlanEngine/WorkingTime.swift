@@ -70,9 +70,16 @@ public final class WorkingTime {
 
     /// The calendar with `uid`, resolved against its base calendars in `calendars`.
     /// An unknown UID uses the Standard calendar.
-    public init(calendarUID: Int?, calendars: [ProjectCalendar]) {
-        var byUID: [Int: ProjectCalendar] = [:]
-        for calendar in calendars { byUID[calendar.uid] = calendar }
+    public convenience init(calendarUID: Int?, calendars: [ProjectCalendar]) {
+        self.init(calendarUID: calendarUID, byUID: WorkingTime.byUID(calendars))
+    }
+
+    static func byUID(_ calendars: [ProjectCalendar]) -> [Int: ProjectCalendar] {
+        Dictionary(calendars.map { ($0.uid, $0) }, uniquingKeysWith: { $1 })
+    }
+
+    /// The same with the calendars by their UID: a plan has one for each of its people, and none needs a list of them all.
+    init(calendarUID: Int?, byUID: [Int: ProjectCalendar]) {
         var chain: [ProjectCalendar] = []
         var seen = Set<Int>()
         var current: ProjectCalendar? = calendarUID.flatMap { byUID[$0] } ?? ProjectCalendar.standard(uid: -1)

@@ -80,7 +80,7 @@ extension Project {
             var run = FinishLevellingRun(project: self, options: options)
             run.run()
             run.apply(to: &self)
-            reschedule()
+            Scheduler.schedule(&self, justStarted: nil, isLevelled: true)
             return run.report
         }
         guard options.individualAssignments else {
@@ -91,14 +91,14 @@ extension Project {
             run.run()
             let result = run.finish()
             result.apply(to: &self)
-            reschedule()
+            Scheduler.schedule(&self, justStarted: nil, isLevelled: true)
             return result.report
         }
         var run = AssignmentLevellingRun(project: self, options: options)
         run.run()
         for index in tasks.indices { tasks[index].levelingDelay = run.schedule.delays[index] }
         for (row, wait) in run.waits { assignments[row].levelingDelay = wait }
-        reschedule()
+        Scheduler.schedule(&self, justStarted: nil, isLevelled: true)
         return run.report
     }
 }
@@ -718,7 +718,7 @@ struct LevellingRun: ~Copyable {
         schedule.place(task)
         for row in rowsOf[task] { book(row) }
         unsettle(task)
-        let newStart = schedule.earlyStart[task], newFinish = schedule.earlyFinish[task]
+        let newStart = schedule.earlyStart[task]
         // The one who has too much to do has to get something out of it (H-003 Task 27).
         var allowed = held || newStart >= start && (bookings[row]!.start, bookings[row]!.finish) != (booking.start, booking.finish)
         if allowed && !held { allowed = !breaksDate(task, delay) && (!options.onlyWithinSlack || isWithinSlack(task, from: start, to: finish)) }

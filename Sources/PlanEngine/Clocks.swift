@@ -125,23 +125,31 @@ final class ClockFactory {
     private var byCalendar: [Int: WorkingTime] = [:]
     private var combined: [String: WorkingTime] = [:]
     private let resources: [Int: Resource]
+    private let calendars: [Int: ProjectCalendar]
+    /// The tasks someone has work on, by UID. Only plans with people without work need it.
+    private lazy var tasksWithWork = Set(project.assignments.lazy.filter { $0.work > 0 && self.resource($0.resourceUID)?.type == .work }.map(\.taskUID))
 
     init(project: Project) {
-        self.project = project
-        self.projectTime = WorkingTime(calendarUID: project.calendarUID, calendars: project.calendars)
+        var plan = project
+        plan.tasks = []  // No clock reads them, and holding them would make the scheduler copy them all to write its results.
+        self.project = plan
+        self.calendars = WorkingTime.byUID(project.calendars)
+        self.projectTime = WorkingTime(calendarUID: project.calendarUID, byUID: calendars)
         var resources: [Int: Resource] = [:]
         for resource in project.resources { resources[resource.uid] = resource }
         self.resources = resources
     }
 
     func calendar(_ uid: Int?) -> WorkingTime {
-        guard let uid, project.calendar(uid: uid) != nil else { return projectTime }
-        if uid == project.calendarUID { return projectTime }
+        guard let uid, uid != project.calendarUID else { return projectTime }
         if let cached = byCalendar[uid] { return cached }
-        let time = WorkingTime(calendarUID: uid, calendars: project.calendars)
+        guard hasCalendar(uid) else { return projectTime }
+        let time = WorkingTime(calendarUID: uid, byUID: calendars)
         byCalendar[uid] = time
         return time
     }
+
+    private func hasCalendar(_ uid: Int) -> Bool { calendars.index(forKey: uid) != nil }
 
     /// The task calendar, else the project calendar.
     func base(_ task: PlanTask) -> WorkingTime { calendar(task.calendarUID) }
@@ -167,20 +175,23 @@ final class ClockFactory {
 
     /// Whether a fixed-duration task once left this person nothing to do. They get no work again, also
     /// when the task moves (H-024 Task 12). One never scheduled has no dates yet.
+    /// On a task of another type it is one whose work was set to none, beside others who do it (a real plan).
     func hasNoWork(_ assignment: Assignment, of task: PlanTask) -> Bool {
-        task.type == .fixedDuration && !task.isManual && assignment.isFlat && assignment.units > 0
-            && assignment.work == 0 && assignment.start.minutes > 0 && assignment.finish == assignment.start
+        guard assignment.work == 0, !task.isManual, assignment.isFlat, assignment.units > 0,
+              assignment.start.minutes > 0, assignment.finish == assignment.start else { return false }
+        return task.type == .fixedDuration || project.scheduleFromStart && !task.duration.isElapsed && task.duration.minutes > 0
+            && tasksWithWork.contains(task.uid)
     }
 
     func ignoresResourceCalendars(_ task: PlanTask) -> Bool {
         guard task.ignoresResourceCalendars, let uid = task.calendarUID else { return false }
-        return project.calendar(uid: uid) != nil
+        return hasCalendar(uid)
     }
 
     /// The resource's calendar, intersected with the task calendar when the task has one.
     func clock(for assignment: Assignment, of task: PlanTask) -> WorkingTime {
         let resourceTime = calendar(resources[assignment.resourceUID]?.calendarUID)
-        guard let taskCalendar = task.calendarUID, project.calendar(uid: taskCalendar) != nil else { return resourceTime }
+        guard let taskCalendar = task.calendarUID, hasCalendar(taskCalendar) else { return resourceTime }
         let key = "\(taskCalendar)/\(resources[assignment.resourceUID]?.calendarUID ?? project.calendarUID)"
         if let cached = combined[key] { return cached }
         let time = WorkingTime(intersecting: [calendar(taskCalendar), resourceTime])
@@ -297,6 +308,27 @@ final class ClockFactory {
         return at
     }
 
+    /// When any of these clocks, each between its own dates, has been working for this long; nil when they never have.
+    static func finish(of clocks: [(clock: WorkingTime, from: WallTime, to: WallTime)], minutes: Int) -> WallTime? {
+        guard let start = clocks.map(\.from).min(), let finish = clocks.map(\.to).max(), finish.dayIndex - start.dayIndex < WorkingTime.searchLimitDays else { return nil }
+        var left = minutes
+        for day in start.dayIndex...finish.dayIndex {
+            var reached = 0
+            let spans = clocks.flatMap { item in
+                let from = item.from.dayIndex < day ? 0 : item.from.dayIndex > day ? 1440 : item.from.minuteOfDay
+                let to = item.to.dayIndex > day ? 1440 : item.to.dayIndex < day ? 0 : item.to.minuteOfDay
+                return item.clock.schedule(onDay: day).intervals.map { (max(from, $0.start), min(to, $0.end)) }.filter { $0.1 > $0.0 }
+            }
+            for span in spans.sorted(by: { $0.0 < $1.0 }) where span.1 > reached {
+                let from = max(reached, span.0)
+                if span.1 - from >= left { return WallTime(day: day, minuteOfDay: from + left) }
+                left -= span.1 - from
+                reached = span.1
+            }
+        }
+        return nil
+    }
+
     /// The latest time from which any of these clocks works for this long until `finish`.
     static func start(of clocks: [WorkingTime], toFinishAt finish: WallTime, minutes: Int) -> WallTime {
         guard minutes > 0 else { return finish }
@@ -322,7 +354,7 @@ final class ClockFactory {
         if task.isManual { return TaskClock(parts: [base], base: base) }
         // A fixed-duration task's dates are on its own calendar; its assignments fit
         // inside them (R-004, R-011).
-        let scheduled = assignments.filter { isScheduled($0, of: task) }
+        var scheduled = assignments.filter { isScheduled($0, of: task) }
         if task.type == .fixedDuration {
             var clock = TaskClock(parts: [base], base: base)
             let moves = project.scheduleFromStart && !task.isFinished
@@ -341,7 +373,10 @@ final class ClockFactory {
             return clock
         }
         if scheduled.isEmpty { return TaskClock(parts: [base], base: base) }
+        let everyone = scheduled.count
+        if scheduled.contains(where: { $0.work == 0 }) { scheduled.removeAll { hasNoWork($0, of: task) } }
         var clock = TaskClock(parts: scheduled.map { self.clock(for: $0, of: task) }, base: base)
+        clock.startsAsAsked = scheduled.count < everyone
         if scheduled.contains(where: { $0.delay + $0.levelingDelay > 0 }) { clock.waits = scheduled.map { $0.delay + $0.levelingDelay } }
         clock.lengths = lengths(of: scheduled, task: task, clocks: clock.parts)
         clock.suppliesSeveral = clock.parts.count > 1 && project.scheduleFromStart
