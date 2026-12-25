@@ -32,6 +32,58 @@ struct TaskClock {
     /// and the stop after that, both in time in which any of them works (SPEC 6.5).
     var underWay: (done: Int, stop: Int)? = nil
 
+    /// When one assignment works on a task that stops, in its own working time from the task's start.
+    struct Contour {
+        var start, finish: Int
+        var stops: [(from: Int, to: Int)]
+    }
+
+    /// Each assignment's work on a task that stops, where its people work different hours or start at different times:
+    /// each of them stops when the task does, and keeps their own time in the stop when the task moves (H-009, H-523 Task 7).
+    var contours: [Contour] = []
+
+    /// Whether its people stop and go on at different points of their own work.
+    var stopsApart: Bool { parts.count > 1 && underWay == nil && (waits != nil || parts.contains { $0 !== parts[0] }) }
+
+    /// Gives the task these stops, counted from `start` in the time in which any of its people works.
+    mutating func setStops(_ splits: [TaskSplit], from start: WallTime) {
+        contours = []
+        let splits = splits.filter { $0.length > 0 }
+        guard stopsApart, !splits.isEmpty else { return }
+        let stops = ClockFactory.stops(of: splits, from: start, on: splitClocks)
+        contours = parts.indices.map { part in
+            let clock = parts[part], first = clock.nextWorkingStart(start)
+            let length = length(part, nominal)
+            var at = waits?[part] ?? 0, left = length, own: [(from: Int, to: Int)] = [], begin = at
+            for stop in stops {
+                let from = stop.from > first ? clock.workingMinutes(from: first, to: stop.from) : 0
+                let to = stop.to > first ? clock.workingMinutes(from: first, to: stop.to) : 0
+                if to <= from { continue }
+                if from <= at && left == length {
+                    // It has not begun when the task stops.
+                    at += to - from
+                    begin = at
+                } else if from - at < left {
+                    left -= from - at
+                    at = to
+                    if let last = own.last, last.to >= from { own[own.count - 1].to = to } else { own.append((from, to)) }
+                } else { break }
+            }
+            return Contour(start: begin, finish: at + left, stops: own)
+        }
+    }
+
+    /// When assignment `part` starts and finishes on a task that starts at `t`, and its stops.
+    func stopped(_ part: Int, from t: WallTime) -> (start: WallTime, finish: WallTime) {
+        let clock = parts[part], first = clock.nextWorkingStart(t)
+        return (clock.nextWorkingStart(clock.addWorking(first, contours[part].start)), clock.addWorking(first, contours[part].finish))
+    }
+
+    func stops(_ part: Int, from t: WallTime) -> [(from: WallTime, to: WallTime)] {
+        let clock = parts[part], first = clock.nextWorkingStart(t)
+        return contours[part].stops.map { (clock.addWorking(first, $0.from), clock.addWorking(first, $0.to)) }
+    }
+
     /// The clocks the task's splits count in.
     var splitClocks: [WorkingTime] { ClockFactory.different(parts) }
 
@@ -97,6 +149,7 @@ struct TaskClock {
             let reached = progress(from: t, done: underWay.done), next = resume(after: reached, stop: underWay.stop)
             return parts.indices.map { placed($0, length: length($0, nominal), from: t, reached: reached, resume: next).finish }.max() ?? t
         }
+        if !contours.isEmpty, duration == nominal + gaps { return parts.indices.map { stopped($0, from: t).finish }.max() ?? t }
         return parts.indices.map { parts[$0].addWorking(parts[$0].nextWorkingStart(t), reach($0, duration)) }.max() ?? t
     }
 
@@ -236,9 +289,11 @@ final class ClockFactory {
     }
 
     /// When the task's splits stop it, from its start.
-    static func stops(of task: PlanTask, from start: WallTime, on clocks: [WorkingTime]) -> [(from: WallTime, to: WallTime)] {
+    static func stops(of task: PlanTask, from start: WallTime, on clocks: [WorkingTime]) -> [(from: WallTime, to: WallTime)] { stops(of: task.splits, from: start, on: clocks) }
+
+    static func stops(of splits: [TaskSplit], from start: WallTime, on clocks: [WorkingTime]) -> [(from: WallTime, to: WallTime)] {
         var gone = 0
-        return task.splits.sorted { $0.offset < $1.offset }.filter { $0.length > 0 }.map { split in
+        return splits.sorted { $0.offset < $1.offset }.filter { $0.length > 0 }.map { split in
             let from = split.offset + gone
             gone += split.length
             return (time(from, after: start, on: clocks), time(from + split.length, after: start, on: clocks))
@@ -392,6 +447,7 @@ final class ClockFactory {
             let done = Int(rounding: task.doneShare * Double(task.duration.minutes))
             if task.splits.allSatisfy({ abs($0.offset - done) <= 1 }) { clock.underWay = (done, clock.gaps) }
         }
+        if clock.gaps > 0 { clock.setStops(task.splits, from: task.start) }
         return clock
     }
 

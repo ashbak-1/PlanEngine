@@ -111,7 +111,7 @@ extension Scheduler {
 /// What the passes read of a task, over and over: plain values, so that reading them
 /// copies no names, notes or links.
 struct TaskFacts {
-    let duration: PlanDuration
+    var duration: PlanDuration
     let constraint: Constraint
     let deadline: WallTime?
     let start: WallTime
@@ -296,6 +296,8 @@ struct SchedulingRun: ~Copyable {
     /// that makes it than its own splits do.
     var stops: [Int?]
     var stretched: [Int]
+    /// Levelling: a fixed duration that grew stays grown.
+    var keepsGrowth = false
     /// The late finish an elapsed task as late as possible lasts until once it is under way.
     var grownTo: [Int: WallTime] = [:]
     /// With several critical paths, the early finishes before tasks as late as possible moved.
@@ -553,6 +555,7 @@ struct SchedulingRun: ~Copyable {
     /// progress has got to (SPEC 6.5). `floor` is where its links let it start, `finishFloor`
     /// where its links and its date want it to finish.
     mutating func splitInProgress(_ task: Int, from start: WallTime, floor: WallTime?, finishFloor: WallTime?) {
+        let hadStop = stops[task] != nil
         stops[task] = nil
         stretched[task] = 0
         let item = facts[task]
@@ -570,10 +573,13 @@ struct SchedulingRun: ~Copyable {
                 gap = had
             }
         }
-        guard gap != had else { return }
-        stops[task] = gap
-        stretched[task] = gap - had
+        guard gap != had || hadStop else { return }
+        if gap != had {
+            stops[task] = gap
+            stretched[task] = gap - had
+        }
         taskClock[task].gaps = span(task) - minutes(task)
+        taskClock[task].setStops(splits(of: task), from: start)
         taskClock[task].underWay?.stop = gap
     }
 
@@ -1174,7 +1180,10 @@ struct SchedulingRun: ~Copyable {
                 ef = end
                 let more = taskClock[task].base.workingMinutes(from: es, to: ef) - minutes(task)
                 // From the finish that shows in its early dates; it only lasts longer when it is put there (H-034 Task 22, H-308 Task 17).
-                if project.scheduleFromStart { stretched[task] = more } else { keptLength[task] = more }
+                if keepsGrowth {
+                    facts[task].duration.minutes += more
+                    facts[task].span += more
+                } else if project.scheduleFromStart { stretched[task] = more } else { keptLength[task] = more }
             }
         }
         if !heldLate.isEmpty && !item.isManual && !isInactive[task] && item.actualStart == nil && item.actualFinish == nil && lateStart[task] < es,
@@ -1971,6 +1980,7 @@ struct SchedulingRun: ~Copyable {
         // The stop counts as duration where the duration is what is set.
         if facts[task].isFixedDuration || facts[task].duration.isElapsed { stops[task] = nil } else { stops[task] = rest.gap }
         taskClock[task].gaps = rest.gap
+        taskClock[task].setStops(splits(of: task), from: earlyStart[task])
         taskClock[task].underWay?.stop = rest.gap
         startedFinish[task] = rest.end
     }
@@ -2086,6 +2096,7 @@ struct SchedulingRun: ~Copyable {
             facts[task].span = minutes(task)
             project.tasks[task].splits = []
             taskClock[task].gaps = 0
+            taskClock[task].contours = []
             taskClock[task].underWay?.stop = 0
         }
     }
@@ -2518,6 +2529,16 @@ struct SchedulingRun: ~Copyable {
                         let costs = Costing.costs(of: project.assignments[index], resource: resource, task: item,
                                                   from: earlyStart[task], to: earlyFinish[task], clock: clock, base: taskClock[task].base, people: taskClock[task].splitClocks,
                                                   share: own.length > 0 ? Double(own.done) / Double(own.length) : 0)
+                        project.assignments[index].cost = costs.cost
+                        project.assignments[index].actualCost = costs.actual
+                        continue
+                    }
+                    if !taskClock[task].contours.isEmpty, item.actualFinish == nil, !worksUpToFinish(task) {
+                        let own = taskClock[task].stopped(part, from: earlyStart[task])
+                        project.assignments[index].start = own.start
+                        project.assignments[index].finish = own.finish
+                        let costs = Costing.costs(of: project.assignments[index], resource: resource, task: item,
+                                                  from: earlyStart[task], to: earlyFinish[task], clock: clock, base: taskClock[task].base, people: taskClock[task].splitClocks)
                         project.assignments[index].cost = costs.cost
                         project.assignments[index].actualCost = costs.actual
                         continue
