@@ -26,6 +26,8 @@ struct TaskClock {
     /// Someone on it has no work: it starts at the very time its links ask for, 17:00 or a
     /// Saturday, as they do (H-056 Task 34, H-062 Task 21, H-093 Task 21).
     var startsAsAsked = false
+    /// Nor is the late finish of such a fixed-duration task moved back into working time (H-155 Task 18, H-222 Task 2, H-941 Task 2).
+    var endsAsAsked = false
     /// Set while a task several people work at different times is under way: how much of it is done,
     /// and the stop after that, both in time in which any of them works (SPEC 6.5).
     var underWay: (done: Int, stop: Int)? = nil
@@ -357,10 +359,11 @@ final class ClockFactory {
         var scheduled = assignments.filter { isScheduled($0, of: task) }
         if task.type == .fixedDuration {
             var clock = TaskClock(parts: [base], base: base)
-            let moves = project.scheduleFromStart && !task.isFinished
+            let moves = !task.isFinished
             for assignment in scheduled {
                 if hasNoWork(assignment, of: task) {
-                    if project.scheduleFromStart { clock.startsAsAsked = true }
+                    clock.startsAsAsked = true
+                    clock.endsAsAsked = true
                     continue
                 }
                 let own = self.clock(for: assignment, of: task)

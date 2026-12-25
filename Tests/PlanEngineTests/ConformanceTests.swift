@@ -233,6 +233,8 @@ enum Conformance {
                 try apply(action, to: &project, in: item.name)
             }
         }
+        // The run asks Project to calculate once more before it saves (run_project.ps1).
+        project.reschedule()
         return project
     }
 

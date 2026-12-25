@@ -191,7 +191,10 @@ extension Project {
                 if length.minutes < previous && assignments[row].finish > assignments[row].start && assignments[row].finish <= finish { continue }
                 assignments[row].start = start
                 assignments[row].finish = max(start, finish)
-            } else {
+            } else if previous == 0 || assignments[row].work > 0
+                || clocks.clock(for: assignments[row], of: before).workingMinutes(from: before.start, to: before.finish) == 0 {
+                // Someone with no work on it isn't given any by another duration (H-299 Task 10, H-628 Task 31, H-1049 Task 17),
+                // unless they were away for all of it (DF-19).
                 let work = Int(rounding: assignments[row].units * Double(fitted?.time[assignments[row].uid] ?? length.minutes))
                 // A shorter one takes work away, it never adds any.
                 assignments[row].work = length.minutes < previous ? min(assignments[row].work, work) : work

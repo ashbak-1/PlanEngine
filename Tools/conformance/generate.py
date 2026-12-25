@@ -1096,11 +1096,20 @@ G_COUNT = 10
 
 # ---------------------------------------------------------------- H: hold-out plans
 
-# Of seeds 353 to 460 only these, all levelled, went through Project (CONFORMANCE 3.23).
+# Of seeds 353 to 460 only these, all levelled, went through Project (CONFORMANCE 3.23). Project's answers to 770 and 1332 are of
+# no use: a longer duration left a task without work or length (CONFORMANCE 3.26).
 H_SEEDS = [*range(1, 353),
            357, 359, 361, 362, 373, 376, 379, 380, 384, 387, 392, 394, 396, 399, 400, 405, 406, 407, 415, 416,
            418, 419, 425, 431, 437, 443, 444, 447, 448, 452, 460,
-           *range(461, 661)]
+           *range(461, 770), *range(771, 811)]
+
+# Plans scheduled from their finish, without their levelling step (CONFORMANCE 3.26).
+H_FINISH_SEEDS = [812, 814, 829, 831, 837, 843, 854, 859, 881, 893, 896, 910, 920, 926, 930, 932, 935, 937, 938, 939, 941, 943,
+                  948, 960, 967, 972, 977, 986, 989, 991, 994, 995, 998, 1008, 1011, 1015, 1032, 1037, 1038, 1043, 1049, 1057,
+                  1068, 1074, 1077, 1082, 1086, 1088, 1093, 1095, 1097, 1105, 1107, 1112, 1114, 1124, 1139, 1143, 1152, 1153,
+                  1158, 1164, 1174, 1178, 1193, 1197, 1203, 1206, 1210, 1225, 1227, 1236, 1240, 1244, 1251, 1256, 1259, 1261,
+                  1262, 1267, 1275, 1281, 1282, 1288, 1289, 1302, 1304, 1331, 1335, 1336, 1358, 1362, 1364, 1367, 1373,
+                  1377, 1382, 1388, 1390]
 
 
 def h_case(seed):
@@ -1287,7 +1296,11 @@ def build():
     for seed in H_SEEDS:
         plan, actions = h_case(seed)
         add(plan, actions, f"hold-out random plan, seed {seed}, {len(plan.tasks)} tasks")
-    summary.append(("H", len(H_SEEDS), 0))
+    for seed in H_FINISH_SEEDS:
+        plan, actions = h_case(seed)
+        actions = [a for a in actions if a[0] != "level"]
+        add(plan, actions, f"hold-out random plan from its finish, seed {seed}, {len(plan.tasks)} tasks")
+    summary.append(("H", len(H_SEEDS) + len(H_FINISH_SEEDS), 0))
 
     out = io.StringIO()
     writer = csv.writer(out, lineterminator="\n")
