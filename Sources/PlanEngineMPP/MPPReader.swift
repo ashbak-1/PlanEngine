@@ -12,6 +12,8 @@ public enum MPPError: Error, Equatable, CustomStringConvertible, LocalizedError 
     case damaged
     /// The blank plan a new file is built from isn't one.
     case unusableTemplate
+    /// A file to save over has values of a kind PlanEngine doesn't know in its rows, as a later version of Project may write.
+    case unknownLayout
 
     public var errorDescription: String? { description }
 
@@ -22,6 +24,7 @@ public enum MPPError: Error, Equatable, CustomStringConvertible, LocalizedError 
         case .passwordProtected: return "This file is protected with a password. Remove the password in Microsoft Project, then open it again."
         case .damaged: return "This Microsoft Project file is damaged and can't be read."
         case .unusableTemplate: return "The blank plan that new Microsoft Project files are made from can't be used."
+        case .unknownLayout: return "This file was saved by a version of Microsoft Project that PlanEngine doesn't know, so it can't be saved over."
         }
     }
 }
@@ -61,6 +64,8 @@ public struct MPPDetails: Hashable, Sendable {
     public var tables: [Table] = []
     /// The tasks shown on the Timeline, by UID.
     public var timelineTasks: Set<Int> = []
+    /// Whether the file has a Timeline among its views. Saving over one that has none leaves out which tasks are on it.
+    public var hasTimeline = true
     /// The user's own document properties.
     public var customProperties: [String: String] = [:]
     /// When each baseline (0 to 10) was last saved.
@@ -81,8 +86,9 @@ public enum MPPReader {
         public var warnings: [PlanWarning]
     }
 
-    public static func read(_ data: Data) throws -> Result {
-        let file = try MPPFile([UInt8](data))
+    public static func read(_ data: Data) throws -> Result { try read(MPPFile([UInt8](data))) }
+
+    static func read(_ file: MPPFile) -> Result {
         var building = Building(file)
         let root = building.root()
         var result = MSPDIReader.read(root)
@@ -119,21 +125,22 @@ struct MPPFile {
             throw MPPError.notAProjectFile
         }
         settings = PropertyStream(props)
-        guard settings[ProjectKey.taskMap] != nil, container.root.child(MPPFile.project)?.child("TBkndTask") != nil else {
+        guard settings[ProjectKey.taskMap] != nil, container.root.child(MPPFile.project)?.child(PlanTable.tasks.name) != nil else {
             // A protected plan keeps its container but its streams are enciphered.
             throw settings.items.isEmpty ? MPPError.passwordProtected : MPPError.damaged
         }
     }
 
-    func table(_ name: String, map key: Int) -> RecordTable {
-        RecordTable(map: settings[key], node: container.root.child(MPPFile.project)?.child(name))
+    func table(_ table: PlanTable) -> RecordTable {
+        RecordTable(map: settings[table.map], node: container.root.child(MPPFile.project)?.child(table.name), fieldClass: table.fieldClass)
     }
 
-    var tasks: RecordTable { table("TBkndTask", map: ProjectKey.taskMap) }
-    var resources: RecordTable { table("TBkndRsc", map: ProjectKey.resourceMap) }
-    var assignments: RecordTable { table("TBkndAssn", map: ProjectKey.assignmentMap) }
-    var links: RecordTable { table("TBkndCons", map: ProjectKey.linkMap) }
-    var calendars: RecordTable { table("TBkndCal", map: ProjectKey.calendarMap) }
+    var tasks: RecordTable { table(.tasks) }
+    var resources: RecordTable { table(.resources) }
+    var assignments: RecordTable { table(.assignments) }
+    var links: RecordTable { table(.links) }
+    var calendars: RecordTable { table(.calendars) }
+    var outlineCodes: RecordTable { table(.outlineCodes) }
 }
 
 /// Puts a file's values into Project XML's elements.
@@ -166,8 +173,7 @@ private struct Building {
     mutating func root() -> XMLItem {
         let calendars = self.calendars()
         codes = OutlineCodeTables(file)
-        let names = CustomFieldNames(file, table: "TBkndTask").items
-            + CustomFieldNames(file, table: "TBkndRsc").items
+        let names = CustomFieldBlock(file, .tasks).names + CustomFieldBlock(file, .resources).names
         var items = projectSettings(calendars: calendars)
         items += codes.definitions(names: Dictionary(names.map { ($0.fieldID, $0.alias) }, uniquingKeysWith: { first, _ in first }))
         if !names.isEmpty {
@@ -466,12 +472,9 @@ private struct Building {
     // MARK: Resources
 
     private func resourceElements() -> [XMLItem] {
-        var out: [XMLItem] = []
-        for short in resources.rows where short.fixed.0.count > 16 {
-            guard let uid = short.int(ResourceField.uid), uid > 0 else { continue }
-            out.append(resource(resources.row(short, uid: uid), uid: uid))
-        }
-        return out
+        // The file has them in the order they were made; the Resource Sheet goes by their ID numbers.
+        let rows = resources.rows.filter { $0.fixed.0.count > 16 && $0.int(ResourceField.uid) ?? 0 > 0 }.map { (row: $0, uid: $0.int(ResourceField.uid) ?? 0, id: $0.int(ResourceField.id) ?? 0) }
+        return rows.sorted { ($0.id, $0.uid) < ($1.id, $1.uid) }.map { resource(resources.row($0.row, uid: $0.uid), uid: $0.uid) }
     }
 
     private func resource(_ row: RecordTable.Row, uid: Int) -> XMLItem {
@@ -499,6 +502,11 @@ private struct Building {
         out.add("Cost", row.double(ResourceField.cost))
         out.add("OvertimeRate", own("OvertimeRate") ?? row.double(ResourceField.overtimeRate))
         out.add("CostPerUse", own("CostPerUse") ?? row.double(ResourceField.costPerUse))
+        if !isCost {
+            func format(_ field: Int) -> Int? { row.u16(field).flatMap { $0 == 0xFFFF ? nil : $0 } }
+            out.add("StandardRateFormat", format(ResourceField.standardRateFormat))
+            out.add("OvertimeRateFormat", format(ResourceField.overtimeRateFormat))
+        }
         out.add("ActualCost", row.double(ResourceField.actualCost))
         if isWork { out.add("CalendarUID", ownCalendars[uid] ?? row.int(ResourceField.calendar).flatMap { $0 > 0 ? $0 : nil }) }
         out.add("Notes", row.own[ResourceField.notes].map { RichText.plain($0) })
@@ -555,7 +563,7 @@ private struct Building {
             if let delay = row.int(AssignmentField.levelingDelay), delay > 0 { item.add("LevelingDelay", delay) }
             item.add("OvertimeWork", row.double(AssignmentField.overtimeWork).flatMap { $0 > 0 ? DurationText.work($0) : nil })
             item.add("Start", row.date(AssignmentField.start))
-            if let marks = row.int(AssignmentField.marks), marks & 1 != 0, let scale = row.u16(AssignmentField.rateScale), scale > 0 {
+            if let scale = row.u16(AssignmentField.rateScale), scale > 0 {
                 item.add("HasFixedRateUnits", false)
                 item.add("RateScale", scale)
             }
@@ -590,6 +598,7 @@ private struct Building {
         let views = ViewStorage(file.container)
         details.tables = views.tables
         details.timelineTasks = views.timelineTasks.intersection(taskUIDs)
+        details.hasTimeline = !views.timelines.isEmpty
         return details
     }
 }

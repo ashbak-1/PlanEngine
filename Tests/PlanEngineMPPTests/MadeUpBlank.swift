@@ -89,13 +89,13 @@ enum MadeUpBlank {
         /// A table with `front` of the places Project keeps at the front, then rows with these values and all else 0.
         func table(_ name: String, _ map: Map, front: Int = 0, rows: [[Int: Int]] = [], custom: Bool = false) -> CompoundFile.Node {
             var blocks = [(flags: [UInt8](), data: [UInt8]()), (flags: [UInt8](), data: [UInt8]())]
-            func add(_ data: [[UInt8]]) {
+            func add(_ data: [[UInt8]], isPlace: Bool = false) {
                 for block in 0..<2 {
-                    blocks[block].flags += .zeros(4) + .le32(blocks[block].data.count) + .zeros(map.counts[block] / 8 + 1)
+                    blocks[block].flags += .le32(isPlace && block == 0 ? 4 : 0) + .le32(blocks[block].data.count) + .zeros(map.counts[block] / 8 + 1)
                     blocks[block].data += data[block]
                 }
             }
-            for number in 0..<front { add([.le32(number | 0xFFFF_0000) + .zeros(12), .zeros(16)]) }
+            for number in 0..<front { add([.le32(number | 0xFFFF_0000) + .zeros(12), .zeros(map.lengths[1])], isPlace: true) }
             for values in rows {
                 var row = map.lengths.map { [UInt8].zeros($0) }
                 for (field, value) in values {
@@ -134,7 +134,7 @@ enum MadeUpBlank {
         }
         for key in [ProjectKey.criticalSlack, ProjectKey.minutesPerDay, ProjectKey.minutesPerWeek] { settings.set(key, .le32(0), type: 3) }
         for number in [1, 2, 3, 4, 5, 8] { for kind in [0x1_0000, 0x80_0000, 0x100_0000, 0x200_0000] { settings.set(kind + number, .le32(0), type: 3) } }
-        settings.set(0x240_138C, [], type: 1)
+        for key in [CustomFieldSettings.formulas, CustomFieldSettings.companions, CustomFieldSettings.shapes] { settings.set(key, [], type: 1) }
 
         var file = try! CompoundFile(CompoundFile.empty.bytes())
         file.root.children = [folder(MPPFile.project, tables + [stream("Props", settings.bytes())])]

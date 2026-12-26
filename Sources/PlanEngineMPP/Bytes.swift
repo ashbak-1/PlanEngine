@@ -140,21 +140,6 @@ extension Array where Element == UInt8 {
         replaceSubrange(offset..<(offset + bytes.count), with: bytes)
     }
 
-    /// The bytes with every `old` made `new`, as long as it is.
-    func replacing(_ old: [UInt8], with new: [UInt8]) -> [UInt8] {
-        guard let first = old.first, old.count == new.count, old != new else { return self }
-        var out = self, at = 0
-        while at + old.count <= count {
-            if self[at] == first, self[at..<(at + old.count)].elementsEqual(old) {
-                out.replaceSubrange(at..<(at + old.count), with: new)
-                at += old.count
-            } else {
-                at += 1
-            }
-        }
-        return out
-    }
-
     mutating func setBit(_ index: Int, _ on: Bool) {
         let byte = index / 8
         guard index >= 0, byte < count else { return }

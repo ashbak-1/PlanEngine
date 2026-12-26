@@ -19,7 +19,10 @@ struct PropertySet {
     // Properties of the two sections Project writes.
     static let title = 2, subject = 3, author = 4, keywords = 5, comments = 6
     static let lastAuthor = 8, revision = 9, printed = 11, created = 12, saved = 13
+    static let thumbnail = 17
     static let category = 2, manager = 14, company = 15
+    /// Headings and what goes under them.
+    static let contents: Set<Int> = [12, 13]
 
     init?(_ stream: [UInt8]?) {
         guard let stream, stream.count >= 48, Bytes(stream).u16(0) == 0xFFFE else { return nil }
@@ -72,16 +75,25 @@ struct PropertySet {
     /// plan's content ("% Complete", "Cost") are Project's: each has a twin that says what it
     /// is linked to.
     var custom: [String: String] {
-        guard sections.count > 1, let names = sections[1].values.first(where: { $0.id == 0 }) else { return [:] }
-        let page = sections[1].codePage, bytes = Bytes(names.data), linked = Set(sections[1].values.map(\.id))
-        var out: [String: String] = [:]
-        var at = 4
+        let known = Set(sections.dropFirst().first?.values.map(\.id) ?? [])
+        return customNames.reduce(into: [:]) { out, own in
+            if !known.contains(own.id | PropertySet.link), let value = text(own.id, section: 1) { out[own.name] = value }
+        }
+    }
+
+    /// Added to a property's number for its twin.
+    private static let link = 0x100_0000
+
+    private var customNames: [(id: Int, name: String)] {
+        guard sections.count > 1, let names = sections[1].values.first(where: { $0.id == 0 }) else { return [] }
+        let page = sections[1].codePage, bytes = Bytes(names.data)
+        var out: [(id: Int, name: String)] = [], at = 4
         for _ in 0..<min(bytes.u32(0) ?? 0, 4096) {
             guard let id = bytes.u32(at), let count = bytes.u32(at + 4) else { break }
             let length = page == 1200 ? count * 2 : count
             let name = PropertySet.string(bytes.part(at + 8, length), codePage: page)
             at += 8 + (page == 1200 ? (length + 3) / 4 * 4 : length)
-            if !linked.contains(id | 0x100_0000), let value = text(id, section: 1), !name.isEmpty { out[name] = value }
+            if !name.isEmpty { out.append((id, name)) }
         }
         return out
     }
@@ -111,19 +123,39 @@ struct PropertySet {
         [UInt8].le32s(0x1F, text.utf16.count + 1) + [UInt8].text(text)
     }
 
-    /// Replaces the user's own properties.
-    mutating func setCustom(_ values: [String: String]) {
+    /// Replaces the user's own properties. `keepsOthers` leaves those that `custom` doesn't have, such as dates, and one with the
+    /// same value stays a number or a yes or no. Project's own go: it makes them again whenever it saves.
+    mutating func setCustom(_ values: [String: String], keepsOthers: Bool = false) {
+        var all: [(name: String, data: [UInt8], link: [UInt8]?)] = []
+        if keepsOthers, sections.count > 1 {
+            let old = custom, page = sections[1].codePage, own = Dictionary(sections[1].values.map { ($0.id, $0.data) }, uniquingKeysWith: { first, _ in first })
+            // The new section has its text as UTF-16.
+            func converted(_ data: [UInt8]) -> [UInt8] {
+                Bytes(data).u32(0) == 0x1E ? PropertySet.value(PropertySet.text(Bytes(data), codePage: page) ?? "") : data
+            }
+            for (id, name) in customNames {
+                guard let data = own[id] else { continue }
+                if let link = own[id | PropertySet.link] {
+                    if PropertySet.text(Bytes(link), codePage: page) != name { all.append((name, converted(data), converted(link))) }
+                } else if old[name] == values[name] {
+                    all.append((name, converted(data), nil))
+                }
+            }
+        }
+        let there = Set(all.map(\.name))
+        for name in values.keys.sorted() where !there.contains(name) { all.append((name, PropertySet.value(values[name] ?? ""), nil)) }
         if sections.count > 1 { sections.removeSubrange(1...) }
-        guard !values.isEmpty, !sections.isEmpty else { return }
+        guard !all.isEmpty, !sections.isEmpty else { return }
         // {D5CDD505-2E9C-101B-9397-08002B2CF9AE}
         let format: [UInt8] = [0x05, 0xD5, 0xCD, 0xD5, 0x9C, 0x2E, 0x1B, 0x10, 0x93, 0x97, 0x08, 0x00, 0x2B, 0x2C, 0xF9, 0xAE]
-        var names: [UInt8] = .le32(values.count)
+        var names: [UInt8] = .le32(all.count)
         var section = Section(format: format, values: [], codePage: 1200)
-        for (index, name) in values.keys.sorted().enumerated() {
-            let text = [UInt8].text(name)
+        for (index, own) in all.enumerated() {
+            let text = [UInt8].text(own.name)
             names += [UInt8].le32s(index + 2, text.count / 2) + text
             names += [UInt8](repeating: 0, count: (4 - text.count % 4) % 4)
-            section.values.append((index + 2, PropertySet.value(values[name] ?? "")))
+            section.values.append((index + 2, own.data))
+            if let link = own.link { section.values.append((index + 2 | PropertySet.link, link)) }
         }
         section.values.insert((0, names), at: 0)
         section.values.insert((1, .le32(2) + .le32(1200)), at: 1)

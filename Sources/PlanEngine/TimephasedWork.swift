@@ -102,10 +102,17 @@ package struct WorkProgress {
     package var waits = false
     /// When it was worked on during the first day.
     package var firstHours: [(from: WallTime, to: WallTime)] = []
+    /// Money beside others on its task, or an amount on a phase: how much of it is spent says nothing about how far the task is.
+    package var isAside = false
+    /// When money that is aside begins and ends, which goes by the task's own time and not by when the others work.
+    package var dates: (start: WallTime, finish: WallTime)?
+    /// Working minutes from its start to its finish, stops and all; for money that is aside, to the task's finish if that is later.
+    package var span = 0
 
     /// Each assignment's by UID, and by task for the tasks nobody is assigned to.
     package static func of(_ project: Project) -> (assignments: [Int: WorkProgress], unassigned: [Int: WorkProgress]) {
         let clocks = ClockFactory(project: project), assigned = Dictionary(grouping: project.assignments, by: \.taskUID)
+        let types = Dictionary(project.resources.lazy.map { ($0.uid, $0.type) }, uniquingKeysWith: { first, _ in first })
         var byAssignment: [Int: WorkProgress] = [:], byTask: [Int: WorkProgress] = [:], linked: [Int: WallTime]?
         for task in project.tasks {
             let mine = assigned[task.uid] ?? [], working = mine.filter { clocks.isScheduled($0, of: task) }
@@ -124,10 +131,13 @@ package struct WorkProgress {
                 if working.isEmpty { linked = linked ?? floors(project) } else { goesOn = working.compactMap { byAssignment[$0.uid].flatMap { $0.waits ? $0.resume : nil } }.min() }
                 goesOn = (goesOn ?? linked?[task.uid]).flatMap { $0 > reached && $0 < task.finish ? $0 : nil }
             }
-            // Material and money go by the time of those working on the task, and wait with them (H-119 Task 6, H-604 Task 10).
-            let joint = clocks.joint(working, on: task).counting(task)
+            // Material goes by the time of those working on the task, and waits with them (H-119 Task 6, H-604 Task 10). So does money by itself.
+            let joint = clocks.joint(working, on: task).counting(task), hasOthers = mine.contains { types[$0.resourceUID] != .cost }
             for assignment in mine where !clocks.isScheduled(assignment, of: task) {
-                byAssignment[assignment.uid] = WorkProgress(assignment, of: task, on: joint, people: people, reached: reached, length: own.max(), goesOn: goesOn)
+                let type = types[assignment.resourceUID] ?? .work
+                let isAside = type == .cost && (task.isSummary ? assignment.costAmount > 0 : hasOthers)
+                byAssignment[assignment.uid] = isAside ? WorkProgress(spending: assignment, of: task, on: clocks.own(task).counting(task), people: people)
+                    : WorkProgress(assignment, type, of: task, on: joint, people: people, reached: reached, length: own.max(), goesOn: goesOn)
             }
             if mine.isEmpty { byTask[task.uid] = WorkProgress(task, on: joint, reached: reached, goesOn: goesOn) }
         }
@@ -152,22 +162,51 @@ package struct WorkProgress {
 
     /// Someone's, or that of material or money. `length` is how long it takes where its dates don't say, and `goesOn` when what is left
     /// of a longer duration does.
-    private init(_ assignment: Assignment, of task: PlanTask, on clock: WorkingTime, people: [WorkingTime], reached: WallTime?, length own: Int?,
+    private init(_ assignment: Assignment, _ type: ResourceType = .work, of task: PlanTask, on clock: WorkingTime, people: [WorkingTime], reached: WallTime?, length own: Int?,
                  goesOn: WallTime? = nil) {
         var idle = ClockFactory.stops(of: task, from: task.start, on: people)
         if let reached, let goesOn { idle.append((reached, goesOn)) }
         let profile = WorkProfile(clock: clock, start: assignment.start, finish: assignment.finish, shape: assignment.shape, stops: idle)
-        // Someone with nothing to do on a task that lasts has no time on it either (H-301 Task 24).
-        let length = own.flatMap { $0 > 0 ? $0 : nil } ?? (profile.length > 0 || assignment.work == 0 ? profile.length : task.duration.minutes)
-        // The stops, by the work time before each, and how much of them levelling made.
+        // Someone with nothing to do on a task that lasts has no time on it either (H-301 Task 24), nor has a material that isn't used.
+        let isMoney = type == .cost, isNothing = assignment.work == 0 && !isMoney
+        let length = isNothing ? 0 : own.flatMap { $0 > 0 ? $0 : nil } ?? (profile.length > 0 ? profile.length : task.duration.minutes)
+        self.init(from: assignment.start, to: assignment.finish, on: clock,
+                  work: isMoney ? WorkProgress.work(of: assignment, over: length) : max(0, assignment.exactWork(of: type) - Double(assignment.overtimeWork)),
+                  shape: isMoney ? WorkContour.flat.shape : assignment.shape, length: length,
+                  done: isNothing ? 0 : task.isFinished ? length : reached.map(profile.position) ?? 0, stops: WorkProgress.stops(in: profile, of: task, on: people))
+    }
+
+    /// Money's that is aside. What its task has done leaves it as it is: it has done as much as is spent of it. It takes the task's duration in
+    /// the task's own working time, and stops with the task, but doesn't wait with what is left of it (docs/MPP.md 4.3).
+    private init(spending assignment: Assignment, of task: PlanTask, on clock: WorkingTime, people: [WorkingTime]) {
+        let splits = task.splits.filter { $0.length > 0 }.sorted { $0.offset < $1.offset }, reached = task.percentComplete > 0 ? task.doneMinutes : nil
+        let stops = zip(splits, ClockFactory.stops(of: splits, from: task.start, on: people)).filter { $0.0.offset != reached }.map(\.1)
+        let finish = stops.reduce(clock.addWorking(task.start, task.duration.minutes)) { finish, stop in
+            stop.from < finish ? clock.addWorking(finish, clock.workingMinutes(from: stop.from, to: stop.to)) : finish
+        }
+        let profile = WorkProfile(clock: clock, start: task.start, finish: finish, shape: WorkContour.flat.shape, stops: stops)
+        let share = assignment.costAmount > 0 ? min(1, max(0, assignment.actualCost / assignment.costAmount)) : 0
+        self.init(from: task.start, to: finish, on: clock, work: WorkProgress.work(of: assignment, over: profile.length), shape: WorkContour.flat.shape,
+                  length: profile.length, done: Int(rounding: share * Double(profile.length)), stops: WorkProgress.stops(in: profile, of: task, on: people))
+        isAside = true
+        dates = (task.start, finish)
+        span = max(span, clock.workingMinutes(from: task.start, to: task.finish))
+    }
+
+    /// The work Project gives money, in minutes: 0.006 for each unit of currency, and without an amount 0.0006 for each minute.
+    private static func work(of assignment: Assignment, over length: Int) -> Double {
+        assignment.costAmount > 0 ? assignment.costAmount * 0.006 : Double(length) * 0.0006
+    }
+
+    /// The stops, by the work time before each, and how much of them levelling made.
+    private static func stops(in profile: WorkProfile, of task: PlanTask, on people: [WorkingTime]) -> [Stop] {
         var stops: [Stop] = [], gone = 0
         let levelled = ClockFactory.levelingStops(of: task, from: task.start, on: people).map { (from: profile.clockTime($0.from), to: profile.clockTime($0.to)) }
         for gap in profile.gaps {
             stops.append((gap.from - gone, gap.to - gap.from, levelled.reduce(0) { $0 + max(0, min(gap.to, $1.to) - max(gap.from, $1.from)) }))
             gone += gap.to - gap.from
         }
-        self.init(from: assignment.start, to: assignment.finish, on: clock, work: Double(max(0, assignment.work - assignment.overtimeWork)), shape: assignment.shape, length: length,
-                  done: task.isFinished ? length : reached.map(profile.position) ?? 0, stops: stops)
+        return stops
     }
 
     /// A task's nobody is on: it does its duration.
@@ -194,6 +233,7 @@ package struct WorkProgress {
     private init(from start: WallTime, to finish: WallTime, on clock: WorkingTime, work: Double, shape: WorkShape, length: Int, done: Int, stops: [Stop]) {
         stop = start
         resume = start
+        span = stops.reduce(length) { $0 + $1.length }
         // Where the task stops while others have work, someone's own stop is longer than the task's: levelling made all of it.
         let levelled = shape.idle(at: stops.filter { $0.leveling > 0 }.map(\.at), of: length)
         func steps(from: Int, to: Int) -> [WorkSpread.Step] {
@@ -281,6 +321,13 @@ package struct WorkProgress {
             guard let floor = floors.start else { return true }
             return waiting[task.uid]?.contains { run.clocks.clock(of: $0.assignment, on: task).workingMinutes(from: floor, to: $0.progress.resume) > 0 } ?? false
         }.map { project.tasks[$0].uid })
+    }
+}
+
+extension Assignment {
+    /// Its work in minutes. A material has an hour for each unit, and as much of one as is used: 19.8 for a third of a load given as 0.33.
+    package func exactWork(of type: ResourceType) -> Double {
+        type == .material && abs(units * 60 - Double(work)) <= 0.5 ? units * 60 : Double(work)
     }
 }
 

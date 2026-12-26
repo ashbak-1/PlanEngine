@@ -2855,19 +2855,10 @@ struct SchedulingRun: ~Copyable {
             }
         }
         for index in project.resources.indices {
-            // Project gives every material resource a peak of 1 (all 45 in the answer key,
-            // with or without assignments), and every cost resource too (run 2f: all 5,
-            // finished, started or not; one with no assignment [verify]).
-            let resource = project.resources[index]
-            var load = ResourceLoad([], calendar: clocks.projectTime) { _ in 1 }
-            if !bookings[index].isEmpty {
-                load = ResourceLoad(bookings[index], calendar: clocks.calendar(resource.calendarUID)) { day in
-                    resource.availability.isEmpty ? resource.maxUnits : resource.availableUnits(at: WallTime(day: day))
-                }
-            }
+            let load = ResourceLoad(bookings[index], of: project.resources[index], clocks)
             project.resources[index].cost = cost[index]
             project.resources[index].work = work[index]
-            project.resources[index].peakUnits = resource.type == .work ? load.peak : 1
+            project.resources[index].peakUnits = load.peak
             project.resources[index].isOverallocated = load.isOverallocated
         }
     }

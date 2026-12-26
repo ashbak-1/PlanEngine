@@ -88,6 +88,41 @@ struct ResourceLoad {
     }
 }
 
+extension ResourceLoad {
+    /// What a resource's bookings come to. Project gives every material resource a peak of 1 (all 45 in the
+    /// answer key, with or without assignments), and every cost resource too (run 2f: all 5, finished, started
+    /// or not; one with no assignment [verify]).
+    init(_ bookings: [Booking], of resource: Resource, _ clocks: ClockFactory) {
+        guard resource.type == .work, !bookings.isEmpty else {
+            self.init([], calendar: clocks.projectTime) { _ in 1 }
+            peak = resource.type == .work ? 0 : 1
+            return
+        }
+        self.init(bookings, calendar: clocks.calendar(resource.calendarUID)) { day in
+            resource.availability.isEmpty ? resource.maxUnits : resource.availableUnits(at: WallTime(day: day))
+        }
+    }
+}
+
+extension Project {
+    /// Each resource's peak units and whether it is over-allocated (SPEC 5.7), by UID, from the dates the plan has now.
+    package func resourceLoads() -> [Int: (peak: Double, isOverallocated: Bool)] {
+        let clocks = ClockFactory(project: self), assigned = Dictionary(grouping: assignments, by: \.taskUID)
+        let people = Set(resources.filter { $0.type == .work }.map(\.uid))
+        var bookings: [Int: [Booking]] = [:]
+        for task in tasks where task.isActive || task.isSummary {
+            let all = assigned[task.uid] ?? []
+            for assignment in all where people.contains(assignment.resourceUID) {
+                bookings[assignment.resourceUID, default: []].append(clocks.booking(assignment, of: task, others: all))
+            }
+        }
+        return Dictionary(resources.map { resource in
+            let load = ResourceLoad(bookings[resource.uid] ?? [], of: resource, clocks)
+            return (resource.uid, (load.peak, load.isOverallocated))
+        }, uniquingKeysWith: { first, _ in first })
+    }
+}
+
 private enum SchedulePeak {
     /// The most units at work at one moment of a day, counting moments when an
     /// unfinished booking is at work.
