@@ -1,5 +1,5 @@
 // PlanEngine: Microsoft Project XML plans in Swift
-// Copyright (c) 2026 Ashley Baksa. MIT licence; see LICENSE.
+// Copyright (c) 2026 A. Baksa. MIT licence; see LICENSE.
 
 /// One assignment's claim on its resource's time (SPEC 5.7).
 struct Booking {

@@ -1,5 +1,5 @@
 // PlanEngine: Microsoft Project XML plans in Swift
-// Copyright (c) 2026 Ashley Baksa. MIT licence; see LICENSE.
+// Copyright (c) 2026 A. Baksa. MIT licence; see LICENSE.
 
 /// A plan written by hand from Microsoft's published Project XML schema
 /// (CLEANROOM.md). It is not taken from any other project or tool.

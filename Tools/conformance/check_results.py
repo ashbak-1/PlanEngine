@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # PlanEngine: Microsoft Project XML plans in Swift
-# Copyright (c) 2026 Ashley Baksa. MIT licence; see LICENSE.
+# Copyright (c) 2026 A. Baksa. MIT licence; see LICENSE.
 """Finds results Microsoft Project changed on opening (docs/CONFORMANCE.md, 3.7).
 
     python3 Tools/conformance/check_results.py [results folder] [--list]

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # PlanEngine: Microsoft Project XML plans in Swift
-# Copyright (c) 2026 Ashley Baksa. MIT licence; see LICENSE.
+# Copyright (c) 2026 A. Baksa. MIT licence; see LICENSE.
 """Writes the conformance test plans (docs/CONFORMANCE.md, section 3).
 
     python3 Tools/conformance/generate.py            # writes Conformance/inputs/

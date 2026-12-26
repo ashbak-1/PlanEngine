@@ -1,5 +1,5 @@
 # PlanEngine: Microsoft Project XML plans in Swift
-# Copyright (c) 2026 Ashley Baksa. MIT licence; see LICENSE.
+# Copyright (c) 2026 A. Baksa. MIT licence; see LICENSE.
 #
 # Runs the conformance cases in Microsoft Project without anybody at the keyboard
 # (docs/PROJECT-BATCH.md). It does what PlanEngineConformance.bas does, from outside

@@ -1,5 +1,5 @@
 // PlanEngine: Microsoft Project XML plans in Swift
-// Copyright (c) 2026 Ashley Baksa. MIT licence; see LICENSE.
+// Copyright (c) 2026 A. Baksa. MIT licence; see LICENSE.
 
 /// An assignment's work laid over its time (SPEC 6.14): the working minutes from
 /// its start to its finish on its own calendar, less the task's splits, shaped by

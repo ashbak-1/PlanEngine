@@ -1,5 +1,5 @@
 // PlanEngine: Microsoft Project XML plans in Swift
-// Copyright (c) 2026 Ashley Baksa. MIT licence; see LICENSE.
+// Copyright (c) 2026 A. Baksa. MIT licence; see LICENSE.
 
 /// Levelling individual assignments: the forward pass (SPEC 6.3) taken in order of time. A task
 /// that needs people waits until everything it follows is placed; then the earliest day

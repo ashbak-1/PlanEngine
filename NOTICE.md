@@ -1,6 +1,6 @@
 # Notices
 
-PlanEngine is copyright (c) 2026 Ashley Baksa, under the MIT licence in
+PlanEngine is copyright (c) 2026 A. Baksa, under the MIT licence in
 [LICENSE](LICENSE). It builds on work by others.
 
 ## Under the MIT licence

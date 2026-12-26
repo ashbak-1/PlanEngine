@@ -1,5 +1,5 @@
 // PlanEngine: Microsoft Project XML plans in Swift
-// Copyright (c) 2026 Ashley Baksa. MIT licence; see LICENSE.
+// Copyright (c) 2026 A. Baksa. MIT licence; see LICENSE.
 //
 // swift run -c release --package-path Tools/bench bench [file.xml ...]
 // Times reading, rescheduling and writing. Without files it builds chained plans.
