@@ -968,7 +968,7 @@ another's move only as that one's own follower (4). With it the same 94 plans ar
 that is H-208 (37 to 165), H-015 (106 to 142), H-607 (9 to 40) and H-239 (111 to 141); then H-113, H-528, H-399, H-026, H-104, PL-34, H-641 and H-540, and
 five cases by one value each.
 
-**Files.** The files Project wrote, recalculated, go from 6,365 to 6,105 values: ten are closer, because people with different hours now keep their own stops, and none is further off.
+**Files.** The files Project wrote, recalculated, go from 6,456 to 6,196 values: ten are closer, because people with different hours now keep their own stops, and none is further off.
 Plans as Project opened them stay as they were.
 
 **Scheduled again.** Of the 12,001 tasks in the levelled plans, 24 get another date when the levelled plan is scheduled once more, in nine plans (4 before); after saving and opening it is 35 (43 before). It
@@ -984,6 +984,76 @@ before. Levelling 3,442 plans with all 48 combinations of options (165,000 runs)
 - **The plans with most wrong dates:** H-604, H-220, H-313, H-474, H-399, H-244, H-556 and H-469, and of the unseen ones H-1837, H-1830, H-1905, H-1949, H-1989 and H-1899. In
   H-1899 a Must Finish On task stays though links win, as in H-208 (Task 1), H-474 (Task 25), H-631 (Task 13) and H-1724 (Task 11); others move.
 - **The recorded plans** and the small questions can join the answer key.
+
+### 3.28 Run 9: levelled twice, and PlanEngine's files opened in Project (26 December 2026)
+
+Clearing levelling took the delays away but left the stops levelling had made in tasks under way, and levelling a plan again began with those. And until now nobody
+had opened an `.mpp` file PlanEngine wrote in Project and compared its dates.
+
+**What Project was asked.** 16 small plans (U-01 to U-16) and 57 of the random ones were levelled, levelled again, cleared, and levelled on without clearing first, in one session and
+again after opening the saved `.mpp` and the saved XML. Then Project did the same with `.mpp` files PlanEngine wrote of 70 of those plans, and opened and saved 1,119 more: the plans of
+the answer key as Project had opened them. 452 files Project had saved itself were opened and saved in the same way, to know what it changes by doing so. None of these plans and files is in
+the repository.
+
+**What Project does.** Levelling again gives the same plan as the first time (64 of 72 plans). Clearing takes away exactly what levelling did: the stops it made and what it added to
+someone's own. A stop that work has got past stays, and so does what is left of a task under way once levelling has gone on from it. Only an `.mpp` file says which stops are levelling's. After opening
+XML they all count as someone's own, and stay. The rules are in SPEC 7.1, what a stop keeps in 6.15, and how a file says it in MPP.md 4.3.
+
+| Where Project had levelled | Plans | Tasks with both dates right |
+|---|---|---|
+| Opened from its `.mpp` | 73 of 73 | 1,732 of 1,732 |
+| Cleared | 62 of 72 | 1,669 of 1,710 |
+| Levelled again | 37 of 72 | 1,377 of 1,710 |
+| Levelled on | 50 of 71 | 1,524 of 1,670 |
+| Levelled on, then cleared | 60 of 71 | 1,629 of 1,670 |
+| Opened from XML, then cleared | 57 of 70 | 1,572 of 1,634 |
+
+Where PlanEngine had levelled a plan as Project does, clearing is right too (34 of 34 plans). Half of what is wrong after clearing is in two plans: H-220, and H-431, which is wrong before levelling already.
+Levelled again is as far off as the first time (3.27).
+
+**What was wrong in the files.** PlanEngine reads its own files back without a fault, so no earlier check showed any of this:
+
+- **Every link lag was lost.** Project read them all as 0. The maps of links and calendars had each other's numbers, and values in the second part of a row had no bit that says they
+  are there (MPP.md 3).
+- **What was left of a task under way** went on as soon as its links let it. A file has to say that it goes on at a date of its own (task 382).
+- **A task with material or money** finished later when its people had time off in it, because their time was counted without that.
+- **Resources had no cost,** and levelling's delays stayed when Project cleared them.
+- **A plan scheduled from its finish lost levelling's delays.** Its own row in the file has to say as late as possible (MPP.md 3).
+
+| PlanEngine's files opened in Project | First | Now |
+|---|---|---|
+| 70 levelled plans: tasks with both dates as here | 742 of 1,634 | 1,596 of 1,634 |
+| … then cleared in Project | | 1,605 of 1,634 |
+| The same plans as Project saved them, written by PlanEngine | 743 of 1,634 | 1,618 of 1,634 |
+| 1,119 plans of the answer key | | 33,339 of 33,361 |
+
+Of the 22 tasks missing in the last row 19 have a person and a material. In 14 of those a link puts the finish outside working time, and Project moves such a task in its own file too when it opens it (H-604
+Task 27). The other five are in plans scheduled from their finish. Calculating once more changed no date in any of the 1,119. In three plans made for
+this, baselines 0 to 10 of tasks, physical % complete, the earned value method and an inactive task came through as they were.
+
+**Where a plan from its finish starts.** Project moves the plan's start with a task that levelling, or what follows it, puts before it, and its As Soon As Possible
+tasks go there too (SPEC 6.11). PlanEngine kept the start from before that in 14 of 330 such plans.
+
+**A plan that moved each time.** H-031 finished later whenever it was scheduled again. A task as late as possible now leaves time for what is under way behind it (SPEC 6.7). H-809 does
+the same in Project, so it stays.
+
+**Fixed durations.** The files also showed how three kinds of fixed-duration task go on when what they wait for moves. What is left of the people's work waits inside the longer duration (SPEC 6.5). A task
+whose finish a link asks for starts early enough for its people to be done by then (6.13); until now its duration could grow each time the plan was scheduled. And a milestone under way keeps
+its wait (6.5).
+
+**Counts.** Unexplained values in the results: 13,253 before, 12,956 now, with 20 cases closer. Files Project wrote, recalculated: 6,196 before, 5,733 now, with 22 closer. Plans as Project opened them
+stay at 1,700. A few are further off. In H-240 (6 to 9 values), H-431 (189 to 190), H-502 (14 to 24), H-682 (126 to 129) and H-584 (12 to 22 recalculated), all scheduled from their finish, a task that was wrong
+already now takes the plan's start along. H-604, one of the worst levelled ones, went from 308 to 310.
+
+**Speed.** As before: with 5,000 chained tasks, reading takes 66 ms, rescheduling 9, writing 39 and levelling 54. Levelling 3,442 plans with all 48 combinations of options never crashes, and none takes over 0.1 s.
+
+**Open:**
+
+- On a manually scheduled task under way Project gives what is done to one person after the other; PlanEngine spreads it evenly (100 people in 48 plans, 320 of the 383 rows in MPP.md 4.3 that
+  don't match). Project accepts that, and the dates are the same.
+- What a plan doesn't show any more: how far each person had got before a stop that is gone (H-463 Task 24, H-1500 Task 17, H-783 Task 13, H-314 Task 12, H-349 Task 13, H-396 Task 23).
+- When someone's own stop is longer than the task's, clearing doesn't know which part of it was levelling's (H-258 Task 18).
+- H-220, H-399 and H-604 stay the plans furthest off once levelled.
 
 ## 4. Fields compared and tolerances
 

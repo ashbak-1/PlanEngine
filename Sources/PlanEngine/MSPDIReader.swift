@@ -100,6 +100,8 @@ public enum MSPDIReader {
 private struct Reading {
     var warnings: [PlanWarning] = []
     var noted = Set<String>()
+    /// When those tasks go on that have started, done nothing and wait, by UID.
+    var resumes: [Int: WallTime] = [:]
 
     mutating func warn(_ message: String) {
         warnings.append(PlanWarning(message))
@@ -242,6 +244,7 @@ private struct Reading {
         }
         project.assignments = assignments
         TimephasedWork.apply(spreads, unassigned: unassigned, to: &project)
+        TimephasedWork.wait(until: resumes, in: &project)
         return project
     }
 
@@ -407,6 +410,9 @@ private struct Reading {
                 task.finish = task.manualFinish ?? task.finish
             }
         }
+        // Only this says that one waits before it has done anything (SPEC 6.5).
+        if task.percentComplete == 0, task.actualFinish == nil, let begun = task.actualStart, node.date("Stop") == begun, let resume = node.date("Resume"),
+           resume > begun { resumes[uid] = resume }
         if (1..<100).contains(task.percentComplete), task.duration.minutes > 0,
            let done = node.string("ActualDuration").flatMap(XSDDuration.minutes),
            abs(Double(100 * done) / Double(task.duration.minutes) - Double(task.percentComplete)) <= 1,

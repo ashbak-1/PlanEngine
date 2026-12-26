@@ -5,39 +5,55 @@ import PlanEngine
 
 /// Where a table's rows keep each field, as the file itself says. Every version of
 /// Project moves fields about, so nothing here is at a place the reader assumes.
+///
+/// A row has two blocks, each with flags and values of fixed length of its own, and its map
+/// has the fields of the first block before those of the second.
 struct FieldMap {
     struct Place {
         var kind: Int
-        /// The block of fixed-length values it is in, 0 or 1, and where; nil for one kept by itself.
-        var offset: Int?
+        /// The block it is in, 0 or 1.
         var block: Int
-        /// Its number in the map, which is the number of its bit in the row's flags.
+        /// Where the block has its value of fixed length; nil for a flag, and for a value kept by itself.
+        var offset: Int?
+        /// The number of its bit in the block's flags: what a flag says, or whether the row has a value.
         var bit: Int
+
+        var isFlag: Bool { FieldMap.isFlag(kind) }
     }
 
     private(set) var places: [Place?] = []
     private(set) var count = 0
+    /// How long a row's flags are in each block: eight bytes, then room for a bit more than the block has fields.
+    private(set) var flagLengths = (9, 9)
 
     static let flag = 0x0B, wideFlag = 0x64
 
+    private static func isFlag(_ kind: Int) -> Bool { kind == flag || kind == wideFlag }
+
     init(_ bytes: Bytes?) {
         guard let bytes else { return }
-        var last = 0, block = 0
         count = bytes.count / 28
-        for index in 0..<count {
-            let at = index * 28
-            guard let offset = bytes.u16(at + 4), let field = bytes.u32(at + 12), let kind = bytes.u16(at + 20) else { break }
-            let isFlag = kind == FieldMap.flag || kind == FieldMap.wideFlag
-            if !isFlag && offset != 65535 {
-                if offset < last { block += 1 }
-                last = offset
+        let entries = (0..<count).map { index in
+            let part = bytes.part(index * 28, 28)
+            return (offset: part.u16(4) ?? 65535, id: (part.u32(12) ?? 0) & 0xFFFF, kind: part.u16(20) ?? 0)
+        }
+        // The second block starts at the value whose offset is lower than the last one's, or at the flags right before it.
+        var last = 0, second = count
+        for (index, entry) in entries.enumerated() where !FieldMap.isFlag(entry.kind) && entry.offset != 65535 {
+            if entry.offset < last {
+                second = index
+                while second > 0, FieldMap.isFlag(entries[second - 1].kind) { second -= 1 }
+                break
             }
-            let id = field & 0xFFFF
-            guard id < 4096 else { continue }
-            if places.count <= id { places += Array(repeating: nil, count: id + 1 - places.count) }
-            if places[id] == nil {
-                places[id] = Place(kind: kind, offset: isFlag || offset == 65535 || block > 1 ? nil : offset, block: block, bit: index)
-            }
+            last = entry.offset
+        }
+        flagLengths = (8 + second / 8 + 1, 8 + (count - second) / 8 + 1)
+        for (index, entry) in entries.enumerated() where entry.id < 4096 {
+            if places.count <= entry.id { places += Array(repeating: nil, count: entry.id + 1 - places.count) }
+            guard places[entry.id] == nil else { continue }
+            places[entry.id] = Place(kind: entry.kind, block: index < second ? 0 : 1,
+                                     offset: entry.offset == 65535 || FieldMap.isFlag(entry.kind) ? nil : entry.offset,
+                                     bit: index < second ? index : index - second)
         }
     }
 
@@ -77,9 +93,8 @@ struct RecordTable {
         }
 
         func flag(_ id: Int) -> Bool? {
-            guard let place = map[id], place.kind == FieldMap.flag || place.kind == FieldMap.wideFlag else { return nil }
-            let first = max(0, flags.0.count - 8) * 8
-            return place.bit < first ? flags.0.bit(64 + place.bit) : flags.1.bit(64 + place.bit - first)
+            guard let place = map[id], place.isFlag else { return nil }
+            return (place.block == 0 ? flags.0 : flags.1).bit(64 + place.bit)
         }
     }
 
@@ -89,11 +104,11 @@ struct RecordTable {
     /// Deleted rows stay in the file, marked, until Project next tidies it.
     private static let deleted = 2
 
-    init(map: Bytes?, node: CompoundFile.Node?, sizes: ClosedRange<Int>, secondSizes: ClosedRange<Int>) {
+    init(map: Bytes?, node: CompoundFile.Node?) {
         self.map = FieldMap(map)
         func stream(_ name: String) -> Bytes { Bytes(node?.child(name)?.data ?? []) }
-        let first = RecordTable.records(flags: stream("FixedMeta"), data: stream("FixedData"), sizes: sizes)
-        let second = RecordTable.records(flags: stream("Fixed2Meta"), data: stream("Fixed2Data"), sizes: secondSizes)
+        let first = RecordTable.records(flags: stream("FixedMeta"), data: stream("FixedData"), length: self.map.flagLengths.0)
+        let second = RecordTable.records(flags: stream("Fixed2Meta"), data: stream("Fixed2Data"), length: self.map.flagLengths.1)
         let own = RecordTable.own(index: stream("VarMeta"), data: stream("Var2Data"))
         var rows: [Row] = []
         rows.reserveCapacity(first.count)
@@ -118,10 +133,10 @@ struct RecordTable {
 
     func values(of uid: Int) -> [Int: Bytes] { values[uid] ?? [:] }
 
-    /// Splits a block into its records. The flags have one fixed-length entry per record, whose
-    /// length the file doesn't give; bytes may be left over at the end. It is the length that
-    /// gives every entry a place of its own in the data. Records needn't be in order there.
-    static func records(flags: Bytes, data: Bytes, sizes: ClosedRange<Int>) -> [(flags: Bytes, data: Bytes)] {
+    /// Splits a block into its records. The flags have one entry per record, as long as the map says.
+    /// Where that can't be right, it is the length that gives every entry a place of its own in the
+    /// data. Records needn't be in order there, and bytes may be left over at the end.
+    static func records(flags: Bytes, data: Bytes, length: Int) -> [(flags: Bytes, data: Bytes)] {
         guard let count = flags.u32(8), count > 0, count <= flags.count / 8 else { return [] }
         let room = flags.count - 16
         func offsets(_ size: Int) -> [Int]? {
@@ -134,11 +149,9 @@ struct RecordTable {
             }
             return out
         }
-        // The usual lengths first, and of those the one that fills the block exactly.
-        let usual = sizes.sorted { (room == count * $0 ? 0 : 1, -$0) < (room == count * $1 ? 0 : 1, -$1) }
-        let others = (8...max(8, min(400, room / count))).filter { !sizes.contains($0) }
+        let others = (8...max(8, min(400, room / count))).filter { $0 != length }
         var best: (size: Int, places: [Int], oddities: Int)?
-        for size in usual + others {
+        for size in [length] + others {
             guard let places = offsets(size) else { continue }
             let sorted = places.sorted()
             // Every record starts somewhere else, but for empty ones at the end.
@@ -146,7 +159,7 @@ struct RecordTable {
             // Records out of order and a gap at the front happen, but rarely.
             let oddities = zip(places, places.dropFirst()).count { $0 > $1 } + (sorted[0] == 0 ? 0 : 1)
             if oddities < (best?.oddities ?? .max) { best = (size, places, oddities) }
-            if oddities == 0 { break }
+            if oddities == 0 || size == length { break }
         }
         guard let best else { return [] }
         let sorted = best.places.sorted()

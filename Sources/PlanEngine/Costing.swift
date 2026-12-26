@@ -49,6 +49,9 @@ struct WorkProfile {
         self.length = max(0, total - WorkProfile.gapTime(gaps, upTo: total))
     }
 
+    /// Working minutes of clock time from the start to `t`, as the gaps have them.
+    func clockTime(_ t: WallTime) -> Int { t > start ? clock.workingMinutes(from: start, to: t) : 0 }
+
     static func gapTime(_ gaps: [(from: Int, to: Int)], upTo clockTime: Int) -> Int {
         gaps.reduce(0) { $0 + max(0, min($1.to, clockTime) - min($1.from, clockTime)) }
     }

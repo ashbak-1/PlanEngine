@@ -43,9 +43,9 @@ public enum MSPDIWriter {
         owned.append(XMLItem.leaf("BaselineForEarnedValue", project.earnedValueBaseline))
         owned.append(XMLItem.leaf("DefaultTaskEVMethod", project.defaultEarnedValueMethod.rawValue))
         owned.append(XMLItem("Calendars", children: project.calendars.map(calendar)))
-        owned.append(XMLItem("Tasks", children: tasks(project)))
-        owned.append(XMLItem("Resources", children: project.resources.enumerated().map { resource($0.element, id: $0.offset + 1) }))
         let lookup = Lookup(project), clocks = ClockFactory(project: project)
+        owned.append(XMLItem("Tasks", children: tasks(project, resumes: TimephasedWork.resumes(project, clocks: clocks))))
+        owned.append(XMLItem("Resources", children: project.resources.enumerated().map { resource($0.element, id: $0.offset + 1) }))
         let assigned = Dictionary(grouping: project.assignments, by: \.taskUID)
         var assignments = project.assignments.map { assignment($0, lookup: lookup, clocks: clocks, others: assigned[$0.taskUID] ?? []) }
         for task in project.tasks where !task.splits.isEmpty && assigned[task.uid] == nil {
@@ -174,7 +174,8 @@ public enum MSPDIWriter {
 
     // MARK: Tasks (SPEC 4.4 to 4.6)
 
-    static func tasks(_ project: Project) -> [XMLItem] {
+    /// `resumes`: when the tasks go on that have started, done nothing and wait.
+    static func tasks(_ project: Project, resumes: [Int: WallTime]) -> [XMLItem] {
         let sizes = project.unitSizes
         let calendarTime = WorkingTime(calendarUID: project.calendarUID, calendars: project.calendars)
         let span = calendarTime.workingMinutes(from: project.startDate, to: project.finishDate)
@@ -198,15 +199,15 @@ public enum MSPDIWriter {
         for (index, task) in project.tasks.enumerated() {
             // A summary task's duration is its subtasks'; the one a manual one was given is its dates'.
             let given = task.isSummary && task.isManual ? task.manualStart.flatMap { start in task.manualFinish.map { calendarTime.workingMinutes(from: start, to: $0) } } : nil
-            out.append(self.task(task, id: index + 1, outlineNumber: numbers[index], sizes: sizes, manualMinutes: given))
+            out.append(self.task(task, id: index + 1, outlineNumber: numbers[index], sizes: sizes, manualMinutes: given, resume: resumes[task.uid]))
         }
         return out
     }
 
-    static func overallPercent(_ project: Project) -> Int {
+    package static func overallPercent(_ project: Project) -> Int {
         var weighted = 0.0
         var total = 0.0
-        for task in project.tasks where !task.isSummary {
+        for task in project.tasks where !task.isSummary && task.isActive {
             let weight = Double(max(0, task.duration.minutes))
             weighted += weight * Double(task.percentComplete)
             total += weight
@@ -214,7 +215,7 @@ public enum MSPDIWriter {
         return total > 0 ? Int(rounding: weighted / total) : 0
     }
 
-    static func task(_ task: PlanTask, id: Int, outlineNumber: String, sizes: UnitSizes, manualMinutes: Int? = nil) -> XMLItem {
+    static func task(_ task: PlanTask, id: Int, outlineNumber: String, sizes: UnitSizes, manualMinutes: Int? = nil, resume: WallTime? = nil) -> XMLItem {
         let duration = task.duration
         let actual = Int(rounding: Double(duration.minutes) * task.doneShare)
         var owned: [XMLItem] = [
@@ -231,9 +232,13 @@ public enum MSPDIWriter {
             XMLItem.leaf("Duration", XSDDuration.text(minutes: duration.minutes)),
             XMLItem.leaf("DurationFormat", DurationFormatCode.of(duration).code),
             XMLItem.leaf("Work", XSDDuration.text(minutes: task.work)),
+        ]
+        if let resume { owned += [XMLItem.leaf("Stop", task.start), XMLItem.leaf("Resume", resume)] }
+        owned += [
             XMLItem.leaf("EffortDriven", task.isEffortDriven),
             XMLItem.leaf("Estimated", duration.isEstimated),
-            XMLItem.leaf("Milestone", task.isShownAsMilestone),
+            // One whose subtasks take no time is a milestone to Project too (DF-41).
+            XMLItem.leaf("Milestone", task.isShownAsMilestone || task.isSummary && duration.minutes == 0),
             XMLItem.leaf("Summary", task.isSummary),
             XMLItem.leaf("Critical", task.isCritical),
             XMLItem.leaf("EarlyStart", task.earlyStart),

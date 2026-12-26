@@ -9,8 +9,11 @@
 public final class WorkingTime {
     private let chain: [ProjectCalendar]
     private let isElapsed: Bool
-    /// When set, working time is only where every part has working time.
+    /// When set, working time is only where every part has working time, or where any has.
     private let parts: [WorkingTime]
+    private let joinsParts: Bool
+    /// A day off that counts as a working day, with these hours.
+    private var counted: (day: Int, hours: DaySchedule)?
     /// The days looked at so far, one after another from `firstDay`, and the working
     /// minutes from the first day ever asked for to the start of each (one more than
     /// there are days). Two dates years apart then compare as fast as two days (SPEC 11).
@@ -91,6 +94,7 @@ public final class WorkingTime {
         self.chain = chain
         self.isElapsed = false
         self.parts = []
+        self.joinsParts = false
     }
 
     /// Working time common to all of `parts`, for a task calendar combined with
@@ -99,6 +103,15 @@ public final class WorkingTime {
         self.chain = []
         self.isElapsed = false
         self.parts = parts
+        self.joinsParts = false
+    }
+
+    /// Working time of any of `parts`: that of several people on a task together.
+    init(joining parts: [WorkingTime]) {
+        self.chain = []
+        self.isElapsed = false
+        self.parts = parts
+        self.joinsParts = true
     }
 
     public convenience init(calendar: ProjectCalendar, others: [ProjectCalendar] = []) {
@@ -109,6 +122,7 @@ public final class WorkingTime {
         self.chain = []
         self.isElapsed = elapsed
         self.parts = []
+        self.joinsParts = false
     }
 
     /// The 24 x 7 clock.
@@ -122,7 +136,9 @@ public final class WorkingTime {
     }
 
     private func resolve(_ day: Int) -> DaySchedule {
+        if let counted, counted.day == day { return counted.hours }
         if !parts.isEmpty {
+            if joinsParts { return DaySchedule(parts.flatMap { $0.schedule(onDay: day).intervals }) }
             var common = parts[0].schedule(onDay: day).intervals
             for part in parts.dropFirst() {
                 common = WorkingTime.intersect(common, part.schedule(onDay: day).intervals)
@@ -170,18 +186,17 @@ public final class WorkingTime {
 
     // MARK: Moving through working time
 
-    /// When a manually scheduled task of this length finishes. The day it was put on counts as a working day,
+    /// The same working time on a manually scheduled task that starts then: the day it was put on counts as a working day,
     /// with the hours of the next one, also when it is a day off (DF-08, H-019 Task 20; SPEC 6.9).
-    func finishOfManual(from start: WallTime, minutes: Int) -> WallTime {
-        guard !isElapsed, minutes > 0, schedule(onDay: start.dayIndex).intervals.isEmpty else { return addWorking(start, minutes) }
-        var left = minutes
-        for interval in schedule(onDay: nextWorkingStart(start).dayIndex).intervals where interval.end > start.minuteOfDay {
-            let from = max(interval.start, start.minuteOfDay)
-            if left <= interval.end - from { return WallTime(day: start.dayIndex, minuteOfDay: from + left) }
-            left -= interval.end - from
-        }
-        return addWorking(start, left)
+    func counting(_ start: WallTime) -> WorkingTime {
+        guard !isElapsed, schedule(onDay: start.dayIndex).intervals.isEmpty else { return self }
+        let time = WorkingTime(joining: [self])
+        time.counted = (start.dayIndex, schedule(onDay: nextWorkingStart(start).dayIndex))
+        return time
     }
+
+    /// The same on a task that has its dates.
+    func counting(_ task: PlanTask) -> WorkingTime { task.isManual ? counting(task.start) : self }
 
     /// `t` if it is inside working time and not at the end of an interval,
     /// otherwise the start of the next working interval.

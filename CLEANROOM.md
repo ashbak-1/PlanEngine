@@ -29,6 +29,7 @@ file records how it was made, so the record can be reviewed.
 | Microsoft, *[MS-CFB] Compound File Binary File Format*, *[MS-OLEPS] Object Linking and Embedding Property Set Data Structures* and the *Rich Text Format Specification* | The container, document properties and notes of `.mpp` files | Public documentation |
 | Microsoft Learn, *PjField enumeration* | The numbers of most fields in `.mpp` files | Public documentation |
 | Files saved by Microsoft Project, compared byte by byte: the same plan before and after one change, and the same plan as `.mpp` and as XML | How `.mpp` files are laid out (docs/MPP.md) | Observation of a program's output. The files are not in this repository |
+| The practice plans of Microsoft Press's *Microsoft Project 2010*, *2013* and *2016 Step by Step* (80 `.mpp` files), a free download from microsoftpressstore.com | How versions since 2010 lay out their files | Files saved by Microsoft Project, read only as such. Neither they nor any value from one is in this repository |
 | pymppwriter by Kevin McAleer, commit `f1580e98` | Which counters, rows and view state Project checks when it opens a file | MIT; see NOTICE.md |
 
 Where no public source settles a detail (for example the XML element Project
@@ -78,6 +79,7 @@ developer who has never seen MPPKit, and the code rewritten from it.
 | 2026-12-23 | What MPPKit's reader makes of those files, of damaged copies of them, and of files PlanEngine wrote, run privately | A second opinion on which value a changed byte is, and on whether PlanEngine's files can be read | Used to find where to look. Each finding was then checked against files saved by Project. |
 | 2026-12-23 | One file written by MPPKit twice, with a task's *Scheduling ignores resource calendars* off and on | No plan at hand had it on | It showed the flag that changes; Microsoft's PjField list gives that field's number (399) that name. To be checked with a file saved by Project. |
 | 2026-12-23 and 2026-12-24 | The dates saved in five `.mpp` files that came with MPPKit (three samples, two of them in two versions), which were in the folder of plans compared in CONFORMANCE 3.16 | By mistake: that folder was meant to hold the owner's plans only | None known. None is in this repository, nor any value from one. The changes of 24 December come from plans put to Project (CONFORMANCE 3.21 and 3.22), and the other plans improve by the same amount without these five. They are left out from now on. |
+| 2026-12-26 | MPPKit's public `README.md` and release notes (0.14.7), by the second AI assistant (Claude Code) | To tell the owner which features MPPKit has that PlanEngine lacks | Feature scope only. The owner chose the features to add. A new session that hasn't read either was given the list, without anything the README says about the file format. |
 
 From 2026-12-19, MPPKit may also be **run** as a second opinion in the separate
 private `PlanEngine-oracle` repository, under the rules in CONFORMANCE.md section

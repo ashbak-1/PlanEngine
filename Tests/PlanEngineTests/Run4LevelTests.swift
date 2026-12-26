@@ -55,7 +55,7 @@ final class Run4LevelTests: XCTestCase {
             XCTAssertEqual(q.t(a).finish, at(4, 15))
             // Four hours of A and four of B on Monday and Tuesday: from Monday 13:00, or with a stop from 10:00 to 15:00.
             XCTAssertEqual(q.t(b).start, splits ? at(2, 8) : at(2, 13))
-            XCTAssertEqual(q.t(b).splits, splits ? [TaskSplit(offset: 120, length: 240)] : [])
+            XCTAssertEqual(q.t(b).splits, splits ? [TaskSplit(offset: 120, length: 240, levelingLength: 240)] : [])
             XCTAssertEqual(q.t(b).finish, at(3, 12))
         }
     }

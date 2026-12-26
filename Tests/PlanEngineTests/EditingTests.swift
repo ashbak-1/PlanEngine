@@ -124,6 +124,52 @@ final class EditingTests: XCTestCase {
         XCTAssertNil(p.t(a).actualFinish)
     }
 
+    /// Several tasks at once give what one after another does, and come back as those that took it.
+    func testPercentCompleteOfSeveralTasks() {
+        var summary = 0, a = 0, b = 0, c = 0, off = 0
+        let before = plan { p in
+            summary = p.add("S", 1)
+            a = p.add("A", 2, level: 2)
+            b = p.add("B", 2, level: 2)
+            c = p.add("C", 3, after: [a])
+            off = p.add("Off", 1)
+            p.edit(off) { $0.isActive = false }
+        }
+        var together = before, apart = before
+        XCTAssertEqual(together.setPercentComplete([a: 50, b: 100, c: 0, summary: 30, off: 30, 99: 10]), [a, b, c])
+        for (task, percent) in [(a, 50), (b, 100), (c, 0)] { XCTAssertTrue(apart.setPercentComplete(task, percent)) }
+        XCTAssertEqual(together, apart)
+        XCTAssertEqual(together.t(a).actualStart, at(2, 8))
+        XCTAssertEqual(together.t(b).actualFinish, at(3, 17))
+        XCTAssertEqual(together.t(off).percentComplete, 0)
+        // Nothing to do: nothing changes.
+        XCTAssertEqual(together.setPercentComplete([summary: 30, off: 30]), [])
+        XCTAssertEqual(together, apart)
+    }
+
+    /// Several durations and then one reschedule give what one after another does.
+    func testDurationsWithoutReschedulingEachTime() {
+        var a = 0, b = 0
+        let before = plan { p in
+            a = p.add("A", 2)
+            b = p.add("B", 2, after: [a])
+            let pat = p.addResource(name: "Pat")
+            p.assign(resource: pat, to: a)
+            p.assign(resource: pat, to: b, units: 0.5)
+        }
+        var together = before, apart = before
+        for task in [a, b] {
+            together.setDuration(task, .days(4), reschedules: false)
+            apart.setDuration(task, .days(4))
+        }
+        XCTAssertEqual(together.t(b).start, at(4, 8), "Nothing moves before the plan is scheduled again.")
+        together.reschedule()
+        XCTAssertEqual(together, apart)
+        XCTAssertEqual(together.t(b).start, at(6, 8))
+        XCTAssertEqual(together.t(b).finish, at(11, 17))
+        XCTAssertEqual(together.assignments.map(\.work), [4 * 480, 2 * 480])
+    }
+
     func testBaseline() {
         var a = 0
         var p = plan { p in a = p.add("A", 2) }

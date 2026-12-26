@@ -275,12 +275,25 @@ final class ClockFactory {
                        isFinished: task.isFinished)
     }
 
+    /// The working time of a task nobody's calendar has a say in.
+    func own(_ task: PlanTask) -> WorkingTime { task.duration.isElapsed ? elapsed : base(task) }
+
+    /// The working time of anyone's work on a task: their own, or the task's where it doesn't go by its people's calendars.
+    func clock(of assignment: Assignment, on task: PlanTask) -> WorkingTime { isScheduled(assignment, of: task) ? clock(for: assignment, of: task) : own(task) }
+
     /// The clocks a task's splits count in, together: those that place the task, as in `taskClock` (SPEC 6.15).
     func splitClocks(_ task: PlanTask, _ assignments: [Assignment]) -> [WorkingTime] {
         if task.duration.isElapsed { return [elapsed] }
-        if task.isManual || task.type == .fixedDuration { return [base(task)] }
+        if task.isManual { return [base(task).counting(task)] }
+        if task.type == .fixedDuration { return [base(task)] }
         let people = ClockFactory.different(assignments.filter { isScheduled($0, of: task) }.map { clock(for: $0, of: task) })
         return people.isEmpty ? [base(task)] : people
+    }
+
+    /// The time in which any of these people on a task works, or the task's own without any.
+    func joint(_ people: [Assignment], on task: PlanTask) -> WorkingTime {
+        let clocks = ClockFactory.different(people.map { clock(for: $0, of: task) })
+        return clocks.isEmpty ? own(task) : clocks.count == 1 ? clocks[0] : WorkingTime(joining: clocks)
     }
 
     /// Each clock once.
@@ -300,7 +313,19 @@ final class ClockFactory {
         }
     }
 
-    private static func time(_ minutes: Int, after start: WallTime, on clocks: [WorkingTime]) -> WallTime {
+    /// The part of each of them that levelling made: the last of it.
+    static func levelingStops(of task: PlanTask, from start: WallTime, on clocks: [WorkingTime]) -> [(from: WallTime, to: WallTime)] {
+        var gone = 0
+        return task.splits.sorted { $0.offset < $1.offset }.compactMap { split in
+            guard split.length > 0 else { return nil }
+            gone += split.length
+            let to = split.offset + gone, length = min(split.length, split.levelingLength)
+            return length > 0 ? (time(to - length, after: start, on: clocks), time(to, after: start, on: clocks)) : nil
+        }
+    }
+
+    /// When any of these clocks has been working for so long.
+    static func time(_ minutes: Int, after start: WallTime, on clocks: [WorkingTime]) -> WallTime {
         clocks.count == 1 ? clocks[0].addWorking(start, minutes) : finish(of: clocks, from: start, minutes: minutes)
     }
 
@@ -319,7 +344,7 @@ final class ClockFactory {
         let start = task.isManual ? task.manualStart ?? task.start : task.start
         let finish: WallTime
         if task.isManual {
-            finish = base(task).finishOfManual(from: start, minutes: task.duration.minutes)
+            finish = base(task).counting(start).addWorking(start, task.duration.minutes)
         } else {
             guard clocks.contains(where: { $0 !== clocks[0] }), people.allSatisfy({ $0.isFlat && $0.overtimeWork == 0 && $0.delay + $0.levelingDelay == 0 }) else { return nil }
             finish = ClockFactory.finish(of: clocks, from: start, minutes: task.duration.minutes)

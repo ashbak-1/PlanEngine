@@ -11,28 +11,17 @@ struct RowBuilder {
     private(set) var fixed: (first: [UInt8], second: [UInt8])
     private(set) var own: [Int: [UInt8]] = [:]
 
-    /// The row with its flags off and none of its values of any length.
+    /// The row with its flags off and none of its values of any length. It always has those of fixed length, and has to say so.
     init(_ row: RecordTable.Row) {
         map = row.map
         flags = (row.flags.0.array, row.flags.1.array)
         fixed = (row.fixed.0.array, row.fixed.1.array)
         flags.first.put(.le32(0), at: 0)
-        for place in map.places {
-            guard let place else { continue }
-            if place.isFlag { setBit(place, false) } else if place.offset == nil { setPresence(place, false) }
-        }
+        for case let place? in map.places { setBit(place, place.offset != nil) }
     }
-
-    private var firstBits: Int { max(0, flags.first.count - 8) * 8 }
 
     private mutating func setBit(_ place: FieldMap.Place, _ on: Bool) {
-        if place.bit < firstBits { flags.first.setBit(64 + place.bit, on) } else { flags.second.setBit(64 + place.bit - firstBits, on) }
-    }
-
-    /// Fields in the first block of flags each have a bit that says there is a value. In the
-    /// second block that bit is always the same.
-    private mutating func setPresence(_ place: FieldMap.Place, _ on: Bool) {
-        if place.bit < firstBits { flags.first.setBit(64 + place.bit, on) }
+        if place.block == 0 { flags.first.setBit(64 + place.bit, on) } else { flags.second.setBit(64 + place.bit, on) }
     }
 
     /// Puts a value where this version of the file keeps the field; nothing if it has no such field.
@@ -47,7 +36,8 @@ struct RowBuilder {
             }
         } else {
             own[field] = bytes
-            setPresence(place, bytes != nil)
+            // Project takes a value for missing unless the row says it is there.
+            setBit(place, bytes != nil)
         }
     }
 
@@ -61,28 +51,12 @@ struct RowBuilder {
         setBit(place, on)
     }
 
-    /// A value under its own number, for the tables whose map numbers these differently.
-    mutating func keep(_ field: Int, _ data: [UInt8]) { own[field] = data }
-
     /// A GUID the row has.
     func bytes(_ field: Int) -> [UInt8]? {
         guard let place = map[field], let offset = place.offset else { return nil }
         let block = place.block == 0 ? fixed.first : fixed.second
         return offset + 16 <= block.count ? Array(block[offset..<(offset + 16)]) : nil
     }
-
-    /// The bytes from `offset` in the first block of fixed values, for the tables whose rows have no more.
-    mutating func put(_ bytes: [UInt8], at offset: Int) { fixed.first.put(bytes, at: offset) }
-
-    mutating func putSecond(_ bytes: [UInt8], at offset: Int) { fixed.second.put(bytes, at: offset) }
-
-    mutating func putFlagByte(_ value: UInt8, second: Bool = false) {
-        if second { if flags.second.count > 8 { flags.second[8] = value } } else if flags.first.count > 8 { flags.first[8] = value }
-    }
-}
-
-extension FieldMap.Place {
-    var isFlag: Bool { kind == FieldMap.flag || kind == FieldMap.wideFlag }
 }
 
 /// Puts a table together: its rows' two blocks of fixed values, the flags that go with

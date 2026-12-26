@@ -432,7 +432,8 @@ as that share of the predecessor's duration: in K-001 an FF+100% link from a
   units (a person at 150% is charged 1.5 per-use costs; Project run 1, R-013
   and R-018).
 - Material resource assignment: units × standard rate (per unit) + cost per use,
-  charged once.
+  charged once. Files hold its quantity as work, an hour for each unit (all 2,851 of Project's);
+  scheduling fills it in where a plan has none, and `setUnits` keeps it in step.
 - Cost resource assignment: the amount entered on the assignment. A duration
   edit does not change it, whatever the task type (CONFORMANCE 3.17).
 - Task cost = its assignments' costs + its fixed cost. A summary adds its
@@ -670,11 +671,15 @@ An MFO task under a summary with an earliest date gives way to that date where l
 - A **fixed-duration** task under way is not split, nor one of any type with an elapsed duration (H-176 Task 2, H-269 Task 6, H-278
   Task 12): its duration takes in the wait, and its % complete
   falls to the share that is done of the longer duration (G-009: 40 hours, 40% became 48, 33%; G-007:
-  32 hours, 50% became 56, 29%; H-015 Task 24, an elapsed one). Its people's work stays (6.13). Only what a
-  predecessor's move adds counts: in a plan opened as Project saved it the duration has it already
+  32 hours, 50% became 56, 29%; H-015 Task 24, an elapsed one). Its people have as much work as before (6.13). What is left of
+  that waits too, until the task's FS and SS links let it go on (G-009, H-108 Task 17, H-244 Task 40), also in a plan scheduled
+  from its finish (H-112 Task 22, H-791 Task 5, H-1093 Task 39). When only its finish has to wait, for an FF or SF link, they go
+  straight on (G-007, H-214 Task 4, H-015 Task 24), and so do those on a Finish No Later Than task (H-697 Task 23, H-761 Task 32).
+  Only what a predecessor's move adds counts: in a plan opened as Project saved it the duration has it already
   (real plans). When the predecessor then gets shorter, the duration stays (PP-01).
 - A **milestone** under way whose FS or SS predecessor moves on gets the move as its duration, all of it still to do at 0%, after a stop
-  as long (H-509 Task 6). Levelling doesn't do this.
+  as long (H-509 Task 6). Levelling doesn't do this. From then on it is a task that has begun, done nothing and waits at its start. The
+  wait follows its links both ways (H-264 Task 6). Files say it with a Stop at the start and a later Resume, and have no work before that.
 - A predecessor's late finish is then where what is left starts. Microsoft
   describes the option as rescheduling "remaining duration and work when a task slips, or when
   it reports progress ahead of schedule"; the T cases ask Project for the details [verify].
@@ -748,7 +753,9 @@ LF = project finish. In reverse topological order:
 - A finished successor limits nothing (X-005 Task 9, X-021 Task 17). A started one limits an
   FS link by the point its progress has reached (X-006 Task 3, X-028 Task 17), a started
   milestone by its late finish (run 1: X-002, X-014), and an SS link in the same way (H-127 Task 6, H-129 Task 14, H-252 Task 8;
-  milestones H-184 Task 16, H-187 Task 14), but for an FNET or manual task. One of fixed duration, which was not
+  milestones H-184 Task 16, H-187 Task 14), but for a manual task or an FNET one that such links ask nothing of (above; H-031
+  Task 34, with progress given to Task 35: without that limit a task before it that is as late as possible moves on each time the
+  plan is scheduled). One of fixed duration, which was not
   split, never makes its predecessor late (real plans; G-009). A summary whose subtasks are all finished limits nothing either
   (H-171 Task 5).
 - A successor's levelling delay comes off its late start, and off its late finish where the link
@@ -880,7 +887,9 @@ when it was given none or its duration has been edited since. The day it starts 
 it is a day off, with the hours of its calendar's next working day (DF-08: 44 hours from Friday 6 March 08:00 on a Monday to
 Thursday calendar end on Monday 16 March 12:30, 4 hours the same Friday; H-019 Task 20, and all 12 such tasks as
 Project saved them, H-008 Task 12 to H-094 Task 23). [open] Project then shows a longer duration for some of them
-(DF-08: 51 hours for 44; H-041 Task 1: 87 for 80), not for others (H-032 Task 5, H-063 Task 32). Its successors are scheduled from it as usual, and its late
+(DF-08: 51 hours for 44; H-041 Task 1: 87 for 80), not for others (H-032 Task 5, H-063 Task 32). Where its people's work decides
+its finish, as when it was given none, that day counts for them in the same way, and in the duration it then gets (H-667 Task 10
+and H-1500 Task 16, once levelling is cleared). It counts in what is done and in the task's stops too (H-143 Task 33, H-762 Task 15). Its successors are scheduled from it as usual, and its late
 dates and slack are otherwise calculated as for any task.
 Actual dates override as in 6.5. A task switched to manual keeps its current
 start; switched back to automatic it is scheduled normally again.
@@ -923,7 +932,9 @@ assignments) are working minutes after the task's start on the assignment's cale
    finish is shown (H-322 Task 9, H-492 Task 17). A fixed-duration one with somebody without work on it has the very time asked as its late
    finish, working time or not (H-155 Task 18, H-222 Task 2, H-941 Task 2).
 2. The project start is the earliest late start, a Must Start On date as typed (H-362, H-584 Task 5). Where dates win, an FNET task
-   that hasn't started doesn't set it (H-155 Task 2, H-189 Task 3). The forward pass runs from it, and
+   that hasn't started doesn't set it (H-155 Task 2, H-189 Task 3). When levelling, or where what follows them is scheduled, puts tasks
+   before that, the plan starts with them (H-407 Task 19, H-542 Task 2, H-1068 Task 1, H-1367 Task 1, H-327 Task 1), though never with an
+   FNET one (H-1382 Task 2, H-854 Task 3). The forward pass runs from it, and
    nothing starts before it, linked or not (S-020, S-022 Task B), but an FNET task without links, which its date alone places (H-203
    Task 11, H-492 Task 20). It gives the early dates that are shown.
    - A task put earlier than its early start by no working time shows that start as its early one (FN-28 Task 3, H-138).
@@ -1130,6 +1141,11 @@ H-021 Task 11: 16 to 32; H-001 Task 12: 64 to 70). A duration that grew stays gr
 Task 35, H-017 Task 12), also one that did at a step of levelling, wherever the task goes after that. All 79 assignments with work on fixed-duration tasks in the H and R results start and end
 this way.
 
+Where an FF or SF link asks for its finish, the task starts early enough for everyone to have done their work by then, and lasts that
+much longer: H-264 Task 10, 3 hours long and asked to finish at 07:00, starts at 14:00 the day before, when its person still has 3 hours
+of that day, and takes 17 (also H-264 Task 2, H-119 Task 38 and H-611 Task 23; not a task as late as possible, H-086 Task 19). Recalculating it
+changes nothing more. In a plan scheduled from its finish only the start moves (6.11).
+
 Someone the task left nothing to do (no work, though at more than 0%) stays without work when the task moves, and is
 shown at the task's start, or at its finish in a plan scheduled from its finish (all 16 assignments, on 14 tasks, from
 H-001 Task 44 to H-099 Task 20). The task then starts when its links and constraints say, also at 17:00 or on a day
@@ -1194,6 +1210,13 @@ which every assignment that spans it does nothing (all 16 split plans in the ans
 over days off of the only person at work then as well (H-405 Task 6). It is written the same way; a task nobody is on has it on the assignment without a resource
 (`ResourceUID` −65535) that Project keeps for such tasks.
 
+A stop also keeps how much of it levelling made, which is the last of it (`levelingLength`), so that clearing levelling can take just
+that away (7.1). An `.mpp` file says so for every stop (MPP.md 4.3); Project XML doesn't, so there every stop is someone's own, in
+Project as well.
+
+Someone may stop for longer than the task does, because others have work in part of that time. When levelling made the task's stop, all
+of theirs goes with it (H-359 Task 5).
+
 ## 7. Editing operations
 
 All edits go through the engine and are followed by a full reschedule:
@@ -1218,6 +1241,10 @@ New UIDs are one more than the largest in use. A new task gets the default
 duration of 1 day (estimated), no links, and As Soon As Possible, or As Late
 As Possible in a plan scheduled from its finish date.
 
+Splitting a task adds a stop to it, and joining it up takes them all away. An app can give several tasks other stops at once
+(`setSplits`), and take levelling out of some tasks only (`clearLeveling(of:)`, 7.1). Both can leave the reschedule to the app, for when
+it has more to change first.
+
 Further edits in v1.1: switch a task between manual and automatic scheduling
 and set a manual start, ignore resource calendars, set fixed cost and its
 accrual, set a resource's rates, cost per use and days off (exceptions on the
@@ -1233,8 +1260,8 @@ those that give Project's results in the L, V and PL families and the random pla
 
 **Going through the plan**
 
-1. Clear every levelling delay and reschedule. "Before levelling" below means these dates. The delays can also stay
-   (`clearsDelays`): a task that moves then gets its new delay on top.
+1. Clear levelling, the delays and the stops it made (see below), and reschedule. "Before levelling" below means these dates. Both can
+   also stay (`clearsDelays`): a task that moves then gets its new delay on top.
 2. Go through the plan day by day, and on each day through the people in the order of the resource sheet. Where someone's work that
    day is more than the day holds, their whole day is worked out at once: who has to leave each moment, and where each of those goes on
    (10 to 20). Then go on from the first day anything moved from. A day on which the same work is left as before stays as it was worked out.
@@ -1249,9 +1276,9 @@ those that give Project's results in the L, V and PL families and the random pla
    moment the task had to leave, and the next worst leaves instead (PL-44 Dee, H-009, PL-68), or the clash stays. A task that could not
    move is tried once more after others have.
 
-Levelling can be for some people only (`people`). Then only the days of those are looked at and only the delays of their tasks are
+Levelling can be for some people only (`people`). Then only the days of those are looked at and only their tasks are
 cleared; a task that moves takes everyone on it along. Project has the same three choices (one resource, clearing first, manually scheduled
-tasks), but it hasn't been asked what it does with them **[verify]**. A person whose *Can Level* is off is left out in the same way, and
+tasks). It has been asked about clearing first (below), not yet about the other two **[verify]**. A person whose *Can Level* is off is left out in the same way, and
 a task whose *Leveling Can Split* is off is delayed whole with splitting on too, as Microsoft describes these fields; both are read from the
 file's `CanLevel` and `LevelingCanSplit` **[verify]**.
 
@@ -1264,7 +1291,7 @@ file's `CanLevel` and `LevelingCanSplit` **[verify]**.
 6. Of a task under way only what is left moves: it stops where its progress has got to and
    goes on later (PL-24), with a Must Start On date too (H-214 Task 3).
 7. Manually scheduled tasks move too (PL-17 Ann and Cai, PL-19 Ann); their own start changes,
-   and clearing puts it back **[verify]**: no probe can clear levelling yet. They can be told to stay (`movesManualTasks`); the others then go round them. One that starts on a day off of its people goes to their
+   and clearing puts it back. They can be told to stay (`movesManualTasks`); the others then go round them. One that starts on a day off of its people goes to their
    next working day even with nothing to give way to (H-002 Task 9, H-009 Task 11), and there does all its
    work, what it did on the day off too (PL-91 to PL-93).
 8. Where dates win, a delay takes a task no further than its latest date. For Start No Later
@@ -1389,9 +1416,27 @@ those under way stay, a No Earlier Than date is kept, and nothing is split (PL-5
 tasks do move (H-157 Tasks 4, 38 and 40). What cannot move is in the way of the others, however it ranks (H-157). Individual assignments are not levelled in such a plan.
 
 A moved task's late start is where it now starts; its late finish stays, and it has no free slack. Its own early dates
-stay too, but what follows it waits for them plus the delay (PL-40, PL-41, PL-53 to PL-58: all 0 differences).
+stay too, but what follows it waits for them plus the delay (PL-40, PL-41, PL-53 to PL-58: all 0 differences). When it
+now starts before the plan did, the plan starts with it, and so do its As Soon As Possible tasks (6.11; H-407, H-542).
 
-Clearing levelling sets every delay back to 0.
+**Clearing levelling, and levelling again.** 73 plans were levelled, levelled again, cleared, and levelled further without clearing, in the
+same session and after opening the file again (CONFORMANCE 3.28). Clearing sets every delay back to 0 and takes away what levelling
+stopped:
+
+- A stop someone made stays. One that levelling made longer gets its own length back (U-08), and one made by hand after levelling
+  stays as well (U-10).
+- A stop that work has got past happened, so it stays (U-12, U-13). One right where progress has got to goes (U-04, U-11).
+- A manually scheduled task's own start goes back by its delay. Its finish is worked out from there (6.9; H-165 Task 8), also when it loses
+  a stop (U-09, U-16).
+- A fixed duration under way isn't stopped: what is left of its people's work waits inside a longer duration, as in 6.5, and the
+  duration and the lower percentage stay (H-229 Task 42). [open] Project does put the people's work back where it was; here
+  it stays where levelling put it. A manually scheduled one keeps its stop for good (H-143 Task 33, H-762 Task 15). An app that wants to take these back can have
+  such a task stopped like any other (`stopsFixedDurations`).
+- Levelling on without clearing first (`clearsDelays` off) makes what is left of a task under way stay where it is by then, also when
+  levelling is cleared later (U-04, U-13, H-082 Task 13, H-306 Task 9, H-405 Task 8). Stops further on in a task still go.
+- Clearing for some people does all this to their tasks only.
+
+Levelling again clears first, so it gives the same plan as the first time, in Project (64 of 72 plans) and here (3.28).
 
 ### 7.6 Recurring tasks (phase 6)
 

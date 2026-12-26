@@ -8,10 +8,13 @@ public struct WorkSpread: Hashable, Sendable {
     public struct Step: Hashable, Sendable {
         public var minutes: Double
         public var work: Double
+        /// Whether levelling made the stop (SPEC 7.1).
+        public var isLeveling: Bool
 
-        public init(minutes: Double, work: Double) {
+        public init(minutes: Double, work: Double, isLeveling: Bool = false) {
             self.minutes = minutes
             self.work = work
+            self.isLeveling = isLeveling
         }
     }
 
@@ -20,11 +23,14 @@ public struct WorkSpread: Hashable, Sendable {
     /// From `resumes`, or straight after what is done.
     public var left: [Step]
     public var resumes: WallTime?
+    /// Whether levelling is why what is left waits until `resumes`.
+    public var isRestLeveled: Bool
 
-    public init(done: [Step] = [], left: [Step] = [], resumes: WallTime? = nil) {
+    public init(done: [Step] = [], left: [Step] = [], resumes: WallTime? = nil, isRestLeveled: Bool = false) {
         self.done = done
         self.left = left
         self.resumes = resumes
+        self.isRestLeveled = isRestLeveled
     }
 
     /// Whether the work stops on the way.
@@ -43,24 +49,24 @@ public struct WorkSpread: Hashable, Sendable {
                     let to = clock.addWorking(start, Int(rounding: time))
                     // A stop begins where work would have gone on, not the evening before, as in Project's XML.
                     if step.work == 0 { from = clock.nextWorkingStart(from) }
-                    if to > from { out.append(TimephasedWork.Piece(start: from, finish: to, work: step.work)) }
+                    if to > from { out.append(TimephasedWork.Piece(start: from, finish: to, work: step.work, isLeveling: step.isLeveling)) }
                     from = max(from, to)
                 }
             }
             add(spread.done, from: start)
-            let reached = out.last?.finish ?? start
-            add(spread.left, from: max(reached, spread.resumes ?? reached))
+            let reached = out.last?.finish ?? start, resumes = max(reached, spread.resumes ?? reached)
+            if spread.isRestLeveled, reached < resumes { out.append(TimephasedWork.Piece(start: reached, finish: resumes, work: 0, isLeveling: true)) }
+            add(spread.left, from: resumes)
             return out
         }
         var byAssignment: [Int: [TimephasedWork.Piece]] = [:], byTask: [Int: [TimephasedWork.Piece]] = [:]
         for assignment in project.assignments {
-            guard let spread = spreads[assignment.uid], let task = lookup.task(assignment.taskUID),
-                  clocks.isScheduled(assignment, of: task) else { continue }
-            byAssignment[assignment.uid] = pieces(spread, from: assignment.start, on: clocks.clock(for: assignment, of: task))
+            guard let spread = spreads[assignment.uid], let task = lookup.task(assignment.taskUID) else { continue }
+            byAssignment[assignment.uid] = pieces(spread, from: assignment.start, on: clocks.clock(of: assignment, on: task).counting(task))
         }
         for (uid, spread) in unassigned {
             guard let task = lookup.task(uid) else { continue }
-            byTask[uid] = pieces(spread, from: task.start, on: task.duration.isElapsed ? clocks.elapsed : clocks.base(task))
+            byTask[uid] = pieces(spread, from: task.start, on: clocks.own(task).counting(task))
         }
         TimephasedWork.apply(byAssignment, unassigned: byTask, to: &project)
         for row in project.assignments.indices where spreads[project.assignments[row].uid] != nil {
@@ -92,95 +98,199 @@ package struct WorkProgress {
     package var stop: WallTime
     /// Where the rest carries on.
     package var resume: WallTime
+    /// Whether the rest could have carried on sooner, as far as its progress goes.
+    package var waits = false
     /// When it was worked on during the first day.
     package var firstHours: [(from: WallTime, to: WallTime)] = []
 
     /// Each assignment's by UID, and by task for the tasks nobody is assigned to.
     package static func of(_ project: Project) -> (assignments: [Int: WorkProgress], unassigned: [Int: WorkProgress]) {
-        let clocks = ClockFactory(project: project), lookup = Lookup(project)
-        var byAssignment: [Int: WorkProgress] = [:], byTask: [Int: WorkProgress] = [:]
-        let assigned = Dictionary(grouping: project.assignments, by: \.taskUID)
-        for assignment in project.assignments {
-            guard let task = lookup.task(assignment.taskUID) else { continue }
-            let clock = clocks.isScheduled(assignment, of: task) ? clocks.clock(for: assignment, of: task)
-                : task.duration.isElapsed ? clocks.elapsed : clocks.base(task)
-            byAssignment[assignment.uid] = WorkProgress(assignment, of: task, on: clock, base: clocks.base(task), people: clocks.splitClocks(task, assigned[task.uid] ?? []))
-        }
-        for task in project.tasks where !task.isSummary && assigned[task.uid] == nil {
-            var assignment = Assignment(uid: 0, taskUID: task.uid, resourceUID: 0, work: task.duration.minutes)
-            assignment.start = task.start
-            assignment.finish = task.finish
-            let base = clocks.base(task)
-            byTask[task.uid] = WorkProgress(assignment, of: task, on: task.duration.isElapsed ? clocks.elapsed : base, base: base, people: clocks.splitClocks(task, []))
+        let clocks = ClockFactory(project: project), assigned = Dictionary(grouping: project.assignments, by: \.taskUID)
+        var byAssignment: [Int: WorkProgress] = [:], byTask: [Int: WorkProgress] = [:], linked: [Int: WallTime]?
+        for task in project.tasks {
+            let mine = assigned[task.uid] ?? [], working = mine.filter { clocks.isScheduled($0, of: task) }
+            let people = clocks.splitClocks(task, mine), reached = reached(task, on: people)
+            // On a manually scheduled task each has as long as their work takes, whatever its dates leave them (H-303 Task 30, H-305 Task 20).
+            let own = task.isManual ? working.map { Scheduler.assignmentSpan($0) ?? 0 } : []
+            for (row, assignment) in working.enumerated() {
+                byAssignment[assignment.uid] = WorkProgress(assignment, of: task, on: clocks.clock(of: assignment, on: task).counting(task), people: people, reached: reached,
+                                                            length: task.isManual ? own[row] : nil)
+            }
+            guard working.count < mine.count || mine.isEmpty && !task.isSummary else { continue }
+            // What a longer duration has of a wait in it is only seen where its people's work is. One with other dates than its duration
+            // asks for has none (H-496 Task 15).
+            var goesOn: WallTime?
+            if let reached, task.takesWaitsIn, clocks.own(task).workingMinutes(from: task.start, to: task.finish) == task.duration.minutes {
+                if working.isEmpty { linked = linked ?? floors(project) } else { goesOn = working.compactMap { byAssignment[$0.uid].flatMap { $0.waits ? $0.resume : nil } }.min() }
+                goesOn = (goesOn ?? linked?[task.uid]).flatMap { $0 > reached && $0 < task.finish ? $0 : nil }
+            }
+            // Material and money go by the time of those working on the task, and wait with them (H-119 Task 6, H-604 Task 10).
+            let joint = clocks.joint(working, on: task).counting(task)
+            for assignment in mine where !clocks.isScheduled(assignment, of: task) {
+                byAssignment[assignment.uid] = WorkProgress(assignment, of: task, on: joint, people: people, reached: reached, length: own.max(), goesOn: goesOn)
+            }
+            if mine.isEmpty { byTask[task.uid] = WorkProgress(task, on: joint, reached: reached, goesOn: goesOn) }
         }
         return (byAssignment, byTask)
     }
 
-    private init(_ assignment: Assignment, of task: PlanTask, on clock: WorkingTime, base: WorkingTime, people: [WorkingTime]) {
-        let profile = WorkProfile(clock: clock, start: assignment.start, finish: assignment.finish, shape: assignment.shape,
-                                  stops: ClockFactory.stops(of: task, from: task.start, on: people))
-        let length = profile.length > 0 ? profile.length : task.duration.minutes
-        let work = Double(max(0, assignment.work - assignment.overtimeWork))
-        stop = assignment.start
-        resume = assignment.start
-        // An assignment that lasts as long as its task has got as far as the task has. Another
-        // has done what falls before that point (R-006).
-        var done = 0
-        if task.isFinished {
-            done = length
-        } else if task.percentComplete > 0 {
-            let share = Double(task.percentComplete) / 100
-            done = assignment.start == task.start && assignment.finish == task.finish ? Int(rounding: share * Double(length))
-                : min(length, profile.position(base.addWorking(task.start, Int(rounding: share * Double(SchedulingRun.span(task))))))
-        }
-        // The stops, by the work time before each.
-        var stops: [(at: Int, length: Int)] = [], gone = 0
+    /// When a task under way has done what it has: its time done, in time in which anyone on it works, with the stops before.
+    private static func reached(_ task: PlanTask, on people: [WorkingTime]) -> WallTime? {
+        guard task.percentComplete > 0, !task.isFinished else { return nil }
+        let done = task.doneMinutes, time = done + task.splits.reduce(0) { $0 + ($1.offset < done ? $1.length : 0) }
+        return ClockFactory.time(time, after: task.start, on: people)
+    }
+
+    /// Where their links let the tasks go on that take a wait into their duration, by UID (SPEC 6.5).
+    private static func floors(_ project: Project) -> [Int: WallTime] {
+        guard project.splitsInProgressTasks else { return [:] }
+        let run = SchedulingRun(project: project)
+        var out: [Int: WallTime] = [:]
+        for index in project.tasks.indices where project.tasks[index].takesWaitsIn && project.tasks[index].percentComplete > 0 { out[project.tasks[index].uid] = run.floorsBefore(of: index).start }
+        return out
+    }
+
+    /// Someone's, or that of material or money. `length` is how long it takes where its dates don't say, and `goesOn` when what is left
+    /// of a longer duration does.
+    private init(_ assignment: Assignment, of task: PlanTask, on clock: WorkingTime, people: [WorkingTime], reached: WallTime?, length own: Int?,
+                 goesOn: WallTime? = nil) {
+        var idle = ClockFactory.stops(of: task, from: task.start, on: people)
+        if let reached, let goesOn { idle.append((reached, goesOn)) }
+        let profile = WorkProfile(clock: clock, start: assignment.start, finish: assignment.finish, shape: assignment.shape, stops: idle)
+        // Someone with nothing to do on a task that lasts has no time on it either (H-301 Task 24).
+        let length = own.flatMap { $0 > 0 ? $0 : nil } ?? (profile.length > 0 || assignment.work == 0 ? profile.length : task.duration.minutes)
+        // The stops, by the work time before each, and how much of them levelling made.
+        var stops: [Stop] = [], gone = 0
+        let levelled = ClockFactory.levelingStops(of: task, from: task.start, on: people).map { (from: profile.clockTime($0.from), to: profile.clockTime($0.to)) }
         for gap in profile.gaps {
-            if gap.from - gone > 0 && gap.from - gone < length { stops.append((gap.from - gone, gap.to - gap.from)) }
+            stops.append((gap.from - gone, gap.to - gap.from, levelled.reduce(0) { $0 + max(0, min(gap.to, $1.to) - max(gap.from, $1.from)) }))
             gone += gap.to - gap.from
         }
+        self.init(from: assignment.start, to: assignment.finish, on: clock, work: Double(max(0, assignment.work - assignment.overtimeWork)), shape: assignment.shape, length: length,
+                  done: task.isFinished ? length : reached.map(profile.position) ?? 0, stops: stops)
+    }
+
+    /// A task's nobody is on: it does its duration.
+    private init(_ task: PlanTask, on clock: WorkingTime, reached: WallTime?, goesOn: WallTime?) {
+        var length = task.duration.minutes
+        let done = task.isFinished ? length : reached == nil ? 0 : task.doneMinutes
+        var stops: [Stop] = task.splits.sorted { $0.offset < $1.offset }.map { ($0.offset, $0.length, $0.levelingLength) }
+        if let reached, let goesOn {
+            let wait = min(length - done, clock.workingMinutes(from: reached, to: goesOn))
+            length -= wait
+            stops.append((done, wait, 0))
+        }
+        self.init(from: task.start, to: task.finish, on: clock, work: Double(length), shape: WorkContour.flat.shape, length: length, done: done, stops: stops)
+        // One that starts on a day off begins on the next working day (H-309 Task 4).
+        if done == 0, !waits, !task.isManual, length > 0 {
+            stop = clock.nextWorkingStart(task.start)
+            resume = stop
+        }
+    }
+
+    private typealias Stop = (at: Int, length: Int, leveling: Int)
+
+    /// `length`: how long the work takes without the stops, and `done` how much of that is done.
+    private init(from start: WallTime, to finish: WallTime, on clock: WorkingTime, work: Double, shape: WorkShape, length: Int, done: Int, stops: [Stop]) {
+        stop = start
+        resume = start
+        // Where the task stops while others have work, someone's own stop is longer than the task's: levelling made all of it.
+        let levelled = shape.idle(at: stops.filter { $0.leveling > 0 }.map(\.at), of: length)
         func steps(from: Int, to: Int) -> [WorkSpread.Step] {
             guard to > from, length > 0 else { return [] }
-            var edges = assignment.shape.ends.map { $0 * Double(length) }.filter { $0 > Double(from) && $0 < Double(to) }
             let inside = stops.filter { $0.at > from && $0.at < to }
-            edges = Array(Set(edges + inside.map { Double($0.at) } + [Double(to)])).sorted()
+            let edges = Array(Set(shape.ends.map { $0 * Double(length) }.filter { $0 > Double(from) && $0 < Double(to) } + inside.map { Double($0.at) } + [Double(to)])).sorted()
             var out: [WorkSpread.Step] = [], reached = Double(from)
-            for edge in edges where edge - reached > 1e-6 {
-                let share = assignment.shape.done(at: edge / Double(length)) - assignment.shape.done(at: reached / Double(length))
-                let step = WorkSpread.Step(minutes: edge - reached, work: share * work)
-                if let last = out.last, last.work > 0, abs(last.work / last.minutes - step.work / step.minutes) < 1e-9 {
+            func add(_ step: WorkSpread.Step) {
+                guard step.minutes > 0 else { return }
+                if let last = out.last, last.isLeveling == step.isLeveling, last.work > 0 ? abs(last.work / last.minutes - step.work / step.minutes) < 1e-9 : step.work == 0 {
                     out[out.count - 1].minutes += step.minutes
                     out[out.count - 1].work += step.work
                 } else {
                     out.append(step)
                 }
-                if let gap = inside.first(where: { Double($0.at) == edge }) { out.append(WorkSpread.Step(minutes: Double(gap.length), work: 0)) }
+            }
+            for edge in edges where edge - reached > 1e-6 {
+                add(WorkSpread.Step(minutes: edge - reached, work: (shape.done(at: edge / Double(length)) - shape.done(at: reached / Double(length))) * work,
+                                    isLeveling: levelled.contains { $0.from <= reached + 1e-6 && edge <= $0.to + 1e-6 }))
+                // What was there before levelling comes first, as Project has it (twice U-08).
+                for gap in inside where Double(gap.at) == edge {
+                    add(WorkSpread.Step(minutes: Double(gap.length - gap.leveling), work: 0))
+                    add(WorkSpread.Step(minutes: Double(gap.leveling), work: 0, isLeveling: true))
+                }
                 reached = edge
             }
             return out
         }
         spread = WorkSpread(done: steps(from: 0, to: done), left: steps(from: done, to: length))
-        guard done > 0 else { return }
+        guard done > 0 else {
+            // Nothing is done, and it goes on later (H-264 Task 6).
+            guard let wait = stops.first(where: { $0.at == 0 }) else { return }
+            resume = clock.nextWorkingStart(clock.addWorking(start, wait.length))
+            waits = true
+            return
+        }
         defer {
-            let day = clock.nextWorkingStart(assignment.start).dayIndex
+            let day = clock.nextWorkingStart(start).dayIndex
             firstHours = clock.schedule(onDay: day).intervals.compactMap { hours in
-                let from = max(assignment.start, WallTime(day: day, minuteOfDay: hours.start)), to = min(stop, WallTime(day: day, minuteOfDay: hours.end))
+                let from = max(start, WallTime(day: day, minuteOfDay: hours.start)), to = min(stop, WallTime(day: day, minuteOfDay: hours.end))
                 return from < to ? (from, to) : nil
             }
         }
         if done >= length {
-            stop = max(assignment.finish, assignment.start)
+            stop = max(finish, start)
             resume = stop
             return
         }
-        let before = stops.filter { $0.at < done }.reduce(done) { $0 + $1.length }
-        stop = clock.addWorking(assignment.start, before)
-        resume = clock.nextWorkingStart(clock.addWorking(assignment.start, before + (stops.first { $0.at == done }?.length ?? 0)))
+        let before = stops.filter { $0.at < done }.reduce(done) { $0 + $1.length }, wait = stops.first { $0.at == done }
+        stop = clock.addWorking(start, before)
+        // Work that goes on later does so from `resume`, never after a step with nothing in it (G-009).
+        var later = wait?.length ?? 0
+        if spread.left.count > 1, spread.left[0].work == 0 { later += Int(rounding: spread.left.removeFirst().minutes) }
+        resume = clock.nextWorkingStart(clock.addWorking(start, before + later))
+        waits = later > 0
         if resume > stop { spread.resumes = resume }
+        spread.isRestLeveled = wait.map { $0.leveling > 0 } ?? false
+    }
+
+    /// The tasks under way whose rest goes on later than their links ask for too, by UID: levelling moved it, or someone chose when.
+    /// Project has to be told (docs/MPP.md 4.3), or it lets the rest go on as soon as it can. A manually scheduled fixed duration
+    /// keeps its stop without that (twice H-143 Task 33).
+    package static func resumingByDate(_ project: Project, _ progress: (assignments: [Int: WorkProgress], unassigned: [Int: WorkProgress])) -> Set<Int> {
+        var waiting: [Int: [(assignment: Assignment, progress: WorkProgress)]] = [:]
+        for assignment in project.assignments {
+            if let own = progress.assignments[assignment.uid], own.waits { waiting[assignment.taskUID, default: []].append((assignment, own)) }
+        }
+        let late = project.tasks.indices.filter { index in
+            let task = project.tasks[index]
+            return !task.isSummary && task.percentComplete > 0 && !(task.isManual && task.type == .fixedDuration) && (waiting[task.uid] != nil || progress.unassigned[task.uid]?.waits == true)
+        }
+        guard !late.isEmpty else { return [] }
+        var copy = project
+        let run = Scheduler.scheduled(&copy)
+        return Set(late.filter { index in
+            let task = project.tasks[index], floors = run.floorsBefore(of: index)
+            if task.isManual { return true }
+            // As late as possible is no date: when others move, so does what is left (twice H-556 Task 29).
+            if task.constraint.kind == .asLateAsPossible && project.scheduleFromStart { return false }
+            guard run.lastsLonger(index) else {
+                let done = run.done(index), had = task.splits.reduce(0) { $0 + ($1.offset == done ? $1.length : 0) }
+                return run.wait(of: index, from: task.actualStart ?? task.start, had: had, floor: floors.start, finishFloor: floors.finish) + 1 < had
+            }
+            // A longer duration has the wait of its people in it already.
+            guard let floor = floors.start else { return true }
+            return waiting[task.uid]?.contains { run.clocks.clock(of: $0.assignment, on: task).workingMinutes(from: floor, to: $0.progress.resume) > 0 } ?? false
+        }.map { project.tasks[$0].uid })
     }
 }
 
 extension PlanTask {
+    /// Whether, under way, it takes a wait for its links into its duration (SPEC 6.5), and what is left of it then waits.
+    fileprivate var takesWaitsIn: Bool { (type == .fixedDuration || duration.isElapsed) && !isManual && splits.isEmpty && constraint.kind != .finishNoLaterThan }
+
+    /// Whether it has started, done nothing, and waits: a milestone under way that became longer (SPEC 6.5).
+    var waitsAtStart: Bool { percentComplete == 0 && actualStart != nil && actualFinish == nil && splits.contains { $0.offset == 0 && $0.length > 0 } }
+
     /// How much of the fixed cost has been spent, by its accrual (SPEC 5.6).
     package var spentFixedCost: Double { SchedulingRun.actualFixedCost(self) }
 }
@@ -194,6 +304,8 @@ enum TimephasedWork {
         var start: WallTime
         var finish: WallTime
         var work: Double
+        /// Whether levelling made it, for a stop.
+        var isLeveling = false
     }
 
     /// The pieces in an assignment's element: work done (type 2) and still to do (type 1),
@@ -231,12 +343,13 @@ enum TimephasedWork {
         for index in project.tasks.indices {
             let task = project.tasks[index]
             let own = (rows[task.uid] ?? []).filter { clocks.isScheduled(project.assignments[$0], of: task) }
-            let base = task.duration.isElapsed ? clocks.elapsed : clocks.base(task)
-            if own.isEmpty, let list = unassigned[task.uid] {
+            let base = clocks.own(task).counting(task)
+            // Those on a task that goes by its own calendar stop when it does.
+            if own.isEmpty, let list = unassigned[task.uid] ?? (rows[task.uid] ?? []).compactMap({ pieces[project.assignments[$0].uid] }).max(by: { $0.last!.finish < $1.last!.finish }) {
                 var gone = 0, splits: [TaskSplit] = []
                 for stop in idle(list, from: task.start, on: base) where stop.from > task.start && stop.to < task.finish {
                     let length = base.workingMinutes(from: stop.from, to: stop.to)
-                    splits.append(TaskSplit(offset: base.workingMinutes(from: task.start, to: stop.from) - gone, length: length))
+                    splits.append(TaskSplit(offset: base.workingMinutes(from: task.start, to: stop.from) - gone, length: length, levelingLength: leveling(list, in: stop, on: [base])))
                     gone += length
                 }
                 if hasRoom(task, for: splits, on: [base]) { project.tasks[index].splits = splits }
@@ -246,7 +359,7 @@ enum TimephasedWork {
             var stops: [(from: WallTime, to: WallTime)]? = nil
             for row in own {
                 let assignment = project.assignments[row]
-                let mine = idle(pieces[assignment.uid] ?? [], from: assignment.start, on: clocks.clock(for: assignment, of: task))
+                let mine = idle(pieces[assignment.uid] ?? [], from: assignment.start, on: clocks.clock(for: assignment, of: task).counting(task))
                     + [(WallTime(minutes: Int.min / 4), assignment.start), (assignment.finish, WallTime(minutes: Int.max / 4))]
                 stops = stops.map { common($0, mine) } ?? mine
             }
@@ -264,11 +377,12 @@ enum TimephasedWork {
                     project.assignments[$0].start < stop.from && project.assignments[$0].finish > stop.to
                 }) else { continue }
                 // From the task's start, as they are placed again, though its people may all start later.
-                splits.append(TaskSplit(offset: ClockFactory.minutes(from: task.start, to: stop.from, on: people) - gone, length: length))
+                splits.append(TaskSplit(offset: ClockFactory.minutes(from: task.start, to: stop.from, on: people) - gone, length: length,
+                                        levelingLength: own.reduce(0) { max($0, leveling(pieces[project.assignments[$1].uid] ?? [], in: stop, on: people)) }))
                 stopped.append(stop)
                 gone += length
             }
-            if hasRoom(task, for: splits, on: [base] + own.map({ clocks.clock(for: project.assignments[$0], of: task) })) {
+            if hasRoom(task, for: splits, on: [base] + own.map({ clocks.clock(for: project.assignments[$0], of: task).counting(task) })) {
                 project.tasks[index].splits = splits
             } else {
                 stopped = []
@@ -277,9 +391,34 @@ enum TimephasedWork {
                 let assignment = project.assignments[row]
                 guard let list = pieces[assignment.uid] else { continue }
                 project.assignments[row].customShape = shape(list, assignment, without: stopped,
-                                                             on: clocks.clock(for: assignment, of: task))
+                                                             on: clocks.clock(for: assignment, of: task).counting(task), isManual: task.isManual)
             }
         }
+    }
+
+    /// Stops the tasks that have started, done nothing and wait at their start until these dates, by UID (SPEC 6.5). Their dates have the wait in them.
+    static func wait(until resumes: [Int: WallTime], in project: inout Project) {
+        guard !resumes.isEmpty else { return }
+        let clocks = ClockFactory(project: project), assigned = Dictionary(grouping: project.assignments, by: \.taskUID)
+        for index in project.tasks.indices {
+            let task = project.tasks[index]
+            guard let resume = resumes[task.uid] else { continue }
+            let people = clocks.splitClocks(task, assigned[task.uid] ?? [])
+            let wait = TaskSplit(offset: 0, length: ClockFactory.minutes(from: task.start, to: resume, on: people))
+            if wait.length > 0, hasRoom(task, for: [wait] + task.splits, on: people) { project.tasks[index].splits.insert(wait, at: 0) }
+        }
+    }
+
+    /// When those tasks go on, as Project writes it.
+    static func resumes(_ project: Project, clocks: ClockFactory) -> [Int: WallTime] {
+        let waiting = project.tasks.filter(\.waitsAtStart)
+        guard !waiting.isEmpty else { return [:] }
+        let assigned = Dictionary(grouping: project.assignments, by: \.taskUID)
+        return Dictionary(uniqueKeysWithValues: waiting.map { task in
+            let people = clocks.splitClocks(task, assigned[task.uid] ?? [])
+            let end = ClockFactory.time(task.splits.reduce(0) { $0 + ($1.offset == 0 ? $1.length : 0) }, after: task.start, on: people)
+            return (task.uid, people.map { $0.nextWorkingStart(end) }.min() ?? end)
+        })
     }
 
     /// Whether the task's dates are as far apart as its duration and the stops need. Where they
@@ -308,6 +447,14 @@ enum TimephasedWork {
         return out
     }
 
+    /// How much of a stop levelling made, by one assignment's pieces.
+    private static func leveling(_ pieces: [Piece], in stop: (from: WallTime, to: WallTime), on clocks: [WorkingTime]) -> Int {
+        pieces.reduce(0) { sum, piece in
+            guard piece.isLeveling, piece.start < stop.to, piece.finish > stop.from else { return sum }
+            return sum + ClockFactory.minutes(from: max(piece.start, stop.from), to: min(piece.finish, stop.to), on: clocks)
+        }
+    }
+
     /// The stretches in both lists.
     private static func common(_ a: [(from: WallTime, to: WallTime)], _ b: [(from: WallTime, to: WallTime)]) -> [(from: WallTime, to: WallTime)] {
         var out: [(from: WallTime, to: WallTime)] = []
@@ -322,7 +469,7 @@ enum TimephasedWork {
 
     /// The assignment's shape with the task's stops taken out; nil when that is level work.
     private static func shape(_ pieces: [Piece], _ assignment: Assignment, without stops: [(from: WallTime, to: WallTime)],
-                              on clock: WorkingTime) -> WorkShape? {
+                              on clock: WorkingTime, isManual: Bool) -> WorkShape? {
         guard assignment.units > 0 else { return nil }
         var steps: [(length: Double, share: Double)] = []
         func add(_ length: Int, _ work: Double) {
@@ -344,7 +491,8 @@ enum TimephasedWork {
         var reached = assignment.start
         for piece in pieces {
             if piece.start > reached { add(length(reached, piece.start), 0) }
-            add(length(max(piece.start, assignment.start), min(piece.finish, max(assignment.finish, piece.start))), piece.work)
+            // On a manually scheduled task the work may go on after the finish (H-762 Task 15).
+            add(length(max(piece.start, assignment.start), isManual ? piece.finish : min(piece.finish, max(assignment.finish, piece.start))), piece.work)
             reached = max(reached, piece.finish)
         }
         if steps.count <= 1 { return nil }
@@ -396,6 +544,11 @@ enum TimephasedWork {
             if let edge = edges.first(where: { $0 > from && $0 < to }) { to = edge }
             let all = profile.done(Double(profile.position(to)))
             let seconds = Int(rounding: (all - done) * Double(assignment.work) * 60)
+            // What waits at the start begins where it goes on.
+            if out.isEmpty, seconds == 0, task.waitsAtStart {
+                from = to
+                continue
+            }
             out.append(XMLItem("TimephasedData", children: [
                 XMLItem.leaf("Type", 1), XMLItem.leaf("UID", assignment.uid), XMLItem.leaf("Start", from), XMLItem.leaf("Finish", to),
                 XMLItem.leaf("Unit", 1),
