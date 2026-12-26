@@ -117,7 +117,7 @@ extension LevellingRun {
     /// When the part of a task begins that is at work on the day: with splitting on, where it last went on after a stop.
     private func partStart(_ task: Int) -> WallTime {
         guard options.splitsTasks, let i = place(of: task), !look.slots[i].isMoved, let gaps = look.slots[i].booking.profile?.gaps, !gaps.isEmpty else {
-            return startNow(task)
+            return inRange(startNow(task))
         }
         let slot = look.slots[i]
         var start = slot.taskStart
@@ -125,8 +125,11 @@ extension LevellingRun {
             let on = slot.clock.nextWorkingStart(slot.clock.addWorking(slot.booking.start, gap.to))
             if on > start, on < look.hi { start = on }
         }
-        return start
+        return inRange(start)
     }
+
+    /// Where only a range of dates is levelled, what began before its first day counts as beginning there (H-146 from 17 April).
+    private func inRange(_ start: WallTime) -> WallTime { options.from.map { max(start, WallTime(day: $0.dayIndex)) } ?? start }
 
     // MARK: Where a task stands on the day being worked out
 

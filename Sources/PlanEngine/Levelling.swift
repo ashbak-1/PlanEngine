@@ -32,9 +32,14 @@ public struct LevelingOptions: Hashable, Sendable {
     /// Stop a fixed duration under way where what is left of it moves, so that clearing levelling can take that back.
     /// Project lets the duration take in the wait instead, and it stays that long.
     public var stopsFixedDurations: Bool
+    /// The first and the last moment to level, or nil for the start and the end of the plan. For whole days, as Project's dialog
+    /// takes them, use the plan's default start time on the first day and its default finish time on the last.
+    public var from: WallTime?
+    public var to: WallTime?
 
     public init(order: Order = .priorityStandard, onlyWithinSlack: Bool = false, individualAssignments: Bool = false, splitsTasks: Bool = false,
-                people: Set<Int>? = nil, movesManualTasks: Bool = true, clearsDelays: Bool = true, stopsFixedDurations: Bool = false) {
+                people: Set<Int>? = nil, movesManualTasks: Bool = true, clearsDelays: Bool = true, stopsFixedDurations: Bool = false,
+                from: WallTime? = nil, to: WallTime? = nil) {
         self.order = order
         self.onlyWithinSlack = onlyWithinSlack
         self.individualAssignments = individualAssignments
@@ -43,7 +48,16 @@ public struct LevelingOptions: Hashable, Sendable {
         self.movesManualTasks = movesManualTasks
         self.clearsDelays = clearsDelays
         self.stopsFixedDurations = stopsFixedDurations
+        self.from = from
+        self.to = to
     }
+
+    /// The first and the last day levelling looks at. An end at midnight leaves out the day it begins.
+    var firstDay: Int { from?.dayIndex ?? .min }
+    var lastDay: Int { to?.adding(minutes: -1).dayIndex ?? .max }
+
+    /// Whether a moment is in the dates to level.
+    func covers(_ moment: WallTime) -> Bool { from.map { moment >= $0 } ?? true && to.map { moment < $0 } ?? true }
 
     /// Whether the plan is levelled for a resource: a person asked for, whose *Can Level* is on.
     func levels(_ resource: Resource) -> Bool {
@@ -87,7 +101,7 @@ extension Project {
     /// Delays tasks so no work resource has more work on a day than it can do (SPEC 7.1).
     @discardableResult
     public mutating func levelResources(_ options: LevelingOptions = LevelingOptions()) -> LevelingReport {
-        if options.clearsDelays { clearLevelingDelays(of: options.people) } else { keepRests() }
+        if options.clearsDelays { clearLevelingDelays(for: options) } else { keepRests() }
         let first = Scheduler.scheduled(&self)
         guard scheduleFromStart else {
             guard !options.individualAssignments else {
@@ -283,15 +297,16 @@ struct LevellingRun: ~Copyable {
             for row in rowsOfPerson[person] where lengths[row] > 0 { coming[person].insert(row, day: bookings[row]!.start.dayIndex) }
         }
         findDaysOff()
-        guard let first = nextDay() else { return }
+        if options.from != nil { today = options.firstDay - 1 }
+        guard let first = nextDay(), first <= options.lastDay else { return }
         today = first
         while true {
             leaveDaysOff()
             if let again = levelDay() {
-                if again < today { reopen(from: again) }
+                if again < today { reopen(from: max(again, options.firstDay)) }
                 continue
             }
-            guard let next = nextDay() else { return }
+            guard let next = nextDay(), next <= options.lastDay else { return }
             today = next
             for person in people { settled[person] = false }
         }
@@ -419,6 +434,7 @@ struct LevellingRun: ~Copyable {
                 if isOver { daysOff[last, default: []].append((task, false)) }
             }
         }
+        if options.from != nil { daysOff = daysOff.filter { $0.key >= options.firstDay } }
     }
 
     /// Those tasks leave the day off when that day comes, for the next day on which all their people work (H-002 Task 9, H-009 Task 11).

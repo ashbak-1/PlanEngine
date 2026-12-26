@@ -49,6 +49,7 @@ Others that matter:
 | `0x800000 + n`, `0x2000000 + n` | Deleted rows, and unused bytes in `Var2Data` |
 | `0x30000 + n`, `0x400000 + n`, `0x40000 + n` | How many fields the table's map has, and how long a row's values of fixed length are in its first and second block |
 | `0x2400000`, `01`, `05`, `08`, `09`, `0C`, `0D` | Copies of the document's company, manager, comments, title, subject, author and keywords. Files that began in an older version have them all, others only the title |
+| `0x240003E`, `0x240003F` | The first and the last date levelled, in a plan levelled for some dates only. Project's dialog stores the first with the default start time and the last with the default finish time |
 | `0x24013AE` | The baseline for earned value: 1 for the first, n + 11 for baseline n |
 | `0x240138C` | The shape of each lookup list's codes: a count; per list its GUID and number of levels, then (3, `.`, 0) as u32 per level and 6 bytes `04 01 00 00 00 00`. The first entry is the top of all lists, with no levels |
 | `0x24013C5` | The custom fields with a lookup list, and the field each keeps its choice in |

@@ -79,10 +79,11 @@ struct FinishLevellingRun: ~Copyable {
     }
 
     mutating func run() {
-        guard var day = bookings.compactMap({ $0?.finish.dayIndex }).max() else { return }
+        guard let last = bookings.compactMap({ $0?.finish.dayIndex }).max() else { return }
+        var day = min(last, options.lastDay)
         var overloaded = Set<Int>()
         // Nothing moves later, so once nobody has work left before a day, the plan is done.
-        while bookings.contains(where: { $0 != nil && $0!.start.dayIndex <= day }) {
+        while day >= options.firstDay, bookings.contains(where: { $0 != nil && $0!.start.dayIndex <= day }) {
             var stuck = Set<Int>()
             var person = 0
             while person < people.count {
@@ -136,6 +137,8 @@ struct FinishLevellingRun: ~Copyable {
             guard used > units + 0.000_5 else { return at }
             guard let until else { return nil }
             at = clock.previousWorkingEnd(until)
+            // Days before the range aren't looked at: it only leaves this one.
+            if let from = options.from, at <= from { return clock.previousWorkingEnd(WallTime(day: day)) }
         }
         return nil
     }

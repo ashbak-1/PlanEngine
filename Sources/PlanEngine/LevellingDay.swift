@@ -117,6 +117,10 @@ struct LevellingDay {
     var lo = WallTime(day: 0), hi = WallTime(day: 0), open = WallTime(day: 0), close = WallTime(day: 0)
     /// The last moment work ended at which one that had to leave went on.
     var event = WallTime(day: 0)
+    /// The moment at which levelling begins, where that is part way through the day (TR-017 Task 37).
+    var begin: WallTime? = nil
+    /// The moment at which levelling ends, where that is on the day: nothing from then on is looked at, and the day is gone through once.
+    var cut: WallTime? = nil
     var units = 1.0, capacity = 0.0
     var clock: WorkingTime! = nil
 
@@ -157,10 +161,14 @@ struct LevellingDay {
 
     /// The next moment at which there gets to be too much to do.
     func clash(_ from: WallTime, after: Bool) -> WallTime? {
+        let marks = marks(), most = limit + 0.000_5
+        // Where levelling begins part way through the day, the day is left as it is unless there is too much to do from then on.
+        if let begin, !hasUnits(over: most, at: begin), !marks.contains(where: { $0 > begin && hasUnits(over: most, at: $0) }) { return nil }
         var wasOver = false, last: WallTime? = nil
-        for x in marks() where x != last {
+        for x in marks where x != last {
             last = x
-            let isOver = hasUnits(over: limit + 0.000_5, at: x)
+            if let cut, x >= cut { return nil }
+            let isOver = hasUnits(over: most, at: x)
             if isOver, !wasOver, after ? x > from : x >= from, self.isOver(x),
                x >= event || slots.indices.contains(where: { slots[$0].start == x && !slots[$0].isOut && !slots[$0].hadTurn }) { return x }
             wasOver = isOver
@@ -374,6 +382,8 @@ extension LevellingRun {
         look.lo = WallTime(day: day); look.hi = WallTime(day: day + 1); look.event = look.lo
         look.open = hours.first.map { WallTime(day: day, minuteOfDay: $0.start) } ?? look.lo
         look.close = hours.last.map { WallTime(day: day, minuteOfDay: $0.end) } ?? look.hi
+        look.begin = options.from.flatMap { $0 > look.open ? $0 : nil }
+        look.cut = options.to.flatMap { $0 < look.hi ? $0 : nil }
         look.units = units; look.capacity = units * Double(clock.minutes(onDay: day)); look.clock = clock
         look.slots = on.map { slot($0, person, day) }
         return look
@@ -528,6 +538,7 @@ extension LevellingRun {
                 isFreed = isFreed || !look.slots[v].hadTurn
             }
             go(v)
+            if look.cut != nil { break }
         }
         return (gone, shifted)
     }
@@ -554,7 +565,9 @@ extension LevellingRun {
     private mutating func land(_ v: Int, from: WallTime, strict: Bool) -> WallTime? {
         let slot = look.slots[v]
         if !options.splitsTasks, slot.start < from, let at = beside(v, from) { return at }
-        for end in look.ends(besides: v) where strict ? end.at > from : end.at >= from {
+        // One that was at work before goes on after that moment, unless it may beside those that begin there.
+        for end in look.ends(besides: v) where strict || !options.splitsTasks && slot.start < from ? end.at > from : end.at >= from {
+            if let cut = look.cut, end.at >= cut { break }
             let at = slot.clock.nextWorkingStart(max(end.at, slot.first))
             if at >= look.hi { break }
             // Not back at the moment it has just had to leave.
@@ -633,6 +646,8 @@ extension LevellingRun {
 
     /// Finds another day for one that found no place on this one.
     private mutating func leave(_ v: Int) {
+        // Where levelling ends on the day, it waits at the start of the next one.
+        guard look.cut == nil else { look.slots[v].put(look.hi); return }
         let slot = look.slots[v], ends = look.ends(besides: v)
         // The next moment another's work ends falls past its own day.
         if ends.contains(where: { $0.at >= slot.thrownAt && slot.clock.nextWorkingStart(max($0.at, slot.first)) >= look.hi }) { look.slots[v].put(look.hi); return }
@@ -646,7 +661,7 @@ extension LevellingRun {
         let begin = isWhole ? slot.first : slot.thrownAt
         var x = slot.clock.nextWorkingStart(max(ends.last?.at ?? look.lo, slot.first, begin))
         let free = x < look.hi ? min(room(x), room(begin)) : 0
-        for finish in laterFinishes(v, others, hasRoom: free > 0.5) {
+        for finish in laterFinishes(v, others, hasRoom: free > 0.5) where options.to.map({ finish < $0 }) ?? true {
             let at = slot.clock.nextWorkingStart(max(finish, slot.first)), end = WallTime(day: at.dayIndex + 1)
             look.slots[v].put(at)
             // Tasks with a shorter day don't count there.

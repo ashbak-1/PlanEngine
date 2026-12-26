@@ -36,6 +36,16 @@ public enum Scheduler {
         return run
     }
 
+    /// Gives tasks the levelling delay that has them start no earlier than a moment, or finish no later in a plan scheduled from its finish.
+    /// It still needs rescheduling.
+    static func delay(_ project: inout Project, _ tasks: [Int], to moment: WallTime) {
+        guard !tasks.isEmpty else { return }
+        var run = SchedulingRun(project: project)
+        run.levelsTo = (moment, Set(tasks))
+        run.run()
+        for task in tasks { project.tasks[task].levelingDelay = run.delays[task] }
+    }
+
     private static func apply(_ run: inout SchedulingRun, to project: inout Project) {
         run.apply(to: &project)
         EarnedValueCalculator.apply(to: &project, clocks: run.clocks)
@@ -195,6 +205,8 @@ struct SchedulingRun: ~Copyable {
 
     /// Each task's levelling delay; levelling changes them as it goes.
     var delays: [PlanDuration]
+    /// A moment the levelling delays of these tasks are worked out for: they start no earlier, or from the finish end no later.
+    var levelsTo: (moment: WallTime, tasks: Set<Int>)? = nil
     /// The order graph, kept for levelling: what follows each node, and how many come before it.
     private(set) var followers: [[Int]] = []
     private(set) var before: [Int] = []
@@ -835,7 +847,7 @@ struct SchedulingRun: ~Copyable {
 
     /// Levelling: how long each of a task's assignments waits after it.
     mutating func setWaits(_ waits: [Int], of task: Int) {
-        if waits.count == taskClock[task].parts.count && waits.contains(where: { $0 > 0 }) { taskClock[task].waits = waits }
+        if waits.count == taskClock[task].parts.count && (taskClock[task].waits != nil || waits.contains { $0 > 0 }) { taskClock[task].waits = waits }
     }
 
     /// The dates for a start floor and a finish floor: the later start wins, and a
@@ -1110,6 +1122,10 @@ struct SchedulingRun: ~Copyable {
         shownEarlyStart[task] = nil
         shownEarlyFinish[task] = nil
         delayBase[task] = countsFrom ?? workStart(of: task, normalizedStart(of: task, es))
+        if let levelsTo, project.scheduleFromStart, levelsTo.tasks.contains(task) {
+            let first = workStart(of: task, normalizedStart(of: task, levelsTo.moment))
+            delays[task] = PlanDuration(minutes: max(0, first.minutes - delayBase[task].minutes), unit: .days, isElapsed: true)
+        }
         let delay = delays[task]
         if isPastDelay {
             // Its links have it finish later than its delay does: it goes where they ask, and is shown early its
@@ -2063,6 +2079,10 @@ struct SchedulingRun: ~Copyable {
         }
         if isLate && taskClock[task].endsAsAsked && start(of: task, toFinishAt: lateFinish[task]) == at {
             scheduledFinish[task] = max(scheduledFinish[task], lateFinish[task])
+        }
+        if let levelsTo, levelsTo.tasks.contains(task) {
+            let last = taskClock[task].previousWorkingEnd(levelsTo.moment)
+            delays[task] = PlanDuration(minutes: min(0, last.minutes - scheduledFinish[task].minutes), unit: .days, isElapsed: true)
         }
         if delays[task].minutes < 0 {
             // Levelling moved it earlier, by so much time before its finish (PL-40, PL-53).
