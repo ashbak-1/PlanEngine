@@ -53,35 +53,59 @@ public enum MSPDIWriter {
         }
         owned.append(XMLItem("Assignments", children: assignments))
         var kept = project.passThrough
-        customFields(project.customFields, into: &kept)
+        customFields(project, into: &kept)
         var root = XMLItem("Project", children: SchemaOrder.merge(owned, kept, order: MSPDISchema.projectOrder))
         root.attributes = [XMLItemAttribute(name: "xmlns", value: namespace)]
         return root
     }
 
-    /// Puts the custom fields' names into their definitions, which otherwise stay as they were
-    /// read, and adds a definition for a field that has none.
-    static func customFields(_ fields: [CustomField], into kept: inout [PassThrough]) {
-        guard !fields.isEmpty else { return }
+    /// Puts the custom fields' names and formulas into their definitions, which otherwise stay as
+    /// they were read, and adds a definition for a field that has none (SPEC 5.12).
+    static func customFields(_ project: Project, into kept: inout [PassThrough]) {
+        guard !project.customFields.isEmpty else { return }
         var definitions = kept.elements("ExtendedAttributes").first ?? XMLItem("ExtendedAttributes")
-        for field in fields {
+        for field in project.customFields {
+            let formula = field.formula.map { Formula.withNumbers($0, for: field.fieldID, in: project) }
             if let index = definitions.children.firstIndex(where: { $0.int("FieldID") == field.fieldID }) {
-                guard definitions.children[index].string("Alias") ?? "" != field.alias else { continue }
-                var node = definitions.children[index]
-                node.children.removeAll { $0.name == "Alias" }
-                if !field.alias.isEmpty {
-                    let after = node.children.lastIndex { ["FieldID", "FieldName", "CFType", "Guid", "ElemType", "MaxMultiValues", "UserDef"].contains($0.name) }
-                    node.children.insert(.leaf("Alias", field.alias), at: (after ?? -1) + 1)
-                }
-                definitions.children[index] = node
+                let was = definitions.children[index].string("Formula")
+                let isSame = was.map { Formula.withNumbers($0, for: field.fieldID, in: project) } == formula
+                define(&definitions.children[index], alias: field.alias, formula: isSame ? was : formula, field.summaries)
             } else {
-                var children: [XMLItem] = [.leaf("FieldID", field.fieldID), .leaf("FieldName", CustomFieldID.name(field.fieldID) ?? field.name)]
-                if !field.alias.isEmpty { children.append(.leaf("Alias", field.alias)) }
-                if let formula = field.formula { children.append(.leaf("Formula", formula)) }
-                definitions.children.append(XMLItem("ExtendedAttribute", children: children))
+                definitions.children.append(definition(field.fieldID, name: field.name, alias: field.alias, formula: formula, field.summaries))
             }
         }
         kept.set("ExtendedAttributes", [definitions], in: .project)
+    }
+
+    /// A custom field's definition holds these in this order. The schema's page leaves `SecondaryGuid` out, which Project 16 writes.
+    private static let definitionOrder: SchemaSequence = [
+        "FieldID", "FieldName", "CFType", "Guid", "ElemType", "MaxMultiValues", "UserDef", "Alias", "SecondaryPID", "SecondaryGuid", "AutoRollDown",
+        "DefaultGuid", "Ltuid", "PhoneticAlias", "RollupType", "CalculationType", "Formula", "RestrictValues", "ValuelistSortOrder", "AppendNewValues",
+        "Default", "ValueList",
+    ]
+
+    /// The definition of a custom field (`ExtendedAttribute`).
+    package static func definition(_ fieldID: Int, name: String = "", alias: String, formula: String?, _ summaries: SummaryCalculation) -> XMLItem {
+        var out = XMLItem("ExtendedAttribute", children: [.leaf("FieldID", fieldID), .leaf("FieldName", CustomFieldID.name(fieldID) ?? name)])
+        define(&out, alias: alias, formula: formula, summaries)
+        return out
+    }
+
+    private static func define(_ node: inout XMLItem, alias: String, formula: String?, _ summaries: SummaryCalculation) {
+        if node.string("Alias") ?? "" != alias { node.set("Alias", alias.isEmpty ? nil : alias, order: definitionOrder) }
+        if node.string("Formula") ?? "" != formula ?? "" { node.set("Formula", formula, order: definitionOrder) }
+        guard SummaryCalculation(calculationType: node.int("CalculationType"), rollupType: node.int("RollupType")) != summaries else { return }
+        node.set("CalculationType", summaries.calculationType.map(String.init), order: definitionOrder)
+        node.set("RollupType", summaries.rollupType.map(String.init), order: definitionOrder)
+    }
+
+    /// A row's values in custom fields.
+    static func customValues(_ values: [Int: CustomValue]) -> [XMLItem] {
+        values.sorted { $0.key < $1.key }.map { fieldID, stored in
+            var children = [XMLItem.leaf("FieldID", fieldID), XMLItem.leaf("Value", stored.value)]
+            if let format = stored.durationFormat { children.append(XMLItem.leaf("DurationFormat", format)) }
+            return XMLItem("ExtendedAttribute", children: children)
+        }
     }
 
     // MARK: Calendars (SPEC 4.3)
@@ -276,12 +300,7 @@ public enum MSPDIWriter {
         if !task.notes.isEmpty { owned.append(XMLItem.leaf("Notes", task.notes)) }
         for link in task.predecessors { owned.append(predecessorLink(link)) }
         if task.isRecurring { owned.append(XMLItem.leaf("Recurring", true)) }
-        for fieldID in task.customValues.keys.sorted() {
-            guard let stored = task.customValues[fieldID] else { continue }
-            var children = [XMLItem.leaf("FieldID", fieldID), XMLItem.leaf("Value", stored.value)]
-            if let format = stored.durationFormat { children.append(XMLItem.leaf("DurationFormat", format)) }
-            owned.append(XMLItem("ExtendedAttribute", children: children))
-        }
+        owned += customValues(task.customValues)
         for number in task.baselines.keys.sorted() {
             if let baseline = task.baselines[number] { owned.append(self.baseline(baseline, number: number)) }
         }
@@ -404,6 +423,7 @@ public enum MSPDIWriter {
             }))
         }
         owned += earnedValue(resource.earnedValue, variances: [.sv, .cv])
+        owned += customValues(resource.customValues)
         return XMLItem("Resource", children: SchemaOrder.merge(owned, resource.passThrough, order: MSPDISchema.resourceOrder))
     }
 

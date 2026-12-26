@@ -56,7 +56,7 @@ public enum MSPDIReader {
     static let resourceOwned: Set<String> = [
         "UID", "ID", "Name", "Type", "IsNull", "Initials", "MaterialLabel", "Group", "EmailAddress", "MaxUnits",
         "CalendarUID", "Notes", "IsCostResource", "StandardRate", "StandardRateFormat", "OvertimeRate", "CostPerUse",
-        "AccrueAt", "Cost", "Work", "SV", "CV", "ACWP", "BCWS", "BCWP", "Rates", "AvailabilityPeriods",
+        "AccrueAt", "Cost", "Work", "SV", "CV", "ACWP", "BCWS", "BCWP", "Rates", "AvailabilityPeriods", "ExtendedAttribute",
     ]
     static let resourceDropped: Set<String> = [
         "RegularWork", "ActualWork", "RemainingWork", "ActualCost", "RemainingCost", "PeakUnits",
@@ -157,8 +157,9 @@ private struct Reading {
         for node in root.child("ExtendedAttributes")?.children(named: "ExtendedAttribute") ?? [] {
             guard let fieldID = node.int("FieldID") else { continue }
             let formula = node.string("Formula").flatMap { $0.isEmpty ? nil : $0 }
-            project.customFields.append(CustomField(fieldID: fieldID, name: node.string("FieldName") ?? "",
-                                                    alias: node.string("Alias") ?? "", formula: formula))
+            project.customFields.append(CustomField(
+                fieldID: fieldID, name: node.string("FieldName") ?? "", alias: node.string("Alias") ?? "", formula: formula,
+                summaries: SummaryCalculation(calculationType: node.int("CalculationType"), rollupType: node.int("RollupType"))))
         }
 
         var calendars: [ProjectCalendar] = []
@@ -453,10 +454,7 @@ private struct Reading {
             }
             task.baselines[number] = baseline(baselineNode)
         }
-        for attribute in node.children(named: "ExtendedAttribute") {
-            guard let fieldID = attribute.int("FieldID") else { continue }
-            task.customValues[fieldID] = CustomValue(attribute.text("Value") ?? "", durationFormat: attribute.int("DurationFormat"))
-        }
+        task.customValues = Reading.customValues(node)
         task.isRecurring = node.bool("Recurring") ?? false
         // Project writes every task's WBS code; it only says something when it isn't the outline number.
         if let code = node.string("WBS"), code.isEmpty || code == node.string("OutlineNumber") { kept.removeAll { $0.node.name == "WBS" } }
@@ -466,6 +464,16 @@ private struct Reading {
         task.actualCost = node.money("ActualCost") ?? 0
         task.isSummary = node.bool("Summary") ?? false
         return task
+    }
+
+    /// A row's values in custom fields.
+    static func customValues(_ node: XMLItem) -> [Int: CustomValue] {
+        var out: [Int: CustomValue] = [:]
+        for attribute in node.children(named: "ExtendedAttribute") {
+            guard let fieldID = attribute.int("FieldID") else { continue }
+            out[fieldID] = CustomValue(attribute.text("Value") ?? "", durationFormat: attribute.int("DurationFormat"))
+        }
+        return out
     }
 
     mutating func dependency(_ node: XMLItem, sizes: UnitSizes) -> Dependency? {
@@ -552,6 +560,7 @@ private struct Reading {
                 from: MSPDIReader.openStart(period.date("AvailableFrom")), to: MSPDIReader.openEnd(period.date("AvailableTo")),
                 units: period.double("AvailableUnits") ?? resource.maxUnits))
         }
+        resource.customValues = Reading.customValues(node)
         resource.cost = node.money("Cost") ?? 0
         resource.work = node.string("Work").flatMap(XSDDuration.minutes) ?? 0
         resource.passThrough = SchemaOrder.keep(node, order: MSPDISchema.resourceOrder, owned: MSPDIReader.resourceOwned,

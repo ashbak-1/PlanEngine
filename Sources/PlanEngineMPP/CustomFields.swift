@@ -3,16 +3,16 @@
 
 import PlanEngine
 
-/// How a custom field with a name or a list is defined.
+/// How a custom field with a name, a formula or a list is defined.
 struct CustomFieldDefinition {
     let field: Int
     /// The field of assignments that goes with it.
     let companion: Int?
     private let type: Int, companionType: Int, kind: Int, isOutlineCode: Bool
 
-    /// Nil for a resource's field that isn't an outline code: its name is all that PlanEngine writes of it, as Project does.
+    /// Nil for a field that isn't a custom one.
     init?(_ field: Int) {
-        guard let known = CustomFieldID.field(field), field < CustomFieldID.resourceBase || known.kind == .outlineCode else { return nil }
+        guard let known = CustomFieldID.field(field) else { return nil }
         self.field = field
         isOutlineCode = known.kind == .outlineCode
         // Assignments have a field for each of the task's: twenty flags, thirty texts and so on.
@@ -29,11 +29,18 @@ struct CustomFieldDefinition {
         case .text: place = (0x4064, 8, 7)
         }
         let isOfTasks = field < CustomFieldID.resourceBase
-        companion = isOfTasks ? 0x0F40_0000 + place.first + known.number - 1 : nil
+        companion = isOfTasks ? 0x0F40_0000 + place.first + known.number - 1 : CustomFieldDefinition.companion(ofResources: field - CustomFieldID.resourceBase, known)
         type = place.type
-        // Assignments have durations of a type of their own.
-        companionType = known.kind == .duration ? 0x1D : place.type
-        kind = isOfTasks ? place.kind : 0xFFFF
+        // The assignments' fields for tasks' durations have a type of their own, not those for resources'.
+        companionType = isOfTasks && known.kind == .duration ? 0x1D : place.type
+        kind = isOfTasks || !isOutlineCode ? place.kind : 0xFFFF
+    }
+
+    /// The assignments' fields for the resource's come in the same order as the resource's own.
+    private static func companion(ofResources field: Int, _ known: (kind: CustomFieldKind, number: Int)) -> Int? {
+        if known.kind == .outlineCode { return nil }
+        if known.kind == .text, known.number <= 5 { return 0x0F40_0058 + known.number - 1 }
+        return 0x0F40_0000 + field - (field >= 166 ? 7 : 4)
     }
 
     /// Its row among the definitions of its own table, or among the assignments'.
@@ -101,6 +108,9 @@ struct CustomFieldBlock {
         let list = Array(row[36..<52])
         return list.contains { $0 != 0 } ? list : nil
     }
+
+    /// The fields that have a definition.
+    var fields: [Int] { rows.map(CustomFieldBlock.field) }
 
     /// The lookup list of each field that has one.
     var lists: [Int: [UInt8]] { Dictionary(rows.compactMap { row in CustomFieldBlock.list(row).map { (CustomFieldBlock.field(row), $0) } }, uniquingKeysWith: { _, last in last }) }
@@ -203,28 +213,26 @@ struct LookupShapes {
 
 /// All a file says of its custom fields besides the values of their lists.
 struct CustomFieldSettings {
-    static let formulas = 0x240_1390, companions = 0x240_13C5, shapes = 0x240_138C
+    static let calculations = 0x240_1390, companions = 0x240_13C5, shapes = 0x240_138C
 
     var tasks = CustomFieldBlock(), resources = CustomFieldBlock(), assignments = CustomFieldBlock()
     var companions = CompanionFields(), shapes = LookupShapes()
-    /// The formulas and the graphical indicators, and which fields have one.
-    private(set) var formulas: [UInt8] = .le32(8) + .le32(0)
-    private(set) var withFormulas: Set<Int> = []
+    /// The formulas, the roll-ups and the graphical indicators.
+    var calculations = FieldCalculations()
 
     init() {}
 
     /// Nil if some of it isn't as in every file so far, so that it can't be written again.
     init?(_ file: MPPFile) {
         guard let companions = CompanionFields(file.settings[CustomFieldSettings.companions]), let shapes = LookupShapes(file.settings[CustomFieldSettings.shapes]),
-              let formulas = file.settings[CustomFieldSettings.formulas], let count = formulas.u32(4), 8 + 8 * count <= formulas.count else { return nil }
+              let calculations = FieldCalculations(file.settings[CustomFieldSettings.calculations]) else { return nil }
         tasks = CustomFieldBlock(file, .tasks)
         resources = CustomFieldBlock(file, .resources)
         assignments = CustomFieldBlock(file, .assignments)
         guard tasks.isWhole, resources.isWhole, assignments.isWhole else { return nil }
         self.companions = companions
         self.shapes = shapes
-        self.formulas = formulas.array
-        withFormulas = Set((0..<count).compactMap { formulas.u32(8 + 8 * $0) })
+        self.calculations = calculations
     }
 
     /// The names and definitions of a field, by the table it is of.
@@ -235,18 +243,14 @@ struct CustomFieldSettings {
 
     var lists: [Int: [UInt8]] { tasks.lists.merging(resources.lists) { first, _ in first } }
 
-    mutating func removeFormulas() {
-        formulas = .le32(8) + .le32(0)
-        withFormulas = []
-    }
-
-    /// Defines a field that has a name or a list, for assignments too.
+    /// Defines a field that has a name, a formula or a list, for assignments too.
     mutating func define(_ field: Int, list: [UInt8]?) {
         guard let definition = CustomFieldDefinition(field) else { return }
         self[field].define(definition.row(list: list))
         guard let companion = definition.companion else { return }
         assignments.define(definition.row(ofAssignments: true, list: list))
-        companions.add(field, companion)
+        // Only tasks' fields are in this list.
+        if field < CustomFieldID.resourceBase { companions.add(field, companion) }
     }
 
     mutating func remove(_ field: Int) {

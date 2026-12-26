@@ -376,6 +376,16 @@ enum SchemaOrder {
     }
 }
 
+extension XMLItem {
+    /// Gives the child `name` a text, in its place by `order`, or takes the child out.
+    mutating func set(_ name: String, _ text: String?, order: SchemaSequence) {
+        children.removeAll { $0.name == name }
+        guard let text, let place = order.position(of: name) else { return }
+        let after = children.lastIndex { child in order.position(of: child.name).map { $0 < place } ?? false }
+        children.insert(.leaf(name, text), at: (after ?? -1) + 1)
+    }
+}
+
 extension Int {
     /// The nearest whole number. What no plan can hold (a damaged file's work over almost no
     /// units, say) stops at a million million, far beyond any date or amount but safe to add up.

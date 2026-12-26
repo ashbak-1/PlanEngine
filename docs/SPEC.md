@@ -1099,10 +1099,13 @@ scheduled work on a day with none available. They decide over-allocation (5.7).
 
 ### 5.12 Custom fields and formulas (phase 7)
 
-Custom field definitions (`ExtendedAttributes` under the project: `FieldID`,
-`FieldName`, `Alias`, `Formula`) are kept as they were in the file. A task's
-values (`ExtendedAttribute`: `FieldID`, `Value`, `DurationFormat`) are read and
-written by field number. After every reschedule each field with a formula is
+Custom field definitions (`ExtendedAttributes` under the project) have a name
+(`Alias`), a `Formula`, and for summary rows a roll-up or the formula
+(`CalculationType` 1 or 2, `RollupType`). When one of these changes, the rest of
+the definition stays as it was in the file; a new field gets a definition of its
+own. Formulas are saved with the fields' numbers, whichever way they were typed.
+A task's and a resource's values (`ExtendedAttribute`: `FieldID`, `Value`,
+`DurationFormat`) are read and written by field number. After every reschedule each field with a formula is
 recalculated for every task that is not a summary (Project leaves summary rows
 out unless told otherwise). Formulas are VBA-style expressions: numbers, "text",
 `[Field]` or `[MSPJnnnnnnnnn]` (saved formulas name fields by number), `+ - * /
@@ -1117,8 +1120,7 @@ Values are saved the way Project saved them in the F family: numbers without
 trailing zeros (330, 2.5), costs in cents, flags as 1, durations as XML durations
 with format 21, dates as dates; a zero, empty or false value is left out. A
 formula PlanEngine can't calculate leaves its values as they were and gives a
-warning. Definitions made in PlanEngine are not saved yet (there is no editor
-for them).
+warning.
 
 ### 6.13 Fixed-duration work on people's calendars (phase 5)
 

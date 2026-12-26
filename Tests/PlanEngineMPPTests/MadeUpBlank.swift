@@ -134,7 +134,7 @@ enum MadeUpBlank {
         }
         for key in [ProjectKey.criticalSlack, ProjectKey.minutesPerDay, ProjectKey.minutesPerWeek] { settings.set(key, .le32(0), type: 3) }
         for number in [1, 2, 3, 4, 5, 8] { for kind in [0x1_0000, 0x80_0000, 0x100_0000, 0x200_0000] { settings.set(kind + number, .le32(0), type: 3) } }
-        for key in [CustomFieldSettings.formulas, CustomFieldSettings.companions, CustomFieldSettings.shapes] { settings.set(key, [], type: 1) }
+        for key in [CustomFieldSettings.calculations, CustomFieldSettings.companions, CustomFieldSettings.shapes] { settings.set(key, [], type: 1) }
 
         var file = try! CompoundFile(CompoundFile.empty.bytes())
         file.root.children = [folder(MPPFile.project, tables + [stream("Props", settings.bytes())])]

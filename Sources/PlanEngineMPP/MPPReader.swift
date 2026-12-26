@@ -175,13 +175,12 @@ private struct Building {
         codes = OutlineCodeTables(file)
         let names = CustomFieldBlock(file, .tasks).names + CustomFieldBlock(file, .resources).names
         var items = projectSettings(calendars: calendars)
-        items += codes.definitions(names: Dictionary(names.map { ($0.fieldID, $0.alias) }, uniquingKeysWith: { first, _ in first }))
-        if !names.isEmpty {
-            items.append(XMLItem("ExtendedAttributes", children: names.filter { !codes.fields.contains($0.fieldID) }.map { name in
-                XMLItem("ExtendedAttribute", children: [
-                    .leaf("FieldID", name.fieldID), .leaf("FieldName", CustomFieldID.name(name.fieldID) ?? ""), .leaf("Alias", name.alias),
-                ])
-            }))
+        let aliases = Dictionary(names.map { ($0.fieldID, $0.alias) }, uniquingKeysWith: { first, _ in first })
+        items += codes.definitions(names: aliases)
+        let calculations = FieldCalculations(settings[CustomFieldSettings.calculations])?.calculations ?? [:]
+        let defined = Set(aliases.keys).union(calculations.keys).subtracting(codes.fields).sorted()
+        if !defined.isEmpty {
+            items.append(XMLItem("ExtendedAttributes", children: defined.map { MSPDIWriter.definition($0, alias: aliases[$0] ?? "", formula: calculations[$0]?.formula, calculations[$0]?.summaries ?? .none) }))
         }
         items.append(XMLItem("Calendars", children: calendars.map(\.element)))
         items.append(XMLItem("Tasks", children: taskElements()))

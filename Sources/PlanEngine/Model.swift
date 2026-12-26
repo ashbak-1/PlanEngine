@@ -340,6 +340,9 @@ public struct Resource: Identifiable, Hashable, Sendable {
     public var rates: [RateEntry]
     /// Units available by date (SPEC 5.11); empty means `maxUnits` throughout.
     public var availability: [AvailabilityPeriod]
+    /// Values in custom fields by Project field number (SPEC 5.12); formula fields
+    /// are recalculated with the schedule.
+    public var customValues: [Int: CustomValue]
     public var passThrough: [PassThrough]
 
     // Calculated (SPEC 5.6, 5.7)
@@ -372,6 +375,7 @@ public struct Resource: Identifiable, Hashable, Sendable {
         self.accrual = .prorated
         self.rates = []
         self.availability = []
+        self.customValues = [:]
         self.passThrough = []
         self.cost = 0
         self.work = 0

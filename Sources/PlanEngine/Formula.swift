@@ -3,105 +3,6 @@
 
 import Foundation
 
-/// A custom field definition (Project XML `ExtendedAttributes`), with its formula
-/// if it has one (SPEC 5.12).
-public struct CustomField: Hashable, Sendable {
-    public var fieldID: Int
-    public var name: String
-    public var alias: String
-    public var formula: String?
-
-    public init(fieldID: Int, name: String, alias: String = "", formula: String? = nil) {
-        self.fieldID = fieldID
-        self.name = name
-        self.alias = alias
-        self.formula = formula
-    }
-
-    /// The kind of value the field holds, from its name (Number1, Text3, Duration2...).
-    public var kind: CustomFieldKind {
-        for kind in CustomFieldKind.allCases where name.hasPrefix(kind.prefix) { return kind }
-        return .text
-    }
-}
-
-public enum CustomFieldKind: CaseIterable, Sendable {
-    case cost, date, duration, finish, flag, number, start, text, outlineCode
-
-    /// Project's name for the fields of this kind, before their number.
-    public var prefix: String {
-        switch self {
-        case .cost: return "Cost"
-        case .date: return "Date"
-        case .duration: return "Duration"
-        case .finish: return "Finish"
-        case .flag: return "Flag"
-        case .number: return "Number"
-        case .start: return "Start"
-        case .text: return "Text"
-        case .outlineCode: return "Outline"
-        }
-    }
-}
-
-/// Project's numbers for its custom fields (`FieldID` in Project XML).
-public enum CustomFieldID {
-    public static let taskBase = 188_743_680, resourceBase = 205_520_896
-
-    private static let task: [CustomFieldKind: [Int]] = [
-        .text: [51, 54, 57, 60, 63, 66, 67, 68, 69, 70] + Array(317...336),
-        .number: Array(87...91) + Array(302...316),
-        .date: Array(265...274),
-        .flag: Array(72...81) + Array(292...301),
-        .cost: [106, 107, 108] + Array(258...264),
-        .duration: [103, 104, 105] + Array(275...281),
-        .start: [52, 55, 58, 61, 64, 282, 284, 286, 288, 290],
-        .finish: [53, 56, 59, 62, 65, 283, 285, 287, 289, 291],
-        .outlineCode: Array(stride(from: 416, through: 434, by: 2)),
-    ]
-    private static let resource: [CustomFieldKind: [Int]] = [
-        .text: [8, 9, 30, 31, 32, 97, 98, 99, 100, 101] + Array(225...244),
-        .number: Array(112...116) + Array(205...219),
-        .date: Array(173...182),
-        .flag: Array(127...135) + [126] + Array(195...204),
-        .cost: [123, 124, 125] + Array(166...172),
-        .duration: [117, 118, 119] + Array(183...189),
-        .start: Array(102...106) + Array(220...224),
-        .finish: Array(107...111) + Array(190...194),
-        .outlineCode: Array(stride(from: 278, through: 296, by: 2)),
-    ]
-    private static let known: [Int: (kind: CustomFieldKind, number: Int)] = {
-        var out: [Int: (kind: CustomFieldKind, number: Int)] = [:]
-        for (base, fields) in [(taskBase, task), (resourceBase, resource)] {
-            for (kind, ids) in fields { for (index, id) in ids.enumerated() { out[base + id] = (kind, index + 1) } }
-        }
-        return out
-    }()
-
-    /// The fields of one kind, in order: Text1 comes first in `tasks(.text)`.
-    public static func tasks(_ kind: CustomFieldKind) -> [Int] { (task[kind] ?? []).map { taskBase + $0 } }
-    public static func resources(_ kind: CustomFieldKind) -> [Int] { (resource[kind] ?? []).map { resourceBase + $0 } }
-
-    /// The kind and number of a custom field, or nil for another field.
-    public static func field(_ id: Int) -> (kind: CustomFieldKind, number: Int)? { known[id] }
-
-    /// Project's own name for a custom field, such as Text1 or Outline Code2.
-    public static func name(_ id: Int) -> String? {
-        known[id].map { ($0.kind == .outlineCode ? "Outline Code" : $0.kind.prefix) + String($0.number) }
-    }
-}
-
-/// A task's value in a custom field, as Project XML holds it (`ExtendedAttribute`).
-public struct CustomValue: Hashable, Sendable {
-    public var value: String
-    public var durationFormat: Int?
-
-    public init(_ value: String, durationFormat: Int? = nil) {
-        self.value = value
-        self.durationFormat = durationFormat
-    }
-}
-
 /// Project's formula language for custom fields (SPEC 5.12): VBA-style expressions
 /// over task fields, with Project's date functions on the project calendar.
 public enum Formula {
@@ -141,13 +42,6 @@ public enum Formula {
     public struct Failure: Error, CustomStringConvertible {
         public var description: String
     }
-
-    /// The fields a formula can read, by name and by Project's field number (`[MSPJnnn]`
-    /// in saved formulas; the numbers are those Project 16 wrote in the F family).
-    static let fieldNumbers: [Int: String] = [
-        188743694: "Name", 188744967: "Duration", 188743685: "Cost", 188743712: "% Complete",
-        188743702: "Total Slack", 188744965: "Start", 188744966: "Finish", 188743705: "Priority",
-    ]
 
     /// A task field's value for formulas: durations and slack in minutes, money in
     /// currency units, dates as dates.
@@ -235,8 +129,8 @@ public enum Formula {
             case .literal(let v):
                 return v
             case .field(let name):
-                if name.uppercased().hasPrefix("MSPJ"), let number = Int(name.dropFirst(4)) {
-                    guard let known = Formula.fieldNumbers[number] else {
+                if let number = Formula.fieldNumber(name) {
+                    guard let known = FieldNames.name(number) else {
                         throw Failure(description: "field [\(name)] is not supported")
                     }
                     return try Expression.field(known).evaluate(c)
@@ -618,7 +512,7 @@ public enum Formula {
 /// Fills in every formula custom field after scheduling (SPEC 5.12).
 enum FormulaCalculator {
     static func apply(to project: inout Project) {
-        let formulas = project.customFields.filter { ($0.formula ?? "").isEmpty == false }
+        let formulas = project.customFields.filter { ($0.formula ?? "").isEmpty == false && $0.fieldID < CustomFieldID.resourceBase }
         guard !formulas.isEmpty else { return }
         let calendar = ClockFactory(project: project).calendar(nil)
         var warned = Set<Int>()

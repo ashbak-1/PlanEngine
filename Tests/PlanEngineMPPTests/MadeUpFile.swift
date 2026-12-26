@@ -170,6 +170,7 @@ struct MadeUpFile {
         }
         setSetting(CustomFieldSettings.companions, fields.companions.bytes())
         setSetting(CustomFieldSettings.shapes, fields.shapes.bytes())
+        setSetting(CustomFieldSettings.calculations, fields.calculations.bytes())
     }
 
     /// The rows of a file by unique number.

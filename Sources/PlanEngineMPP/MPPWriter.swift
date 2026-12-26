@@ -83,23 +83,34 @@ private struct Before {
 /// What a plan says of its custom fields.
 private struct FieldPlan {
     let names: [Int: String]
+    /// The formula and the roll-up of each field whose values aren't all typed.
+    let calculations: [Int: FieldCalculation]
     /// The lookup lists of outline codes by field, how many levels each has, and its values' numbers in order.
     let lists: [Int: [UInt8]], levels: [[UInt8]: Int], values: [[UInt8]: [Int]]
-    /// Every field that has a name, a list or a value.
+    /// Every field that has a name, a formula, a list or a value.
     let used: Set<Int>
 
     init(_ project: Project, _ codes: OutlineCodeWriter) {
-        var names: [Int: String] = [:]
-        for field in project.customFields where !field.alias.isEmpty { names[field.fieldID] = field.alias }
+        var names: [Int: String] = [:], calculations: [Int: FieldCalculation] = [:]
+        for field in project.customFields where CustomFieldID.field(field.fieldID) != nil {
+            if !field.alias.isEmpty { names[field.fieldID] = field.alias }
+            calculations[field.fieldID] = FieldCalculation(field, in: project)
+        }
         names.merge(codes.aliases) { first, _ in first }
         self.names = names
+        self.calculations = calculations
         lists = codes.lists
         levels = codes.levels
         values = Dictionary(grouping: codes.values, by: \.entry.list).mapValues { $0.map(\.uid) }
-        var used = Set(names.keys).union(codes.lists.keys)
+        var used = Set(names.keys).union(codes.lists.keys).union(calculations.keys)
         for task in project.tasks { used.formUnion(task.customValues.keys) }
-        for resource in project.resources { used.formUnion(resource.passThrough.elements("ExtendedAttribute").compactMap { $0.int("FieldID") }) }
+        for resource in project.resources { used.formUnion(resource.customValues.keys) }
         self.used = used
+    }
+
+    /// Whether the file needs a definition of a field. Project makes none for a resource's field that only has a name.
+    func defines(_ field: Int) -> Bool {
+        calculations[field] != nil || lists[field] != nil || names[field] != nil && (field < CustomFieldID.resourceBase || CustomFieldID.field(field)?.kind == .outlineCode)
     }
 }
 
@@ -773,10 +784,7 @@ private struct Writing {
             out.set(fields.work, bytes: .le((item.string("Work").flatMap(XSDDuration.exactMinutes) ?? 0) * 1000))
             out.set(fields.cost, bytes: .le(item.double("Cost") ?? 0))
         }
-        for item in resource.passThrough.elements("ExtendedAttribute") {
-            guard let field = item.int("FieldID"), let value = item.text("Value") else { continue }
-            custom(&out, field, value)
-        }
+        for (field, value) in resource.customValues { custom(&out, field, value.value) }
         choose(&out, resource.passThrough, base: CustomFieldID.resourceBase)
         return out
     }
@@ -1158,19 +1166,24 @@ private struct Writing {
         var all = fileFields ?? CustomFieldSettings()
         let was = fileFields != nil && isSamePlan ? before?.fields : nil
         if let was {
-            for field in Set(fields.names.keys).union(was.names.keys).union(fields.lists.keys).union(was.lists.keys).sorted() {
+            for field in fields.used.union(was.used).sorted() {
                 let isRenamed = fields.names[field] != was.names[field], isMoved = fields.lists[field] != was.lists[field]
+                let calculation = fields.calculations[field], isRecalculated = calculation != was.calculations[field]
                 if isRenamed { all[field].name(field, fields.names[field]) }
-                if isMoved || isRenamed && fields.names[field] != nil { all.define(field, list: isMoved ? fields.lists[field] : all[field].lists[field]) }
+                if isRecalculated { all.calculations.set(field, calculation) }
+                if isMoved || (isRenamed || isRecalculated) && fields.defines(field) {
+                    all.define(field, list: isMoved ? fields.lists[field] : calculation?.formula == nil ? all[field].lists[field] : nil)
+                }
             }
         } else {
             // Another plan: nothing the file says of the fields it uses is about them.
             for field in fields.used.sorted() {
                 all[field].name(field, fields.names[field])
                 all.remove(field)
-                if fields.names[field] != nil || fields.lists[field] != nil { all.define(field, list: fields.lists[field]) }
+                if fields.defines(field) { all.define(field, list: fields.lists[field]) }
             }
-            if !all.withFormulas.isDisjoint(with: fields.used) { all.removeFormulas() }
+            all.calculations.remove(fields.used)
+            for (field, calculation) in fields.calculations { all.calculations.set(field, calculation) }
         }
         all.shapes.remove(goneLists)
         for (_, list) in fields.lists.sorted(by: { $0.key < $1.key }) where was?.levels[list] != fields.levels[list] { all.shapes.set(list, levels: fields.levels[list] ?? 1) }
@@ -1184,7 +1197,7 @@ private struct Writing {
         settings.set(CustomFieldSettings.companions, all.companions.bytes())
         settings.set(CustomFieldSettings.shapes, all.shapes.bytes())
         // The blank plan's formulas and indicators don't go into a new file.
-        settings.set(CustomFieldSettings.formulas, all.formulas)
+        settings.set(CustomFieldSettings.calculations, all.calculations.bytes())
     }
 
     // MARK: Project
@@ -1268,7 +1281,7 @@ private struct Writing {
         // What the plan hasn't changed is as the file has it, but for when it was saved, what other settings and tables go by, and what is above.
         guard let before else { return }
         let new: Set = [ProjectKey.lastSaved, 0x240_13B1, ProjectKey.calendarName, ProjectKey.calendarGUID, ProjectKey.oldCounters,
-                        CustomFieldSettings.formulas, CustomFieldSettings.companions, CustomFieldSettings.shapes]
+                        CustomFieldSettings.calculations, CustomFieldSettings.companions, CustomFieldSettings.shapes]
         settings = settings.merged(into: file.settings, since: before.settings) { $0 >> 16 != ProjectKey.start >> 16 || new.contains($0) }
     }
 

@@ -328,13 +328,40 @@ The `Props` of the tasks, the resources and the assignments each have a block `0
   and that of the value it starts with at 52. An outline code says 0 for its own list, and 1
   in the assignments' block.
 
+A field of tasks with a name, a formula or a roll-up has an entry among the tasks and one
+among the assignments, for the field that goes with it there, and a pair in `0x24013C5`. Some
+of Project's own files leave out the last two where a field has only a formula. A resource's
+field with a formula or a roll-up has an entry among the resources and one among the
+assignments, but no pair; one with only a name has no entry at all. The assignments' fields
+for the resources' come in the same order as the resources' own: Text1 to Text5 go with
+`0x58` to `0x5C`, those from 97 on with the number four lower, and those from 166 on with the
+one seven lower.
+
 Three settings of the plan go with them:
 
 | Setting | What it has |
 |---|---|
 | `0x24013C5` | Two lists of pairs: a field and the one that goes with it in assignments. The first has fields of Project Server, the second those of tasks |
 | `0x240138C` | For each lookup list: its GUID, how many levels it has, and 12 bytes for each: what may stand there (0 numbers, 1 capital letters, 3 anything, 7 a list of numbers), how much of it, and what separates it from the next. After the levels: whether other values can be typed in (4) or not (5), and in which order they are shown (u16) |
-| `0x2401390` | The formulas and graphical indicators, which PlanEngine doesn't read |
+| `0x2401390` | The formulas, the roll-ups and the graphical indicators |
+
+The last one has its own length (u32), a count, and for each field, in the order of their
+numbers, the field and where its entry begins. An entry has:
+
+- **At 0,** bits (u32): 1 the values are shown as tooltips, 2 as indicators, 4 summary tasks
+  go by the other tasks' indicators and 8 the project by the summary tasks', `10` the field
+  has a formula, `20` and `10000` it has a list, `40` summary tasks roll up the values under
+  them, `80` they use the formula. The four bits from `1000` on are the kind of roll-up,
+  numbered as `RollupType` in XML.
+- **At 4,** all ones.
+- **At 8,** seven places in the entry: four times the end of the formula's part, where the
+  indicators for tasks begin, then where those for summary tasks and for the project begin,
+  and the end of the entry.
+- **At 36,** the formula as text, with a NUL, filled up to eight bytes. Fields are named by
+  their number, as in XML: `[MSPJ188743694]`. Without a formula there is nothing.
+- **The indicators,** row after row: the picture (u32), the test (u32, 1000 more than
+  `CustomFieldIndicatorAdd` has), how many values it takes (u32), and for each its type (u16)
+  and the value. A row for "is any value" ends after a zero in place of the test.
 
 The lists' values are rows of `TBkndOutlCode`: their number (1), level (11) and parent (13),
 their GUID (19) and their list's (25), of what type they are (21: 21 text, 15 a number), the
@@ -463,8 +490,8 @@ one of that version.
   such as one without a name, with its calendar and where it was in the sheet. If its unique
   number is a new resource's now, it gets another.
 - **Custom fields** keep their definitions, formulas and indicators. A new name leaves a
-  field its list. If the file had another plan, with none of the new one's tasks, the fields
-  the plan uses lose all of that; and where one of them has a formula, all formulas go.
+  field its list, and another formula its indicators. If the file had another plan, with none
+  of the new one's tasks, the fields the plan uses are defined anew.
 - **Views** stay as they are, except for what names rows and dates. Entries of rows that are
   gone go too, and the Network Diagram's ranks close up. The Timeline keeps what was done to
   its tasks; one the plan adds goes to Project's own timeline. A file without a Timeline gets
@@ -485,7 +512,7 @@ rows' looks or dates are given to the plan.
 
 ## 6. What is not read or written
 
-- Formulas and graphical indicators of custom fields; the values they gave are read.
+- Graphical indicators of custom fields.
 - Hyperlinks, the pattern of a recurring task, and the names given to baselines.
 - Fields of Project Server, sprints and boards.
 - The dates a task had before levelling. A plan's levelling delays are kept, and which
