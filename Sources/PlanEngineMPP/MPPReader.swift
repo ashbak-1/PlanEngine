@@ -125,18 +125,15 @@ struct MPPFile {
         }
     }
 
-    func table(_ name: String, map key: Int, sizes: ClosedRange<Int>, secondSizes: ClosedRange<Int>) -> RecordTable {
-        RecordTable(map: settings[key], node: container.root.child(MPPFile.project)?.child(name), sizes: sizes, secondSizes: secondSizes)
+    func table(_ name: String, map key: Int) -> RecordTable {
+        RecordTable(map: settings[key], node: container.root.child(MPPFile.project)?.child(name))
     }
 
-    var tasks: RecordTable { table("TBkndTask", map: ProjectKey.taskMap, sizes: 47...47, secondSizes: 92...96) }
-    var resources: RecordTable { table("TBkndRsc", map: ProjectKey.resourceMap, sizes: 37...37, secondSizes: 49...53) }
-    var assignments: RecordTable { table("TBkndAssn", map: ProjectKey.assignmentMap, sizes: 34...34, secondSizes: 51...55) }
-    var links: RecordTable { table("TBkndCons", map: ProjectKey.linkMap, sizes: 10...10, secondSizes: 9...10) }
-    var calendars: RecordTable { table("TBkndCal", map: 131_096, sizes: 10...10, secondSizes: 9...10) }
-
-    /// Project 2010 lays out the records of links and calendars differently from later versions.
-    var isProject2010: Bool { FieldMap(settings[ProjectKey.linkMap])[9]?.offset == 0 }
+    var tasks: RecordTable { table("TBkndTask", map: ProjectKey.taskMap) }
+    var resources: RecordTable { table("TBkndRsc", map: ProjectKey.resourceMap) }
+    var assignments: RecordTable { table("TBkndAssn", map: ProjectKey.assignmentMap) }
+    var links: RecordTable { table("TBkndCons", map: ProjectKey.linkMap) }
+    var calendars: RecordTable { table("TBkndCal", map: ProjectKey.calendarMap) }
 }
 
 /// Puts a file's values into Project XML's elements.
@@ -149,6 +146,8 @@ private struct Building {
     /// The same for tasks nobody is assigned to, by task.
     var unassigned: [Int: WorkSpread] = [:]
     private var taskUIDs: Set<Int> = []
+    /// Tasks under way of which levelling moved what is left.
+    private var leveledRests: Set<Int> = []
     private var codes = OutlineCodeTables()
     /// Each resource's calendar. The calendars say whose they are; some files have resources
     /// naming a calendar that is another's.
@@ -258,7 +257,7 @@ private struct Building {
     }
 
     private mutating func calendars() -> [CalendarRow] {
-        let table = file.calendars, order = file.isProject2010 ? (uid: 0, base: 4, resource: 8) : (uid: 8, base: 0, resource: 4)
+        let table = file.calendars
         var people: [Int: String] = [:]
         for row in resources.rows {
             guard let uid = row.int(ResourceField.uid) else { continue }
@@ -267,17 +266,17 @@ private struct Building {
         var out: [CalendarRow] = []
         var seen = Set<Int>()
         for row in table.rows {
-            guard let uid = row.fixed.0.i32(order.uid), uid > 0, seen.insert(uid).inserted else { continue }
+            guard let uid = row.int(CalendarField.uid), uid > 0, seen.insert(uid).inserted else { continue }
             let own = table.values(of: uid)
-            let base = row.fixed.0.i32(order.base) ?? 0, resource = row.fixed.0.i32(order.resource) ?? 0
+            let base = row.int(CalendarField.base) ?? 0, resource = row.int(CalendarField.resource) ?? 0
             let isBase = base <= 0
             // The calendar Project keeps for work nobody is assigned to.
             if !isBase && resource <= 0 { continue }
             if !isBase, ownCalendars[resource] == nil { ownCalendars[resource] = uid }
-            var name = own[1]?.text() ?? ""
+            var name = own[CalendarField.name]?.text() ?? ""
             if name.isEmpty { name = people[resource] ?? "" }
-            if isBase && name.isEmpty && own[8] == nil { continue }
-            let hours = CalendarHours(own[8], isBase: isBase)
+            if isBase && name.isEmpty && own[CalendarField.hours] == nil { continue }
+            let hours = CalendarHours(own[CalendarField.hours], isBase: isBase)
             out.append(CalendarRow(uid: uid, name: name, isBase: isBase, element: XMLItem("Calendar", children: [
                 .leaf("UID", uid), .leaf("Name", name), .leaf("IsBaseCalendar", isBase), .leaf("BaseCalendarUID", isBase ? -1 : base),
             ] + hours.elements)))
@@ -289,22 +288,18 @@ private struct Building {
 
     private mutating func taskElements() -> [XMLItem] {
         let links = linkElements()
-        let map = tasks.map
-        // Where the file keeps "manually scheduled" depends on the version that saved it.
-        let hasManualField = map[TaskField.manual] != nil
-        let manualBit = map.count == 977 ? 3 : 7
         var out: [XMLItem] = []
         out.reserveCapacity(tasks.rows.count)
         var place: [Int] = []
         for (short, uid, id) in outline() {
             let row = tasks.row(short, uid: uid)
             taskUIDs.insert(uid)
+            if row.flag(TaskField.isRestLeveled) == true { leveledRests.insert(uid) }
             let level = max(uid == 0 ? 0 : 1, row.u16(TaskField.outlineLevel) ?? 1)
             place = Array(place.prefix(level)) + [Int](repeating: 0, count: max(0, level - place.count))
             if level > 0 { place[level - 1] += 1 }
             let number = level == 0 ? "0" : place.map(String.init).joined(separator: ".")
-            let isManual = hasManualField ? row.flag(TaskField.manual) == true : (row.flags.1[8] ?? 0) >> manualBit & 1 == 1
-            out.append(task(row, uid: uid, id: id, number: number, isManual: isManual, links: links[uid] ?? []))
+            out.append(task(row, uid: uid, id: id, number: number, isManual: row.flag(TaskField.manual) == true, links: links[uid] ?? []))
         }
         return out
     }
@@ -457,11 +452,10 @@ private struct Building {
 
     /// The links into each task.
     private func linkElements() -> [Int: [XMLItem]] {
-        let isOld = file.isProject2010
         var out: [Int: [XMLItem]] = [:]
-        for row in file.links.rows where row.fixed.0.count >= 20 {
-            guard let from = row.fixed.0.i32(4), let to = row.fixed.0.i32(8), from > 0, to > 0, let type = row.fixed.0.u16(12),
-                  let units = row.fixed.0.u16(isOld ? 14 : 18), let lag = row.fixed.0.i32(isOld ? 16 : 14) else { continue }
+        for row in file.links.rows {
+            guard let from = row.int(LinkField.from), let to = row.int(LinkField.to), from > 0, to > 0, let type = row.u16(LinkField.type),
+                  let lag = row.int(LinkField.lag), let units = row.u16(LinkField.lagUnits) else { continue }
             out[to, default: []].append(XMLItem("PredecessorLink", children: [
                 .leaf("PredecessorUID", from), .leaf("Type", type), .leaf("LinkLag", lag), .leaf("LagFormat", units),
             ]))
@@ -482,7 +476,7 @@ private struct Building {
 
     private func resource(_ row: RecordTable.Row, uid: Int) -> XMLItem {
         let isWork = row.flag(ResourceField.isWork) ?? true
-        let isCost = !isWork && (row.flag(ResourceField.isCost) ?? ((row.flags.1[8] ?? 0) & 0x10 != 0))
+        let isCost = !isWork && row.flag(ResourceField.isCost) == true
         // Rate table A when its rates never change: what the resource's own rate is.
         let rate = isCost ? [] : row.own[ResourceField.rateTables].map { RateTables.rates($0, table: 0) } ?? []
         func own(_ name: String) -> Double? { rate.count == 1 ? rate[0].children.first { $0.name == name }.flatMap { Double($0.text) } : nil }
@@ -542,7 +536,8 @@ private struct Building {
             let row = assignments.row(short, uid: uid)
             let resource = row.int(AssignmentField.resource) ?? -65535
             let contour = row.u16(AssignmentField.contour) ?? 0
-            if let spread = WorkSpreadBytes.read(row), contour > 7 || spread.hasStops || (contour == 0 && resource > 0 && spread.isUneven) {
+            if var spread = WorkSpreadBytes.read(row), contour > 7 || spread.hasStops || (contour == 0 && resource > 0 && spread.isUneven) {
+                spread.isRestLeveled = leveledRests.contains(task)
                 if resource > 0 { spreads[uid] = spread } else { unassigned[task] = spread }
             }
             guard resource > 0 else { continue }

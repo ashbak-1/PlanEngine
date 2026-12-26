@@ -123,6 +123,24 @@ final class Run3LevelTests: XCTestCase {
         XCTAssertEqual(p.t(a).start, at(26, 8))
     }
 
+    /// H-407 Task 19, H-542 Tasks 1 and 2: such a plan starts with the task levelling moved furthest, and what is as soon as possible
+    /// starts then as well.
+    func testFromTheFinishThePlansStartFollowsLevelling() {
+        var a = 0, notes = 0
+        var p = plan { p in
+            a = p.add("A", 2); let b = p.add("B", 2); notes = p.add("Notes", 1)
+            p.scheduleFromStart = false
+            p.finishDate = at(27, 17)
+            let pat = p.addResource(name: "Pat")
+            for uid in [a, b] { p.assign(resource: pat, to: uid); p.edit(uid) { $0.constraint = Constraint(.asLateAsPossible) } }
+        }
+        XCTAssertEqual([p.startDate, p.t(notes).start], [at(26, 8), at(26, 8)])
+        p.levelResources(standard)
+        XCTAssertEqual([p.startDate, p.t(a).start, p.t(notes).start], [at(24, 8), at(24, 8), at(24, 8)])
+        p.clearLeveling()
+        XCTAssertEqual([p.startDate, p.t(notes).start], [at(26, 8), at(26, 8)])
+    }
+
     /// PL-17 Ben: by ID a task under way gives way on its first day, and holds its place from the next.
     func testByIDWhatBeganEarlierGoesOn() {
         var a = 0, b = 0
@@ -147,7 +165,7 @@ final class Run3LevelTests: XCTestCase {
         XCTAssertEqual(p.t(a).start, at(3, 8))
         XCTAssertEqual(p.t(b).start, at(2, 8))
         XCTAssertEqual(p.t(b).levelingDelay.minutes, 0)
-        XCTAssertEqual(p.t(b).splits, [TaskSplit(offset: 600, length: 840)])
+        XCTAssertEqual(p.t(b).splits, [TaskSplit(offset: 600, length: 840, levelingLength: 840)])
     }
 
     /// PL-12: with splitting on, a task at work before the clash stops there; one that clashes at its start waits.
@@ -161,7 +179,7 @@ final class Run3LevelTests: XCTestCase {
         var p = before
         p.levelResources(LevelingOptions(order: .standard, splitsTasks: true))
         XCTAssertEqual(p.t(b).start, at(2, 8))
-        XCTAssertEqual(p.t(b).splits, [TaskSplit(offset: 960, length: 960)])
+        XCTAssertEqual(p.t(b).splits, [TaskSplit(offset: 960, length: 960, levelingLength: 960)])
         XCTAssertEqual(p.t(b).finish, at(10, 17))
         p = before
         p.levelResources(standard)

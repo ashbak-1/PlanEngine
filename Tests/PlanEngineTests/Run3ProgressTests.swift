@@ -91,6 +91,40 @@ final class Run3ProgressTests: XCTestCase {
         }
     }
 
+    /// G-009, H-108 Task 17: those on it wait too, until its links let it go on. A link to its finish only makes it longer, and they
+    /// go straight on (G-007, H-214 Task 4), as they do where it has a Finish No Later Than date (H-697 Task 23, H-761 Task 32).
+    func testThePeopleOnAFixedDurationWaitWithIt() {
+        for (link, date, resume) in [(LinkType.finishToStart, nil, at(12, 8)), (.finishToFinish, nil, at(11, 8)), (.finishToStart, at(20, 17), at(11, 8))] {
+            var survey = 0, build = 0, errand = 0
+            var p = plan { p in
+                survey = p.add("Survey", 5)
+                build = p.add("Build", 4, after: [survey], type: link)
+                p.edit(build) { $0.type = .fixedDuration; $0.constraint = Constraint(.startNoEarlierThan, date: at(9, 8)) }
+            }
+            let ann = p.addResource(name: "Ann")
+            p.assign(resource: ann, to: build)
+            p.setPercentComplete(build, 50)
+            if let date { p.edit(build) { $0.constraint = Constraint(.finishNoLaterThan, date: date) } }
+            setDays(link == .finishToFinish ? 10 : 8, survey, &p)
+            XCTAssertEqual(p.t(build).finish, at(13, 17))
+            XCTAssertEqual(p.t(build).duration.minutes, 5 * 480)
+            XCTAssertEqual(p.assignments[0].work, 4 * 480)
+            let progress = WorkProgress.of(p).assignments[p.assignments[0].uid]!
+            XCTAssertEqual(progress.stop, at(10, 17))
+            XCTAssertEqual(progress.resume, resume, "\(link)")
+            XCTAssertEqual(progress.spread.left, [WorkSpread.Step(minutes: 960, work: 960)], "the wait is no step of its own")
+            XCTAssertEqual(p.assignments[0].finish, resume.adding(days: 1).adding(minutes: 540))
+            // Levelling knows she is free on the 11th while she waits (H-604 Task 10).
+            errand = p.add("Errand", 1)
+            p.edit(errand) { $0.priority = 100; $0.constraint = Constraint(.startNoEarlierThan, date: at(11, 8)) }
+            p.assign(resource: ann, to: errand)
+            p.reschedule()
+            p.levelResources()
+            XCTAssertEqual(p.t(errand).start, resume == at(12, 8) ? at(11, 8) : at(13, 8))
+            XCTAssertEqual(p.t(build).finish, at(13, 17))
+        }
+    }
+
     /// H-009 Task 30, H-017 Tasks 6 and 12, H-021 Task 11: moved over someone's leave, a fixed-duration
     /// task keeps the work its people had and lasts until they have done it.
     func testAFixedDurationTaskThatMovesKeepsItsWork() {
@@ -267,6 +301,31 @@ final class Run3ProgressTests: XCTestCase {
         p.assign(resource: ann, to: build)
         p.setPercentComplete(build, 25)
         return (p, survey, build)
+    }
+
+    /// H-031 Tasks 33 to 35 with progress: Pour, as late as possible, then Check, which has a date, a day before Build may go on. Build is under
+    /// way, so Check has until its progress point. If it had until the plan's finish, Pour would go later, Build would wait
+    /// longer, and with that the plan would finish later and Pour could go later still, each time it is scheduled.
+    func testATaskAsLateAsPossibleLeavesTimeForWhatIsUnderWay() {
+        var pour = 0, check = 0, build = 0
+        var p = plan { p in
+            pour = p.add("Pour", 2); check = p.add("Check", 1, after: [pour]); build = p.add("Build", 10)
+            p.edit(pour) { $0.constraint = Constraint(.asLateAsPossible) }
+            p.edit(check) { $0.constraint = Constraint(.finishNoEarlierThan, date: at(3, 17)) }
+            p.edit(build) {
+                $0.type = .fixedDuration
+                $0.actualStart = at(2, 8)
+                $0.percentComplete = 40
+                $0.predecessors = [Dependency(predecessorUID: check, type: .startToStart, lag: PlanDuration(minutes: 480, unit: .days))]
+            }
+        }
+        for _ in 0..<3 {
+            XCTAssertEqual([p.t(pour).start, p.t(pour).finish], [at(3, 8), at(4, 17)])
+            XCTAssertEqual([p.t(check).start, p.t(check).finish], [at(5, 8), at(5, 17)])
+            XCTAssertEqual([p.t(build).finish, p.finishDate], [at(13, 17), at(13, 17)])
+            XCTAssertEqual(p.t(build).duration.minutes, 10 * 480)
+            p.reschedule()
+        }
     }
 
     /// PP-09 and PP-10: two people, one of them on leave until after the progress point.

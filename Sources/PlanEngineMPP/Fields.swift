@@ -19,8 +19,14 @@ enum TaskField {
     static let levelingCanSplit = 252, levelAssignments = 253, preleveledStart = 369, preleveledFinish = 370
     static let estimated = 396, calendar = 401, ignoresResourceCalendar = 399, deadline = 437
     static let physicalPercentComplete = 1119, earnedValueMethod = 1122, guid = 1143, parentGUID = 1151
-    static let manualStart = 1283, manualFinish = 1284, manualDuration = 1288, manualDurationUnits = 1289
-    static let active = 1332, manual = 1408
+    /// What levelling did: moved or stopped the task, and moved what is left of it.
+    static let isLeveled = 378, isRestLeveled = 388
+    /// What is left goes on at a date of its own, not as soon as it can.
+    static let resumesByDate = 382
+    static let hasStops = 456, hasNoStops = 386
+    static let active = 1279, manual = 1280, manualStart = 1283, manualFinish = 1284, manualDuration = 1288, manualDurationUnits = 1289
+    /// On in every task a current version of Project saves; what they say isn't known. Versions before 365 don't have the last one.
+    static let alwaysOn = [210, 453, 479, 1408]
 
     private static func custom(_ kind: CustomFieldKind) -> [Int] { CustomFieldID.tasks(kind).map { $0 - CustomFieldID.taskBase } }
     static let texts = custom(.text), numbers = custom(.number), dates = custom(.date), flags = custom(.flag), costs = custom(.cost)
@@ -35,9 +41,11 @@ enum TaskField {
 
 enum ResourceField {
     static let id = 0, name = 1, initials = 2, group = 3, maxUnits = 4, standardRate = 6, overtimeRate = 7, code = 10
-    static let actualCost = 11, cost = 12, work = 13, costPerUse = 18, accrueAt = 19, notes = 20, uid = 27, email = 35
-    static let calendar = 56, rateTables = 61, canLevel = 163, kind = 272, availability = 276, isWork = 298, materialLabel = 299
-    static let guid = 728, calendarGUID = 729, position = 730, created = 726, bookingType = 699, isCost = 843
+    static let actualCost = 11, cost = 12, work = 13, costPerUse = 18, accrueAt = 19, remainingCost = 21, notes = 20, uid = 27, email = 35
+    static let calendar = 56, rateTables = 61, canLevel = 163, availability = 276, isWork = 298, materialLabel = 299
+    static let guid = 728, calendarGUID = 729, position = 730, created = 726, bookingType = 699, isCost = 735
+    /// On in the blank plan. Most resources typed into Project have the first and most of those from XML the second; what they say isn't known.
+    static let alwaysOn = [316, 736]
 
     private static func custom(_ kind: CustomFieldKind) -> [Int] { CustomFieldID.resources(kind).map { $0 - CustomFieldID.resourceBase } }
     static let texts = custom(.text), numbers = custom(.number), dates = custom(.date), flags = custom(.flag), costs = custom(.cost)
@@ -54,7 +62,23 @@ enum AssignmentField {
     static let cost = 26, actualCost = 28, remainingCost = 29, contour = 39, percentWorkComplete = 43, remainingSpread = 49
     static let actualSpread = 50, workingWindows = 87, rateTable = 80, levelingDelay = 145, stop = 264, notes = 71
     static let created = 634, guid = 636, taskGUID = 637, resourceGUID = 638
+    /// Both say whether levelling stops it.
+    static let levelingStops = [258, 265]
+    /// On in every assignment a current version of Project saves; what they say isn't known.
+    static let alwaysOn = [83, 84, 269, 280, 643, 664]
+    /// Both say whether it is an amount of money.
+    static let isCost = [644, 651]
 
     static let baselines: [(start: Int, finish: Int, work: Int, cost: Int)] = [(146, 147, 16, 32)]
         + (0..<10).map { (295 + 9 * $0, 296 + 9 * $0, 289 + 9 * $0, 290 + 9 * $0) }
+}
+
+/// Links and calendars have their fields numbered too, though Microsoft publishes neither.
+enum LinkField {
+    static let uid = 0, from = 2, to = 5, type = 7, lag = 9, lagUnits = 10, guid = 21, fromGUID = 22, toGUID = 23
+}
+
+enum CalendarField {
+    static let isBase = 0, name = 1, base = 6, resource = 7, hours = 8, uid = 9
+    static let guid = 27, resourceGUID = 28, baseGUID = 29, isBuiltIn = 34
 }

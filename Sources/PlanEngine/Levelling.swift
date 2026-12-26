@@ -26,12 +26,15 @@ public struct LevelingOptions: Hashable, Sendable {
     public var people: Set<Int>?
     /// Move manually scheduled tasks as well.
     public var movesManualTasks: Bool
-    /// Start by clearing the levelling delays there are on the tasks of the people to level. Without this a task that
-    /// moves gets its new delay on top of the one it has.
+    /// Start by clearing the levelling delays there are on the tasks of the people to level, and the stops levelling
+    /// made. Without this a task that moves gets its new delay on top of the one it has.
     public var clearsDelays: Bool
+    /// Stop a fixed duration under way where what is left of it moves, so that clearing levelling can take that back.
+    /// Project lets the duration take in the wait instead, and it stays that long.
+    public var stopsFixedDurations: Bool
 
     public init(order: Order = .priorityStandard, onlyWithinSlack: Bool = false, individualAssignments: Bool = false, splitsTasks: Bool = false,
-                people: Set<Int>? = nil, movesManualTasks: Bool = true, clearsDelays: Bool = true) {
+                people: Set<Int>? = nil, movesManualTasks: Bool = true, clearsDelays: Bool = true, stopsFixedDurations: Bool = false) {
         self.order = order
         self.onlyWithinSlack = onlyWithinSlack
         self.individualAssignments = individualAssignments
@@ -39,6 +42,7 @@ public struct LevelingOptions: Hashable, Sendable {
         self.people = people
         self.movesManualTasks = movesManualTasks
         self.clearsDelays = clearsDelays
+        self.stopsFixedDurations = stopsFixedDurations
     }
 
     /// Whether the plan is levelled for a resource: a person asked for, whose *Can Level* is on.
@@ -72,30 +76,18 @@ public struct LevelingReport: Hashable, Sendable {
 }
 
 extension Project {
-    /// Sets every levelling delay back to 0 and reschedules.
-    public mutating func clearLeveling() {
-        clearLevelingDelays()
-        reschedule()
-    }
-
-    /// Clears the delays of every task, or of those that have work for some of these people.
-    private mutating func clearLevelingDelays(of people: Set<Int>? = nil) {
-        let theirs = people.map { people in Set(assignments.lazy.filter { people.contains($0.resourceUID) }.map(\.taskUID)) }
-        for index in tasks.indices where theirs.map({ $0.contains(tasks[index].uid) }) ?? true {
-            // Levelling moved a manually scheduled task's own start.
-            if tasks[index].isManual, tasks[index].levelingDelay.minutes > 0, let start = tasks[index].manualStart {
-                tasks[index].manualStart = start.adding(minutes: -tasks[index].levelingDelay.minutes)
-                tasks[index].manualFinish = tasks[index].manualFinish.map { $0.adding(minutes: -tasks[index].levelingDelay.minutes) }
-            }
-            tasks[index].levelingDelay = PlanDuration(minutes: 0, unit: .days, isElapsed: true)
-        }
-        for index in assignments.indices where theirs.map({ $0.contains(assignments[index].taskUID) }) ?? true { assignments[index].levelingDelay = 0 }
+    /// Takes levelling out of the plan, or out of the tasks with these UIDs, and reschedules: their levelling delays go
+    /// back to 0, and the stops levelling made go. Stops made by hand stay, and so do those that work has already got past.
+    /// - Parameter reschedules: Off when the dates are worked out later, with other changes.
+    public mutating func clearLeveling(of uids: Set<Int>? = nil, reschedules: Bool = true) {
+        clearLevelingDelays { uids?.contains($0) ?? true }
+        if reschedules { reschedule() }
     }
 
     /// Delays tasks so no work resource has more work on a day than it can do (SPEC 7.1).
     @discardableResult
     public mutating func levelResources(_ options: LevelingOptions = LevelingOptions()) -> LevelingReport {
-        if options.clearsDelays { clearLevelingDelays(of: options.people) }
+        if options.clearsDelays { clearLevelingDelays(of: options.people) } else { keepRests() }
         let first = Scheduler.scheduled(&self)
         guard scheduleFromStart else {
             guard !options.individualAssignments else {
@@ -116,6 +108,7 @@ extension Project {
             let result = run.finish()
             result.apply(to: &self)
             Scheduler.schedule(&self, justStarted: nil, isLevelled: true)
+            if !options.stopsFixedDurations { takeWaitsIntoDurations() }
             return result.report
         }
         var run = AssignmentLevellingRun(project: self, options: options)
@@ -478,8 +471,8 @@ struct LevellingRun: ~Copyable {
         guard let actual = schedule.facts[task].actualStart, let row = rowsOf[task].first else { return nil }
         let clock = schedule.taskClock[task]
         if let underWay = clock.underWay { return clock.resume(after: clock.progress(from: actual, done: underWay.done), stop: underWay.stop) }
-        let own = pace(row)
-        return own.nextWorkingStart(own.addWorking(own.nextWorkingStart(actual), schedule.reached(task)))
+        let own = pace(row), rest = own.nextWorkingStart(own.addWorking(own.nextWorkingStart(actual), schedule.reached(task)))
+        return max(rest, schedule.goesOn[task].map(own.nextWorkingStart) ?? rest)
     }
 
     /// The time a task's stops are counted in: a manually scheduled task's own, not its person's.
@@ -724,6 +717,10 @@ struct LevellingRun: ~Copyable {
             if isFixedDuration {
                 let end = clock.previousWorkingEnd(schedule.earlyFinish[task])
                 booking.finish = max(booking.start, keepsWork[row] ? min(end, booking.finish) : end)
+                if let next = schedule.goesOn[task], let reached = doneEnd(task), reached > booking.start {
+                    // Nobody is on it while what is left waits for its links (H-604 Task 10).
+                    splits = [TaskSplit(offset: clock.workingMinutes(from: booking.start, to: reached), length: clock.workingMinutes(from: reached, to: next))]
+                }
             }
         }
         booking.profile = project.assignments[row].isFlat && splits.isEmpty ? nil
@@ -748,7 +745,7 @@ struct LevellingRun: ~Copyable {
             for (task, minutes) in grown { project.tasks[task].duration.minutes = minutes }
             for (task, delay, splits, start, finish) in moved {
                 project.tasks[task].levelingDelay = delay
-                project.tasks[task].splits = splits
+                project.tasks[task].setLevelledStops(splits)
                 guard project.tasks[task].isManual else { continue }
                 project.tasks[task].manualStart = start
                 project.tasks[task].manualFinish = finish
@@ -775,6 +772,7 @@ extension SchedulingRun {
         let isApart = taskClock[task].stopsApart
         facts[task].span = length + splits.reduce(0) { $0 + ($1.offset < length || isApart ? $1.length : 0) }
         stretched[task] = 0
+        goesOn[task] = nil
         stops[task] = nil
         taskClock[task].gaps = facts[task].span - length
         taskClock[task].setStops(splits, from: earlyStart[task])

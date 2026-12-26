@@ -60,7 +60,8 @@ struct PropertyStream {
 
 /// The settings PlanEngine reads and writes, by their number in the project's `Props`.
 enum ProjectKey {
-    static let taskMap = 131_092, resourceMap = 131_093, linkMap = 131_094, assignmentMap = 131_095
+    static let taskMap = 131_092, resourceMap = 131_093, calendarMap = 131_094, assignmentMap = 131_095, linkMap = 131_096
+    static let outlineCodeMap = 131_097
     static let guid = 0x240_0029
     static let start = 0x240_0002, finish = 0x240_0003, scheduleFromStart = 0x240_0004, created = 0x240_0006, lastSaved = 0x240_0007
     static let title = 0x240_0008, calendarName = 0x240_000E, currencySymbol = 0x240_0010, currencyPosition = 0x240_0011

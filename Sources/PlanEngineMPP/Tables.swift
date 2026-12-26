@@ -251,7 +251,9 @@ enum RateTables {
 enum WorkSpreadBytes {
     static func read(_ row: RecordTable.Row) -> WorkSpread? {
         let done = row.own[AssignmentField.actualSpread].map { steps($0, length: 20) } ?? []
-        let left = row.own[AssignmentField.remainingSpread].map { steps($0, length: 28) } ?? []
+        var left = row.own[AssignmentField.remainingSpread].map { steps($0, length: 28) } ?? []
+        // Someone who is done before the others stops until those are, which says nothing (twice H-086 Task 14).
+        while left.count > 1, left.last?.work == 0 { left.removeLast() }
         guard done.count + left.count > 1 else { return nil }
         return WorkSpread(done: done, left: left, resumes: done.isEmpty ? nil : row.date(AssignmentField.resume))
     }
@@ -265,12 +267,13 @@ enum WorkSpreadBytes {
         if count == 0 { return time > 0 && all > 0 ? [WorkSpread.Step(minutes: time, work: all / 1000)] : [] }
         var out: [WorkSpread.Step] = []
         var work = 0.0, reached = 0.0
-        for index in 0..<(count + 1) {
+        // What comes after the steps it counts was left there by an earlier save.
+        for index in 0..<count {
             let part = bytes.part(start + index * length, length)
             guard part.count == length, let end = part.u32(length - 4).map({ Double($0) / 80 }), let sum = part.double(0), end > reached else { break }
-            // A step with no rate is a stop.
+            // A step with no rate is a stop. What is left says which of them levelling made.
             let isStop = part.double(8) ?? 0 == 0
-            out.append(WorkSpread.Step(minutes: end - reached, work: isStop ? 0 : max(0, sum - work) / 1000))
+            out.append(WorkSpread.Step(minutes: end - reached, work: isStop ? 0 : max(0, sum - work) / 1000, isLeveling: isStop && length == 28 && part.u32(20) == 1))
             reached = end
             if !isStop { work = sum }
         }
@@ -313,8 +316,8 @@ extension WorkSpreadBytes {
     static func left(_ spread: WorkSpread, units: Double) -> [UInt8] {
         let steps = spread.left, all = thousandths(steps.reduce(0) { $0 + $1.work }), minutes = steps.reduce(0) { $0 + $1.minutes }
         func rate(_ step: WorkSpread.Step) -> Double { pace(step) * 160_000 }
-        func entry(_ work: Double, _ rate: Double, _ minutes: Double, isStop: Bool = false) -> [UInt8] {
-            .joined(.le(work), .le(rate), .le32(0), .le32(isStop ? 1 : 0), time(minutes))
+        func entry(_ work: Double, _ rate: Double, _ minutes: Double, isLeveling: Bool = false) -> [UInt8] {
+            .joined(.le(work), .le(rate), .le32(0), .le32(isLeveling ? 1 : 0), time(minutes))
         }
         // A milestone has its units and no time.
         let isEmpty = steps.isEmpty && spread.done.isEmpty
@@ -335,7 +338,7 @@ extension WorkSpreadBytes {
         for step in steps {
             work += step.work
             reached += step.minutes
-            last = entry(thousandths(work), rate(step), reached, isStop: step.work == 0)
+            last = entry(thousandths(work), rate(step), reached, isLeveling: step.isLeveling)
             out += last
         }
         return spread.done.isEmpty ? out : out + last
@@ -528,8 +531,9 @@ struct OutlineCodeTables {
         lists.merge(CustomFieldNames(file, table: "TBkndRsc").lists) { first, _ in first }
         guard let node = file.container.root.child(MPPFile.project)?.child("TBkndOutlCode") else { return }
         func stream(_ name: String) -> Bytes { Bytes(node.child(name)?.data ?? []) }
-        let first = RecordTable.records(flags: stream("FixedMeta"), data: stream("FixedData"), sizes: 10...10)
-        let second = RecordTable.records(flags: stream("Fixed2Meta"), data: stream("Fixed2Data"), sizes: 9...10)
+        let lengths = FieldMap(file.settings[ProjectKey.outlineCodeMap]).flagLengths
+        let first = RecordTable.records(flags: stream("FixedMeta"), data: stream("FixedData"), length: lengths.0)
+        let second = RecordTable.records(flags: stream("Fixed2Meta"), data: stream("Fixed2Data"), length: lengths.1)
         let own = RecordTable.own(index: stream("VarMeta"), data: stream("Var2Data"))
         for (index, record) in first.enumerated() where index < second.count {
             guard (record.flags.u32(0) ?? 0) & 2 == 0, record.data.count >= 14, second[index].data.count >= 34,
@@ -593,7 +597,7 @@ struct ViewStorage {
         if let node = views.child(ViewStorage.tableName) {
             func stream(_ name: String) -> Bytes { Bytes(node.child(name)?.data ?? []) }
             let own = RecordTable.own(index: stream("VarMeta"), data: stream("Var2Data"))
-            for record in RecordTable.records(flags: stream("FixedMeta"), data: stream("FixedData"), sizes: 10...10) {
+            for record in RecordTable.records(flags: stream("FixedMeta"), data: stream("FixedData"), length: 10) {
                 guard (record.flags.u32(0) ?? 0) & 2 == 0, record.data.count > 100, let uid = record.data.u32(0),
                       let bytes = own[uid]?[ViewStorage.columnsField], let table = ViewStorage.table(bytes, name: record.data.text(4)) else { continue }
                 tables.append(table)

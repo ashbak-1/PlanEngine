@@ -563,10 +563,14 @@ public struct WorkShape: Hashable, Sendable {
 public struct TaskSplit: Hashable, Sendable {
     public var offset: Int
     public var length: Int
+    /// How much of `length` levelling made, which is the last of it (SPEC 7.1). Clearing levelling,
+    /// or levelling again, takes only this away. Project XML has no place for it; an `.mpp` file has.
+    public var levelingLength: Int
 
-    public init(offset: Int, length: Int) {
+    public init(offset: Int, length: Int, levelingLength: Int = 0) {
         self.offset = offset
         self.length = length
+        self.levelingLength = levelingLength
     }
 }
 
@@ -576,7 +580,7 @@ public struct Assignment: Identifiable, Hashable, Sendable {
     public var resourceUID: Int
     /// 1.0 is 100%.
     public var units: Double
-    /// Minutes of work.
+    /// Minutes of work. A material's is its quantity, an hour for each unit (SPEC 5.6).
     public var work: Int
     /// The amount, for a cost resource (SPEC 5.6).
     public var costAmount: Double

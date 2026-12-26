@@ -111,17 +111,22 @@ extension Project {
         tasks[index].manualFinish = tasks[index].finish
     }
 
-    /// Sets a task's duration and keeps its assignments in step (SPEC 5.5).
-    public mutating func setDuration(_ uid: Int, _ duration: PlanDuration) {
-        guard let index = taskIndex(uid: uid) else { return }
+    /// Sets a task's duration and keeps its assignments in step (SPEC 5.5). To change several tasks and
+    /// schedule once, pass `reschedules: false` and reschedule afterwards.
+    public mutating func setDuration(_ uid: Int, _ duration: PlanDuration, reschedules: Bool = true) {
+        if changeDuration(uid, duration), reschedules { reschedule() }
+    }
+
+    /// Returns false when there is nothing to change.
+    private mutating func changeDuration(_ uid: Int, _ duration: PlanDuration) -> Bool {
+        guard let index = taskIndex(uid: uid) else { return false }
         if tasks[index].isSummary {
             // A manually scheduled summary's is the time between the dates it was given (PM-02, PM-05, PM-10
             // to PM-12); any other's comes from its subtasks.
-            guard tasks[index].isManual, let start = tasks[index].manualStart else { return }
+            guard tasks[index].isManual, let start = tasks[index].manualStart else { return false }
             let clocks = ClockFactory(project: self)
             tasks[index].manualFinish = (duration.isElapsed ? clocks.elapsed : clocks.base(tasks[index])).addWorking(start, max(0, duration.minutes))
-            reschedule()
-            return
+            return true
         }
         var length = duration
         length.minutes = max(0, length.minutes)
@@ -130,8 +135,7 @@ extension Project {
         if length.minutes == previous {
             // Nothing to spread over the assignments (R-014: 12 days, as it already was).
             tasks[index].duration = length
-            reschedule()
-            return
+            return true
         }
         let before = tasks[index]
         tasks[index].duration = length
@@ -201,36 +205,48 @@ extension Project {
                 forgetDates(ofAssignment: row)
             }
         }
-        reschedule()
+        return true
     }
 
     /// Sets % complete and the actual dates that go with it (SPEC 6.5).
     /// Returns false, changing nothing, for a summary or an inactive task: Microsoft
     /// Project refuses progress on an inactive task (SPEC 6.12).
     @discardableResult
-    public mutating func setPercentComplete(_ uid: Int, _ percent: Int) -> Bool {
-        guard let index = taskIndex(uid: uid), !tasks[index].isSummary, tasks[index].isActive else { return false }
-        let isStart = tasks[index].percentComplete == 0 && tasks[index].actualStart == nil
-        var value = min(100, max(0, percent))
-        switch workDone(on: tasks[index], percent: value) {
-        case .all: value = 100
-        case .none: value = 0
-        case .some: break
-        }
-        tasks[index].percentComplete = value
-        if value == 0 {
-            tasks[index].actualStart = nil
-            tasks[index].actualFinish = nil
-        } else {
-            if tasks[index].actualStart == nil { tasks[index].actualStart = tasks[index].start }
-            if value == 100 {
-                if tasks[index].actualFinish == nil { tasks[index].actualFinish = tasks[index].finish }
-            } else {
-                tasks[index].actualFinish = nil
+    public mutating func setPercentComplete(_ uid: Int, _ percent: Int) -> Bool { !setPercentComplete([uid: percent]).isEmpty }
+
+    /// The same for several tasks, by their UIDs, rescheduling once. Returns the UIDs of those that took it.
+    @discardableResult
+    public mutating func setPercentComplete(_ percents: [Int: Int]) -> Set<Int> {
+        var taken: Set<Int> = [], started: [Int] = []
+        let clocks = ClockFactory(project: self)
+        let people = Dictionary(grouping: assignments.filter { percents[$0.taskUID] != nil }, by: \.taskUID)
+        for index in tasks.indices where !tasks[index].isSummary && tasks[index].isActive {
+            guard let percent = percents[tasks[index].uid] else { continue }
+            let isStart = tasks[index].percentComplete == 0 && tasks[index].actualStart == nil
+            var value = min(100, max(0, percent))
+            switch Self.workDone(on: tasks[index], by: people[tasks[index].uid] ?? [], percent: value, clocks: clocks) {
+            case .all: value = 100
+            case .none: value = 0
+            case .some: break
             }
+            tasks[index].percentComplete = value
+            if value == 0 {
+                tasks[index].actualStart = nil
+                tasks[index].actualFinish = nil
+            } else {
+                if tasks[index].actualStart == nil { tasks[index].actualStart = tasks[index].start }
+                if value == 100 {
+                    if tasks[index].actualFinish == nil { tasks[index].actualFinish = tasks[index].finish }
+                } else {
+                    tasks[index].actualFinish = nil
+                }
+            }
+            taken.insert(tasks[index].uid)
+            if isStart && (1..<100).contains(value) { started.append(tasks[index].uid) }
         }
-        if isStart && (1..<100).contains(value) { Scheduler.schedule(&self, justStarted: uid) } else { reschedule() }
-        return true
+        guard !taken.isEmpty else { return [] }
+        if started.count == 1 { Scheduler.schedule(&self, justStarted: started[0]) } else { reschedule() }
+        return taken
     }
 
     private enum WorkDone { case none, some, all }
@@ -238,11 +254,11 @@ extension Project {
     /// How much of its people's work this percentage of a fixed-duration task reaches. Past the last of it the task is
     /// finished (DF-16, H-095 Task 14). Before the first of it, or when nobody has any time for it, nothing is done
     /// and it stays at 0% (H-196 Task 15, H-216 Task 4; H-059 Task 19, H-294 Task 11).
-    private func workDone(on task: PlanTask, percent: Int) -> WorkDone {
+    private static func workDone(on task: PlanTask, by people: [Assignment], percent: Int, clocks: ClockFactory) -> WorkDone {
         guard task.type == .fixedDuration, !task.isManual, (1..<100).contains(percent), task.finish > task.start else { return .some }
         var first: WallTime?, last: WallTime?, hasPeople = false
-        for assignment in assignments where assignment.taskUID == task.uid && assignment.units > 0 {
-            guard resource(uid: assignment.resourceUID)?.type == .work else { continue }
+        for assignment in people where assignment.units > 0 {
+            guard clocks.resource(assignment.resourceUID)?.type == .work else { continue }
             hasPeople = true
             guard assignment.work > 0 else { continue }
             first = min(first ?? assignment.start, assignment.start)
@@ -250,7 +266,6 @@ extension Project {
         }
         guard hasPeople else { return .some }
         guard let first, let last else { return .none }
-        let clocks = ClockFactory(project: self)
         let done = Int(rounding: Double(task.duration.minutes) * Double(percent) / 100)
         let reached = (task.duration.isElapsed ? clocks.elapsed : clocks.base(task)).addWorking(task.start, done)
         if last > task.start, last < task.finish, reached >= last { return .all }
@@ -461,6 +476,7 @@ extension Project {
               !assignments.contains(where: { $0.taskUID == taskUID && $0.resourceUID == resourceUID })
         else { return nil }
         let uid = nextAssignmentUID
+        // A material's quantity is filled in when the plan is scheduled.
         let work = resource.type == .work ? Int(rounding: units * Double(task.duration.minutes)) : 0
         let shared = resource.type == .work && sharesWork(task) && workAssignments(of: taskUID).contains { assignments[$0].work > 0 }
         assignments.append(Assignment(uid: uid, taskUID: taskUID, resourceUID: resourceUID, units: units, work: work))
@@ -565,15 +581,21 @@ extension Project {
             shift += split.length
         }
         guard offset > 0, offset < task.duration.minutes else { return }
-        tasks[index].splits.append(TaskSplit(offset: offset, length: length))
-        reschedule()
+        setSplits([uid: task.splits + [TaskSplit(offset: offset, length: length)]])
     }
 
     /// Joins a split task up again.
-    public mutating func removeSplits(_ uid: Int) {
-        guard let index = taskIndex(uid: uid) else { return }
-        tasks[index].splits = []
-        reschedule()
+    public mutating func removeSplits(_ uid: Int) { setSplits([uid: []]) }
+
+    /// Gives tasks these stops in place of the ones they have, by the tasks' UIDs, and reschedules.
+    /// - Parameter reschedules: Off when the dates are worked out later, with other changes.
+    public mutating func setSplits(_ splits: [Int: [TaskSplit]], reschedules: Bool = true) {
+        let clocks = ClockFactory(project: self), rows = Dictionary(grouping: assignments.indices) { assignments[$0].taskUID }
+        for index in tasks.indices where !tasks[index].isSummary {
+            guard let new = splits[tasks[index].uid] else { continue }
+            setStops(of: index, to: new, rows: rows[tasks[index].uid] ?? [], clocks: clocks)
+        }
+        if reschedules { reschedule() }
     }
 
     /// The amount of a cost resource's assignment (SPEC 5.6).
@@ -630,15 +652,20 @@ extension Project {
         reschedule()
     }
 
-    /// Changes an assignment's units; a work resource's work follows the task's duration.
+    /// Changes an assignment's units; a work resource's work follows the task's duration, a material's its units.
     public mutating func setUnits(_ assignmentUID: Int, _ units: Double) {
         guard let index = assignments.firstIndex(where: { $0.uid == assignmentUID }) else { return }
-        let value = max(0, units)
+        let value = max(0, units), before = assignments[index].units
         assignments[index].units = value
-        if let task = self.task(uid: assignments[index].taskUID),
-           resource(uid: assignments[index].resourceUID)?.type == .work {
-            assignments[index].work = Int(rounding: value * Double(task.duration.minutes))
-            forgetDates(ofAssignment: index)
+        if let task = self.task(uid: assignments[index].taskUID) {
+            switch resource(uid: assignments[index].resourceUID)?.type {
+            case .work:
+                assignments[index].work = Int(rounding: value * Double(task.duration.minutes))
+                forgetDates(ofAssignment: index)
+            case .material:
+                assignments[index].work = before > 0 ? Int(rounding: Double(assignments[index].work) * value / before) : 0
+            default: break
+            }
         }
         reschedule()
     }

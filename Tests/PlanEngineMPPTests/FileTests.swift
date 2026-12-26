@@ -206,6 +206,19 @@ final class FileTests: XCTestCase {
         XCTAssertEqual(again.tasks.map(\.finish), before.tasks.map(\.finish))
     }
 
+    /// Project shows a resource's cost as the file has it until it next works the plan out.
+    func testAResourceHasTheCostOfItsAssignments() throws {
+        let project = fullPlan(), rows = try MPPFile(Array(MPPWriter.data(project, template: RoundTripTests.blank))).resources.rows
+        XCTAssertEqual(project.resources.map { $0.cost > 0 }, [true, true, true])
+        for resource in project.resources {
+            let row = try XCTUnwrap(rows.first { $0.int(ResourceField.uid) == resource.uid }), spent = resource.uid == 1 ? project.assignments[3].actualCost : 0
+            XCTAssertEqual(row.double(ResourceField.cost) ?? 0, resource.cost * 100, accuracy: 0.5, resource.name)
+            XCTAssertEqual(row.double(ResourceField.actualCost) ?? 0, spent * 100, accuracy: 0.5, resource.name)
+            XCTAssertEqual(row.double(ResourceField.remainingCost) ?? 0, (resource.cost - spent) * 100, accuracy: 0.5, resource.name)
+        }
+        XCTAssertGreaterThan(project.assignments[3].actualCost, 0)
+    }
+
     /// As in Project's own G-001 to G-004: the row has the subtasks' span, and the dates given beside it.
     func testAManualSummaryIsHeldWhereItsSubtasksAre() throws {
         var project = Project(name: "Stage", startDate: moment(2, 8))
@@ -247,6 +260,247 @@ final class FileTests: XCTestCase {
             after.reschedule()
             XCTAssertEqual(after.tasks.map(\.start), project.tasks.map(\.start))
         }
+        // Clearing levelling in Project leaves the delays of tasks that don't say they were levelled (docs/CONFORMANCE.md, 3.28).
+        let written = try rows(project)
+        for task in project.tasks { XCTAssertEqual(written[task.uid]?.flag(TaskField.isLeveled), task.levelingDelay.minutes < 0) }
+        // What the moved task would have without levelling is its finish here (docs/MPP.md, 4.3).
+        let moved = try XCTUnwrap(project.tasks.first { $0.levelingDelay.minutes < 0 })
+        XCTAssertEqual(written[moved.uid]?.date(387), moment(27, 17))
+        // The plan's own row is as late as possible as well.
+        XCTAssertEqual(written[0]?.int(TaskField.constraintType), ConstraintKind.asLateAsPossible.rawValue)
+        project.scheduleFromStart = true
+        XCTAssertEqual(try rows(project)[0]?.int(TaskField.constraintType), ConstraintKind.asSoonAsPossible.rawValue)
+    }
+
+    /// A task that isn't active counts in the plan's own % complete no more than in Project (BL-02 there: 35%, not 29%).
+    func testInactiveTasksDontCountInThePlansPercentage() throws {
+        var project = levelled(percent: 50).before
+        XCTAssertEqual(try rows(project)[0]?.int(TaskField.percentComplete), 36)  // 4 of 11 days
+        project.tasks[1].isActive = false
+        XCTAssertEqual(try rows(project)[0]?.int(TaskField.percentComplete), 50)
+        XCTAssertTrue(String(decoding: MSPDIWriter.data(project), as: UTF8.self).contains("<PercentComplete>50</PercentComplete>"))
+    }
+
+    /// Task 1 is 8 days from Monday the 2nd, and Task 2 takes the same person for 3 days from the 10th.
+    private func levelled(percent: Int = 0, stop: (WallTime, WallTime)? = nil, isManual: Bool = false, splitsTasks: Bool = true) -> (before: Project, after: Project) {
+        var project = Project(name: "Levelled", startDate: moment(2, 8))
+        project.resources = [Resource(uid: 1, name: "Pat")]
+        for (uid, days, priority) in [(1, 8, 400), (2, 3, 800)] {
+            var task = PlanTask(uid: uid, name: "Task \(uid)", duration: PlanDuration(minutes: days * 480))
+            task.priority = priority
+            if uid == 2 { task.constraint = Constraint(.startNoEarlierThan, date: moment(10, 8)) }
+            project.tasks.append(task)
+            project.assignments.append(Assignment(uid: uid, taskUID: uid, resourceUID: 1, units: 1, work: days * 480))
+        }
+        project.reschedule()
+        if isManual { project.setManual(1, true) }
+        if percent > 0 { project.setPercentComplete(1, percent) }
+        if let stop { project.splitTask(1, from: stop.0, to: stop.1) }
+        let before = project
+        project.levelResources(LevelingOptions(splitsTasks: splitsTasks))
+        return (before, project)
+    }
+
+    /// Which stops levelling made, and how much of one that was there already, so that clearing it still
+    /// works in a file that was closed (docs/CONFORMANCE.md, 3.28).
+    func testKeepsWhichStopsLevellingMade() throws {
+        let plans = [levelled(), levelled(stop: (moment(3, 8), moment(4, 8))), levelled(stop: (moment(10, 8), moment(11, 8))),
+                     levelled(percent: 25, stop: (moment(5, 8), moment(6, 8)), splitsTasks: false), levelled(percent: 25), levelled(isManual: true)]
+        let days = [[3], [0, 3], [2], [7, 0], [3], [3]]
+        for (index, (before, after)) in plans.enumerated() {
+            var read = try RoundTripTests.roundTrip(after).project
+            func stops(_ project: Project) -> [TaskSplit] { project.tasks[0].splits.sorted { $0.offset < $1.offset } }
+            XCTAssertEqual(stops(read), stops(after), "plan \(index)")
+            XCTAssertEqual(stops(read).map(\.levelingLength), days[index].map { $0 * 480 }, "plan \(index)")
+            XCTAssertEqual(read.tasks.map(\.finish), after.tasks.map(\.finish), "plan \(index)")
+            read.clearLeveling()
+            XCTAssertEqual(stops(read), stops(before), "plan \(index)")
+            XCTAssertEqual(read.tasks.map(\.finish), before.tasks.map(\.finish), "plan \(index)")
+        }
+    }
+
+    /// The rows of the tasks in the file written for a plan, by UID.
+    private func rows(_ project: Project) throws -> [Int: RecordTable.Row] {
+        let file = try MPPFile(Array(MPPWriter.data(project, template: RoundTripTests.blank)))
+        return Dictionary(file.tasks.rows.compactMap { row in row.int(TaskField.uid).map { ($0, row) } }, uniquingKeysWith: { first, _ in first })
+    }
+
+    /// What is left of a task under way goes on as soon as it can, unless its row says it has a date of its own: when
+    /// Project opens the file it works the wait out again (docs/MPP.md, 4.3).
+    func testSaysWhatGoesOnAtADateOfItsOwn() throws {
+        func hasDate(_ project: Project) throws -> Bool? { try rows(project)[1]?.flag(TaskField.resumesByDate) }
+        XCTAssertEqual(try hasDate(levelled(percent: 25).before), false)
+        XCTAssertEqual(try hasDate(levelled(percent: 25, splitsTasks: false).after), true)
+        XCTAssertEqual(try hasDate(levelled(percent: 25, stop: (moment(4, 8), moment(6, 8))).before), true)
+        // A stop further on is not a wait, and a link says by itself that what is left waits.
+        XCTAssertEqual(try hasDate(levelled(percent: 25, stop: (moment(5, 8), moment(6, 8))).before), false)
+        var linked = levelled(percent: 25).before
+        linked.tasks[0].predecessors = [Dependency(predecessorUID: 2)]
+        linked.reschedule()
+        XCTAssertEqual(try rows(linked)[1]?.date(TaskField.resume), moment(13, 8))
+        XCTAssertEqual(try hasDate(linked), false)
+        // As late as possible is no date either: it changes with the tasks around it (twice H-556 Task 29). In a plan
+        // scheduled from its finish that is every task, and there the wait stays (twice H-542 Task 14).
+        var late = levelled(percent: 25, stop: (moment(4, 8), moment(6, 8))).before
+        late.tasks[0].constraint = Constraint(.asLateAsPossible)
+        XCTAssertEqual(try hasDate(late), false)
+        late.scheduleFromStart = false
+        late.finishDate = moment(27, 17)
+        XCTAssertEqual(try hasDate(late), true)
+    }
+
+    /// A task has got as far as the one on it who has done least, and a summary as far as the subtask furthest behind.
+    func testHowFarTasksAndSummariesHaveGot() throws {
+        var project = Project(name: "Under way", startDate: moment(2, 8))
+        for (uid, level, days, after) in [(1, 1, 0, 0), (2, 2, 4, 0), (3, 2, 2, 0), (4, 1, 0, 0), (5, 2, 2, 0), (6, 2, 1, 5), (7, 1, 0, 0), (8, 2, 1, 6)] {
+            var task = PlanTask(uid: uid, name: "Task \(uid)", outlineLevel: level, duration: PlanDuration(minutes: days * 480))
+            if after > 0 { task.predecessors = [Dependency(predecessorUID: after)] }
+            project.tasks.append(task)
+        }
+        project.reschedule()
+        for (uid, percent) in [(2, 50), (3, 25), (5, 100)] { project.setPercentComplete(uid, percent) }
+        let rows = try rows(project)
+        func reached(_ uid: Int) -> [WallTime?] { [rows[uid]?.date(TaskField.stop), rows[uid]?.date(TaskField.resume)] }
+        XCTAssertEqual(reached(2), [moment(3, 17), moment(4, 8)])
+        XCTAssertEqual(reached(3), [moment(2, 12), moment(2, 13)])
+        XCTAssertEqual(reached(1), reached(3))
+        // Task 5 is finished, and Task 6 has not begun.
+        XCTAssertEqual(reached(5), [moment(3, 17), moment(3, 17)])
+        XCTAssertEqual(reached(6), [nil, nil])
+        XCTAssertEqual(reached(4), reached(5))
+        XCTAssertEqual(reached(7), [nil, nil])
+    }
+
+    /// Project takes a lag for 0 unless the row says it has one (docs/MPP.md, 4.1).
+    func testLinksSayTheyHaveALag() throws {
+        let file = try MPPFile(Array(MPPWriter.data(fullPlan(), template: RoundTripTests.blank)))
+        let links = file.links.rows.filter { $0.int(LinkField.to) ?? 0 > 0 }
+        XCTAssertEqual(links.map { $0.int(LinkField.lag) }, [4800, 14_400, 0])
+        for link in links {
+            for field in [LinkField.lag, LinkField.lagUnits] {
+                let place = try XCTUnwrap(file.links.map[field])
+                XCTAssertEqual(link.flags.0.bit(64 + place.bit), true, "field \(field)")
+            }
+        }
+    }
+
+    /// Project takes any value for missing unless the row says it is there, in either block (docs/MPP.md, 3).
+    func testRowsSayExactlyWhichValuesTheyHave() throws {
+        var project = fullPlan()
+        let baseline = Baseline(start: moment(2, 8), finish: moment(4, 17), duration: PlanDuration(minutes: 1440), work: 1440, cost: 720)
+        for number in 0...10 {
+            project.tasks[1].baselines[number] = baseline
+            project.assignments[0].baselines[number] = baseline
+        }
+        project.tasks[1].physicalPercentComplete = 40
+        project.tasks[1].earnedValueMethod = .physicalPercentComplete
+        let file = try MPPFile(Array(MPPWriter.data(project, template: RoundTripTests.blank)))
+        var values = [0, 0]
+        for (name, table, uid) in [("task", file.tasks, TaskField.uid), ("resource", file.resources, ResourceField.uid), ("assignment", file.assignments, AssignmentField.uid),
+                                   ("calendar", file.calendars, CalendarField.uid), ("link", file.links, LinkField.uid)] {
+            // The places at the front are 16 bytes long.
+            for row in table.rows where row.fixed.0.count != 16 {
+                let uid = try XCTUnwrap(row.int(uid)), own = table.values(of: uid)
+                for (field, place) in table.map.places.enumerated() {
+                    guard let place, !place.isFlag else { continue }
+                    let isThere = place.offset != nil || own[field] != nil
+                    XCTAssertEqual((place.block == 0 ? row.flags.0 : row.flags.1).bit(64 + place.bit), isThere, "\(name) \(uid), field \(field)")
+                    if own[field] != nil { values[place.block] += 1 }
+                }
+                XCTAssertTrue(own.keys.allSatisfy(table.row(row, uid: uid).has), "\(name) \(uid)")
+            }
+        }
+        // Baselines 1 to 10 are among those of the second block.
+        XCTAssertGreaterThan(values[0], 50)
+        XCTAssertGreaterThan(values[1], 100)
+    }
+
+    /// A field's bit counts from the start of its block, which begins where the offsets do, or at the flags right before that.
+    func testAMapSaysWhichBlockAFieldIsIn() {
+        let flag = FieldMap.flag, own = 65535
+        let entries = [(5, flag, own), (1, 3, 0), (2, 8, own), (3, 2, 4), (6, flag, own), (4, 101, 6), (7, 8, own),
+                       (8, flag, own), (9, FieldMap.wideFlag, own), (10, 72, 0), (11, 8, own), (12, 3, 16), (13, flag, own)]
+        let map = FieldMap(Bytes(entries.flatMap { field, kind, offset in
+            [UInt8].joined(.zeros(4), .le16(offset), .zeros(6), .le32(0x0B40_0000 + field), .zeros(4), .le16(kind), .zeros(6))
+        }))
+        for (index, (field, kind, offset)) in entries.enumerated() {
+            XCTAssertEqual(map[field]?.block, index < 7 ? 0 : 1, "field \(field)")
+            XCTAssertEqual(map[field]?.bit, index < 7 ? index : index - 7, "field \(field)")
+            XCTAssertEqual(map[field]?.offset, offset == own ? nil : offset, "field \(field)")
+            XCTAssertEqual(map[field]?.isFlag, [flag, FieldMap.wideFlag].contains(kind), "field \(field)")
+        }
+        XCTAssertNil(map[14])
+        XCTAssertEqual([map.flagLengths.0, map.flagLengths.1], [9, 9])
+        // With eight fields the flags have a byte more, though none needs it.
+        XCTAssertEqual([FieldMap(Bytes(.zeros(8 * 28))).flagLengths.0, FieldMap(Bytes(.zeros(7 * 28))).flagLengths.0], [10, 9])
+    }
+
+    /// Older versions of Project have fewer fields, and those of links and calendars in another order.
+    func testReadsRowsWhereTheirMapSays() throws {
+        let blank = MadeUpBlank.data(isOlder: true), file = try MPPFile(Array(blank))
+        XCTAssertThrowsError(try MPPWriter.data(fullPlan(), template: blank)) { XCTAssertEqual($0 as? MPPError, .unusableTemplate) }
+        XCTAssertEqual([file.links.map[LinkField.lag]?.offset, file.links.map[LinkField.lagUnits]?.offset, file.calendars.map[CalendarField.uid]?.offset], [16, 14, 0])
+        var container = file.container
+        func write(_ name: String, _ fieldClass: Int, _ table: RecordTable, _ rows: [(uid: Int, fill: (inout RowBuilder) -> Void)]) throws {
+            var out = TableBuilder(fieldClass: fieldClass)
+            for (uid, fill) in rows {
+                var row = try RowBuilder(XCTUnwrap(table.rows.last))
+                fill(&row)
+                out.add(row, uid: uid)
+            }
+            _ = out.write(MPPFile.project, table: name, into: &container)
+        }
+        try write("TBkndCal", 0x0D40, file.calendars, [(3, { row in
+            row.set(CalendarField.uid, 3)
+            row.set(CalendarField.base, -1)
+            row.set(CalendarField.name, "Days")
+        }), (4, { row in
+            row.set(CalendarField.uid, 4)
+            row.set(CalendarField.base, 3)
+            row.set(CalendarField.resource, 1)
+        })])
+        try write("TBkndTask", 0x0B40, file.tasks, (1...4).map { uid in (uid, { row in
+            row.set(TaskField.uid, uid)
+            row.set(TaskField.id, uid)
+            row.set(TaskField.name, "Task \(uid)")
+            row.set(TaskField.outlineLevel, 1)
+            row.set(TaskField.active, uid != 2)
+            row.set(TaskField.manual, uid == 3)
+        }) })
+        try write("TBkndRsc", 0x0C40, file.resources, (1...3).map { uid in (uid, { row in
+            row.set(ResourceField.uid, uid)
+            row.set(ResourceField.id, uid)
+            row.set(ResourceField.name, ["Sam", "Glue", "Hire"][uid - 1])
+            row.set(ResourceField.isWork, uid == 1)
+            row.set(ResourceField.isCost, uid == 3)
+        }) })
+        try write("TBkndCons", 0x0E40, file.links, [(1, { row in
+            row.set(LinkField.uid, 1)
+            row.set(LinkField.from, 1)
+            row.set(LinkField.to, 4)
+            row.set(LinkField.type, LinkType.startToStart.rawValue)
+            row.set(LinkField.lag, -4800)
+            row.set(LinkField.lagUnits, 7)
+        })])
+        let project = try MPPReader.read(Data(container.bytes())).project
+        XCTAssertEqual(project.tasks.map(\.name), ["Task 1", "Task 2", "Task 3", "Task 4"])
+        XCTAssertEqual(project.tasks.map(\.isActive), [true, false, true, true])
+        XCTAssertEqual(project.tasks.map(\.isManual), [false, false, true, false])
+        XCTAssertEqual(project.tasks[3].predecessors, [Dependency(predecessorUID: 1, type: .startToStart, lag: PlanDuration(minutes: -480))])
+        XCTAssertEqual(project.resources.map(\.type), [.work, .material, .cost])
+        XCTAssertEqual(project.resources.map(\.calendarUID), [4, nil, nil])
+        XCTAssertEqual(project.calendars.map(\.name), ["Days", "Sam"])
+        XCTAssertEqual(project.calendar(uid: 4)?.baseCalendarUID, 3)
+    }
+
+    /// A value says how many steps it has; what comes after them was left there by an earlier save (docs/MPP.md, 4.3).
+    func testStepsThatAreNotCountedMeanNothing() {
+        let steps = [WorkSpread.Step(minutes: 480, work: 480), .init(minutes: 960, work: 0, isLeveling: true), .init(minutes: 480, work: 480)]
+        var bytes = WorkSpreadBytes.left(WorkSpread(left: steps + [.init(minutes: 60, work: 60)]), units: 1)
+        bytes.put(.le16(steps.count), at: 0)
+        let none = (Bytes([]), Bytes([]))
+        let row = RecordTable.Row(map: FieldMap(nil), flags: none, fixed: none, own: [AssignmentField.remainingSpread: Bytes(bytes)])
+        XCTAssertEqual(WorkSpreadBytes.read(row)?.left, steps)
     }
 
     func testAnEmptyPlan() throws {

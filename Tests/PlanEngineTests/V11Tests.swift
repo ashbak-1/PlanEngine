@@ -122,6 +122,20 @@ final class CostTests: XCTestCase {
         XCTAssertEqual(p.resource(uid: travel)!.peakUnits, 1, accuracy: 1e-9)
     }
 
+    /// Project's files hold a material's quantity as work, an hour for each unit; without it Project starts the task when the one before it ends.
+    func testAMaterialsWorkIsItsQuantity() {
+        var a = 0
+        var p = plan { p in a = p.add("A", 2) }
+        let boxes = p.addResource(name: "Boxes", type: .material)
+        let row = p.assign(resource: boxes, to: a, units: 40)!
+        for (units, work) in [(40.0, 2400), (2.5, 150), (0, 0), (3, 180)] {
+            p.setUnits(row, units)
+            XCTAssertEqual(p.assignments[0].work, work)
+            XCTAssertEqual(p.resource(uid: boxes)?.work, work)
+            XCTAssertEqual(p.t(a).work, 0)
+        }
+    }
+
     func testCostsForEachKindOfResource() {
         var a = 0
         var p = plan { p in

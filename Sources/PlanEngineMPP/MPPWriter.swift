@@ -26,8 +26,8 @@ private struct Prototypes {
     let projectSummary, task, resource, assignment, link, baseCalendar, ownCalendar: RowBuilder
 
     init(_ file: MPPFile) throws {
-        // Project 2010 keeps its rows differently, and versions before 365 don't have all the fields.
-        guard !file.isProject2010, file.tasks.map[TaskField.manual] != nil || file.tasks.map.count >= 1000 else { throw MPPError.unusableTemplate }
+        // Versions before 365 don't have all the fields.
+        guard TaskField.alwaysOn.allSatisfy({ file.tasks.map[$0] != nil }) else { throw MPPError.unusableTemplate }
         func first(_ rows: [RecordTable.Row], size: Int, where matches: (RecordTable.Row) -> Bool) throws -> RowBuilder {
             guard let row = rows.first(where: { $0.fixed.0.count >= size && matches($0) }), row.flags.0.count > 8, row.flags.1.count > 8 else { throw MPPError.unusableTemplate }
             return RowBuilder(row)
@@ -37,11 +37,14 @@ private struct Prototypes {
         task = try first(tasks.rows, size: 100) { $0.int(TaskField.uid) ?? 0 > 0 && $0.flag(TaskField.summary) != true }
         resource = try first(resources.rows, size: 100) { $0.int(ResourceField.uid) == 0 }
         assignment = try first(assignments.rows, size: 80) { $0.int(AssignmentField.task) ?? 0 > 0 }
-        link = try first(file.links.rows, size: 20) { $0.fixed.0.i32(4) ?? 0 > 0 }
-        baseCalendar = try first(file.calendars.rows, size: 12) { $0.fixed.0.count == 12 && $0.fixed.0.i32(0) ?? 0 <= 0 }
-        ownCalendar = try first(file.calendars.rows, size: 12) { $0.fixed.0.count == 12 && $0.fixed.0.i32(0) ?? 0 > 0 }
+        link = try first(file.links.rows, size: 20) { $0.int(LinkField.from) ?? 0 > 0 }
+        baseCalendar = try first(file.calendars.rows, size: 12) { $0.fixed.0.count == 12 && $0.int(CalendarField.base) ?? 0 <= 0 }
+        ownCalendar = try first(file.calendars.rows, size: 12) { $0.fixed.0.count == 12 && $0.int(CalendarField.base) ?? 0 > 0 }
     }
 }
+
+/// An amount as Project keeps it: in the currency's hundredths.
+private func money(_ value: Double) -> Double { (value * 10_000).rounded() / 100 }
 
 private struct Writing {
     let project: Project
@@ -56,6 +59,9 @@ private struct Writing {
     private var taskGUIDs: [Int: [UInt8]] = [:], resourceGUIDs: [Int: [UInt8]] = [:]
     private var calendars = CalendarPlan()
     private let progress: (assignments: [Int: WorkProgress], unassigned: [Int: WorkProgress])
+    private let resumingByDate: Set<Int>
+    /// How far each task and summary that has begun has got, and where it goes on.
+    private let reached: [Int: Reached]
     /// The assignments' UIDs by task, and their places in the plan by resource.
     private let finishes: [Int: WallTime]
     /// Where the subtasks of each manually scheduled summary task begin and end, by its UID.
@@ -74,9 +80,11 @@ private struct Writing {
         container = file.container
         settings = file.settings
         progress = WorkProgress.of(project)
+        resumingByDate = WorkProgress.resumingByDate(project, progress)
         finishes = Dictionary(project.tasks.map { ($0.uid, $0.finish) }, uniquingKeysWith: { first, _ in first })
         spans = Writing.manualSummarySpans(project.tasks)
         taskAssignments = Dictionary(grouping: project.assignments, by: \.taskUID).mapValues { $0.map(\.uid) }
+        reached = Writing.reached(project.tasks, taskAssignments, progress)
         resourceRows = Dictionary(grouping: project.assignments.indices) { project.assignments[$0].resourceUID }
         inactive = Set(project.tasks.filter { !$0.isActive }.map(\.uid))
         outlineCodes = OutlineCodeWriter(project.passThrough.elements("OutlineCodes"))
@@ -98,7 +106,7 @@ private struct Writing {
         return container.bytes()
     }
 
-    /// A table's name, its number in the settings and the number of its fields.
+    /// A table's name, its number in the settings, and the numbers of its fields and of their map.
     private enum Table {
         case tasks, resources, calendars, assignments, links, outlineCodes
         var name: String {
@@ -131,13 +139,14 @@ private struct Writing {
             case .outlineCodes: return 0x1640
             }
         }
-        /// How long the flags of a row are, in its two blocks.
-        var sizes: (ClosedRange<Int>, ClosedRange<Int>) {
+        var map: Int {
             switch self {
-            case .tasks: return (47...47, 92...96)
-            case .resources: return (37...37, 49...53)
-            case .assignments: return (34...34, 51...55)
-            case .calendars, .links, .outlineCodes: return (10...10, 9...10)
+            case .tasks: return ProjectKey.taskMap
+            case .resources: return ProjectKey.resourceMap
+            case .calendars: return ProjectKey.calendarMap
+            case .assignments: return ProjectKey.assignmentMap
+            case .links: return ProjectKey.linkMap
+            case .outlineCodes: return ProjectKey.outlineCodeMap
             }
         }
     }
@@ -147,8 +156,9 @@ private struct Writing {
         var out = TableBuilder(fieldClass: table.fieldClass)
         guard let node = container.root.child(MPPFile.project)?.child(table.name) else { return out }
         func stream(_ name: String) -> Bytes { Bytes(node.child(name)?.data ?? []) }
-        let first = RecordTable.records(flags: stream("FixedMeta"), data: stream("FixedData"), sizes: table.sizes.0)
-        let second = RecordTable.records(flags: stream("Fixed2Meta"), data: stream("Fixed2Data"), sizes: table.sizes.1)
+        let lengths = FieldMap(settings[table.map]).flagLengths
+        let first = RecordTable.records(flags: stream("FixedMeta"), data: stream("FixedData"), length: lengths.0)
+        let second = RecordTable.records(flags: stream("Fixed2Meta"), data: stream("Fixed2Data"), length: lengths.1)
         for (index, record) in first.enumerated() where index < second.count {
             guard record.data.count == 16, record.data.u16(2) == 0xFFFF else { break }
             out.add(flags: (record.flags.array, second[index].flags.array), data: (record.data.array, second[index].data.array))
@@ -228,19 +238,19 @@ private struct Writing {
         for row in plan.rows {
             let isBase = row.base <= 0
             var out = isBase ? prototypes.baseCalendar : prototypes.ownCalendar
-            out.put(.joined(.le32(row.base), .le32(row.resource), .le32(row.uid)), at: 0)
-            out.putSecond(.joined(row.guid, isBase ? .zeros(16) : row.guid, isBase ? .zeros(16) : plan.guids[row.base] ?? .zeros(16)), at: 0)
-            let hours = row.calendar.flatMap { CalendarHours.bytes($0) }
+            out.set(CalendarField.uid, row.uid)
+            out.set(CalendarField.base, row.base)
+            out.set(CalendarField.resource, row.resource)
+            out.set(CalendarField.guid, bytes: row.guid)
+            out.set(CalendarField.resourceGUID, bytes: isBase ? .zeros(16) : row.guid)
+            out.set(CalendarField.baseGUID, bytes: isBase ? .zeros(16) : plan.guids[row.base] ?? .zeros(16))
+            out.set(CalendarField.isBase, isBase)
             if isBase {
-                let name = row.calendar?.name ?? "Standard", isBuiltIn = ["Standard", "24 Hours", "Night Shift"].contains(name)
-                out.keep(1, .text(name))
-                out.putFlagByte(hours == nil ? 0x8F : 0xCF)
-                out.putFlagByte(isBuiltIn ? 0x1E : 0x0E, second: true)
-            } else {
-                out.putFlagByte(hours == nil ? 0x0E : 0x4E)
-                out.putFlagByte(0x0E, second: true)
+                let name = row.calendar?.name ?? "Standard"
+                out.set(CalendarField.name, name)
+                out.set(CalendarField.isBuiltIn, ["Standard", "24 Hours", "Night Shift"].contains(name))
             }
-            if let hours { out.keep(8, hours) }
+            out.set(CalendarField.hours, bytes: row.calendar.flatMap { CalendarHours.bytes($0) })
             table.add(out, uid: row.uid)
         }
         finish(table, .calendars)
@@ -287,17 +297,48 @@ private struct Writing {
         return out
     }
 
+    private typealias Reached = (stop: WallTime, resume: WallTime)
+
+    /// A task has got as far as the one on it who has done least, and a summary as far as the subtask that is behind the others.
+    private static func reached(_ tasks: [PlanTask], _ rows: [Int: [Int]], _ progress: (assignments: [Int: WorkProgress], unassigned: [Int: WorkProgress])) -> [Int: Reached] {
+        guard tasks.contains(where: { $0.percentComplete > 0 || $0.actualStart != nil }) else { return [:] }
+        func first(_ own: Reached?, _ other: Reached?) -> Reached? {
+            guard let own, let other else { return own ?? other }
+            return (min(own.stop, other.stop), min(own.resume, other.resume))
+        }
+        var out: [Int: Reached] = [:]
+        // From the bottom up, as above: what is under each level so far, and whether any of it has begun.
+        var under: [(reached: Reached?, hasBegun: Bool)] = []
+        for task in tasks.reversed() {
+            let level = max(1, task.outlineLevel), hasBegun = task.percentComplete > 0 || task.actualStart != nil || task.actualFinish != nil
+            while under.count <= level + 1 { under.append((nil, false)) }
+            var own: (reached: Reached?, hasBegun: Bool) = ((task.start, task.start), hasBegun)
+            if task.isSummary {
+                own = under[level + 1]
+            } else if task.isFinished {
+                own.reached = (task.finish, task.finish)
+            } else if hasBegun {
+                let each = progress.unassigned[task.uid].map { [$0] } ?? rows[task.uid]?.compactMap { progress.assignments[$0] } ?? []
+                own.reached = each.reduce(nil) { first($0, ($1.stop, $1.resume)) } ?? own.reached
+            }
+            for deeper in (level + 1)..<under.count { under[deeper] = (nil, false) }
+            if own.hasBegun { out[task.uid] = own.reached }
+            under[level] = (first(under[level].reached, own.reached), under[level].hasBegun || own.hasBegun)
+        }
+        return out
+    }
+
     private func projectSummary(_ clocks: CalendarClocks) -> RowBuilder {
         var out = prototypes.projectSummary
         let top = project.tasks.filter { $0.outlineLevel == 1 }
         let start = top.map(\.start).min() ?? project.startDate
         let finish = max(top.map(\.finish).max() ?? start, start)
         let minutes = clocks[nil].workingMinutes(from: start, to: finish)
-        let weights = project.tasks.filter { !$0.isSummary }
-        let total = weights.reduce(0) { $0 + $1.duration.minutes }
-        let percent = total > 0 ? Int(rounding: Double(weights.reduce(0) { $0 + $1.duration.minutes * $1.percentComplete }) / Double(total)) : 0
+        let percent = MSPDIWriter.overallPercent(project)
         var task = PlanTask(uid: 0, name: project.title.isEmpty ? project.name : project.title, outlineLevel: 0,
                             duration: PlanDuration(minutes: minutes), start: start)
+        // Without this Project takes a plan scheduled from its finish for one that has just been turned round, and clears levelling's delays.
+        if !project.scheduleFromStart { task.constraint = Constraint(.asLateAsPossible) }
         task.finish = finish
         task.earlyStart = start
         task.earlyFinish = finish
@@ -397,9 +438,8 @@ private struct Writing {
         out.set(TaskField.percentWorkComplete, Int(rounding: share * 100))
         out.set(TaskField.actualStart, task.actualStart ?? (percent > 0 ? task.start : nil))
         out.set(TaskField.actualFinish, task.actualFinish ?? (percent >= 100 ? task.finish : nil))
-        let reached = progress(of: task, on: clock)
-        out.set(TaskField.stop, reached?.stop)
-        out.set(TaskField.resume, reached?.resume)
+        out.set(TaskField.stop, reached[task.uid]?.stop)
+        out.set(TaskField.resume, reached[task.uid]?.resume)
         if task.physicalPercentComplete > 0 { out.set(TaskField.physicalPercentComplete, bytes: .le16(task.physicalPercentComplete)) }
         if task.earnedValueMethod == .physicalPercentComplete { out.set(TaskField.earnedValueMethod, bytes: .le16(task.earnedValueMethod.rawValue)) }
 
@@ -408,7 +448,6 @@ private struct Writing {
         out.set(TaskField.work, work)
         out.set(TaskField.actualWork, worked)
         out.set(TaskField.remainingWork, work - worked)
-        func money(_ value: Double) -> Double { (value * 10_000).rounded() / 100 }
         out.set(TaskField.cost, money(task.cost))
         out.set(TaskField.actualCost, money(task.actualCost))
         out.set(TaskField.remainingCost, money(max(0, task.cost - task.actualCost)))
@@ -435,18 +474,21 @@ private struct Writing {
         out.set(TaskField.manualDuration, task.isManual ? (given ?? minutes) * 10 : 0)
         out.set(TaskField.manualDurationUnits, code)
 
-        // Project's own notes on the row: what it has been given and what to work out again.
-        out.set(201, bytes: .le32(0x80 | (isSummary ? 0 : 0x2000) | (percent > 0 ? 0x9000 : 0) | (task.fixedCost != 0 ? 0x20 : 0)))
+        // Project's own notes on the row: what it has been given and what to work out again. The plan's own row has no progress of its own.
+        out.set(201, bytes: .le32(0x80 | (isSummary ? 0 : 0x2000) | (percent > 0 && task.uid != 0 ? 0x9000 : 0) | (task.fixedCost != 0 ? 0x20 : 0)))
 
-        for field in [210, 453, 479, 1280, 1293, 1419, 1424, 1425, 1426, 1436] { out.set(field, true) }
+        for field in TaskField.alwaysOn { out.set(field, true) }
         out.set(377, total.isAssigned)
-        out.set(378, task.levelingDelay.minutes > 0)
+        let spreads = task.splits.isEmpty ? [] : own(task).map(\.spread), isRestLeveled = spreads.contains(where: \.isRestLeveled)
+        out.set(TaskField.isLeveled, task.levelingDelay.minutes != 0 || isRestLeveled || spreads.contains { $0.left.contains(where: \.isLeveling) })
+        out.set(TaskField.isRestLeveled, isRestLeveled)
+        out.set(TaskField.resumesByDate, resumingByDate.contains(task.uid))
         out.set(380, !isSummary && total.isAssigned)
         out.set(381, false)
-        out.set(456, isSummary)
-        out.set(386, !isSummary)
+        out.set(TaskField.hasStops, isSummary || !task.splits.isEmpty)
+        out.set(TaskField.hasNoStops, !isSummary && task.splits.isEmpty)
         out.set(TaskField.summary, isSummary)
-        out.set(TaskField.milestone, task.isShownAsMilestone)
+        out.set(TaskField.milestone, task.isShownAsMilestone || isSummary && minutes == 0)
         out.set(TaskField.critical, task.isCritical)
         out.set(TaskField.active, task.isActive)
         out.set(TaskField.manual, task.isManual)
@@ -475,10 +517,12 @@ private struct Writing {
         if task.isSummary { return (isDated ? 4 : 64, nil, nil) }
         if task.isFinished { return (1, nil, nil) }
         if task.percentComplete > 0 || task.actualStart != nil { return (1, task.start, task.start) }
-        let unleveled = WallTime(minutes: task.start.minutes - task.levelingDelay.minutes)
+        // In a plan scheduled from its finish levelling makes a task earlier, and what counts is its finish without that.
+        let unleveled = WallTime(minutes: (task.levelingDelay.minutes < 0 ? task.finish : task.start).minutes - task.levelingDelay.minutes)
         let isConstrained = isDated && (task.constraint.date == unleveled || task.constraint.date == task.finish)
         let last = task.predecessors.compactMap { link in finishes[link.predecessorUID] }.max()
         if task.levelingDelay.minutes > 0 { return (2 | (isConstrained ? 4 : last != nil ? 8 : 16), task.start, unleveled) }
+        if task.levelingDelay.minutes < 0 { return (isConstrained ? 4 : last != nil ? 8 : 16, task.start, unleveled) }
         if isConstrained { return (4, task.start, last) }
         if last != nil {
             let moment = last == task.start ? task.start : clock.previousWorkingEnd(task.start)
@@ -487,16 +531,10 @@ private struct Writing {
         return task.start == project.startDate ? (16, task.start, nil) : (48, min(project.startDate, task.start), nil)
     }
 
-    /// Where the task has got to, once it has started.
-    private func progress(of task: PlanTask, on clock: WorkingTime) -> (stop: WallTime, resume: WallTime)? {
-        guard task.percentComplete > 0 || task.actualFinish != nil else { return nil }
-        if task.isFinished { return (task.finish, task.finish) }
-        if let own = progress.unassigned[task.uid] { return (own.stop, own.resume) }
-        let mine = taskAssignments[task.uid]?.compactMap { progress.assignments[$0] } ?? []
-        // The assignment that has got furthest says where the task is.
-        if let last = mine.max(by: { $0.stop < $1.stop }) { return (last.stop, last.resume) }
-        let stop = clock.addWorking(task.start, Int(rounding: task.doneShare * Double(clock.workingMinutes(from: task.start, to: task.finish))))
-        return (stop, clock.nextWorkingStart(stop))
+    /// How far each of a task's assignments has got, or the task itself where nobody is on it.
+    private func own(_ task: PlanTask) -> [WorkProgress] {
+        if let own = progress.unassigned[task.uid] { return [own] }
+        return taskAssignments[task.uid]?.compactMap { progress.assignments[$0] } ?? []
     }
 
     // MARK: Resources
@@ -521,7 +559,7 @@ private struct Writing {
         out.set(ResourceField.position, Double(id + 1))
         out.set(ResourceField.calendar, calendars.own[uid] ?? -1)
         for field in [ResourceField.isWork, ResourceField.canLevel] { out.set(field, type == .work) }
-        for field in [316, 841, 877, 881] { out.set(field, true) }
+        for field in ResourceField.alwaysOn { out.set(field, true) }
         out.set(ResourceField.created, now)
         out.set(739, bytes: .zeros(16))
         guard let resource else { return out }
@@ -537,7 +575,6 @@ private struct Writing {
         if type == .material { out.set(ResourceField.materialLabel, resource.materialLabel) }
         out.set(85, bytes: .le32(2))
         out.set(ResourceField.isCost, type == .cost)
-        out.set(ResourceField.kind, type == .work ? 0 : 1)
         out.set(ResourceField.canLevel, type == .work && resource.passThrough.value("CanLevel") != "0")
         out.set(25, resource.isOverallocated)
         out.set(ResourceField.maxUnits, resource.maxUnits * 10_000)
@@ -558,15 +595,20 @@ private struct Writing {
             }
             if !resource.availability.isEmpty { out.set(ResourceField.availability, bytes: RateTables.bytes(resource.availability)) }
         }
-        // Its work, added up from its assignments but those of inactive tasks.
-        var work = 0.0, worked = 0.0, overtime = 0.0, overtimeWorked = 0.0
+        // Its work and cost, added up from its assignments but those of inactive tasks.
+        var work = 0.0, worked = 0.0, overtime = 0.0, overtimeWorked = 0.0, cost = 0.0, spent = 0.0
         for index in resourceRows[uid] ?? [] where !inactive.contains(project.assignments[index].taskUID) {
             let assignment = project.assignments[index], amounts = Amounts(assignment, progress.assignments[assignment.uid], isCost: type == .cost)
             work += amounts.work
             worked += amounts.worked
             overtime += amounts.overtime
             overtimeWorked += amounts.overtimeWorked
+            cost += money(assignment.cost)
+            spent += money(assignment.actualCost)
         }
+        out.set(ResourceField.cost, cost)
+        out.set(ResourceField.actualCost, spent)
+        out.set(ResourceField.remainingCost, max(0, cost - spent))
         out.set(ResourceField.work, work)
         out.set(14, worked)
         out.set(22, work - worked)
@@ -687,7 +729,7 @@ private struct Writing {
 
     private func row(_ assignment: Assignment, uid: Int, of task: PlanTask, resource: Resource?, _ progress: WorkProgress?) -> RowBuilder {
         var out = prototypes.assignment
-        let isCost = resource?.type == .cost, isStarted = progress?.spread.done.isEmpty == false || (task.percentComplete > 0 && task.duration.minutes == 0)
+        let isCost = resource?.type == .cost, isStarted = progress?.spread.done.isEmpty == false || (task.percentComplete > 0 && task.duration.minutes == 0) || (resource == nil && task.actualStart != nil)
         var amounts = Amounts(assignment, progress, isCost: isCost)
         out.set(AssignmentField.uid, uid)
         out.set(AssignmentField.task, task.uid)
@@ -708,7 +750,6 @@ private struct Writing {
         out.set(AssignmentField.levelingDelay, assignment.levelingDelay * 10)
         out.set(55, 7)
         out.set(AssignmentField.rateTable, assignment.costRateTable)
-        func money(_ value: Double) -> Double { (value * 10_000).rounded() / 100 }
         out.set(AssignmentField.cost, money(assignment.cost))
         out.set(AssignmentField.actualCost, money(assignment.actualCost))
         out.set(AssignmentField.remainingCost, money(max(0, assignment.cost - assignment.actualCost)))
@@ -716,8 +757,8 @@ private struct Writing {
         let scale = assignment.passThrough.value("RateScale").flatMap { Int($0) } ?? 0
         out.set(AssignmentField.rateScale, scale)
         out.set(AssignmentField.marks, bytes: .le32((scale > 0 ? 0x01 : 0) | (amounts.overtime > 0 ? 0x04 : 0) | (isCost ? 0x4000 : 0) | (assignment.levelingDelay > 0 ? 0x20000 : 0)))
-        for field in [83, 84, 269, 280, 643, 644, 651, 664, 770] { out.set(field, true) }
-        for field in [725, 726] { out.set(field, isCost) }
+        for field in AssignmentField.alwaysOn { out.set(field, true) }
+        for field in AssignmentField.isCost { out.set(field, isCost) }
         out.set(41, isStarted)
         out.set(42, isStarted && task.isFinished)
 
@@ -744,7 +785,8 @@ private struct Writing {
         guard let progress else { return out }
         // An amount of money has only its made-up work to spread.
         let spread = isCost ? progress.spread.level(work: amounts.work / 1000) : progress.spread
-        out.set(AssignmentField.remainingSpread, bytes: WorkSpreadBytes.left(spread, units: assignment.units))
+        out.set(AssignmentField.remainingSpread, bytes: WorkSpreadBytes.left(spread, units: assignment.work == 0 && task.duration.minutes > 0 ? 0 : assignment.units))
+        for field in AssignmentField.levelingStops { out.set(field, spread.left.contains(where: \.isLeveling)) }
         if isStarted {
             out.set(AssignmentField.actualSpread, bytes: WorkSpreadBytes.done(spread.done))
             // Without the first day's hours Project loses what was done (pymppwriter #1221).
@@ -766,12 +808,15 @@ private struct Writing {
             for link in task.predecessors where known.contains(link.predecessorUID) && link.predecessorUID != task.uid {
                 uid += 1
                 var out = prototypes.link
-                let format = link.percentLag?.format ?? DurationFormatCode.of(link.lag).code
-                out.put(.joined(.le32(uid), .le32(link.predecessorUID), .le32(task.uid), .le16(link.type.rawValue),
-                                .le32(link.percentLag?.linkLag ?? link.lag.minutes * 10), .le16(format)), at: 0)
-                out.putSecond(.joined(GUIDText.own(nil), taskGUIDs[link.predecessorUID] ?? .zeros(16), taskGUIDs[task.uid] ?? .zeros(16)), at: 0)
-                out.set(0, true)
-                out.set(11, true)
+                out.set(LinkField.uid, uid)
+                out.set(LinkField.from, link.predecessorUID)
+                out.set(LinkField.to, task.uid)
+                out.set(LinkField.type, link.type.rawValue)
+                out.set(LinkField.lag, link.percentLag?.linkLag ?? link.lag.minutes * 10)
+                out.set(LinkField.lagUnits, link.percentLag?.format ?? DurationFormatCode.of(link.lag).code)
+                out.set(LinkField.guid, bytes: GUIDText.own(nil))
+                out.set(LinkField.fromGUID, bytes: taskGUIDs[link.predecessorUID] ?? .zeros(16))
+                out.set(LinkField.toGUID, bytes: taskGUIDs[task.uid] ?? .zeros(16))
                 table.add(out, uid: uid)
             }
         }
