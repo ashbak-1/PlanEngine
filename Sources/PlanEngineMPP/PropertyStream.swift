@@ -90,6 +90,8 @@ enum ProjectKey {
     static let calendarGUID = 0x240_13C2, baselineCalendar = 0x240_1393, baselineCalendarGUID = 0x240_13BD
     /// Copies of the document's properties, which files that began in an older version of Project have.
     static let company = 0x240_0000, manager = 0x240_0001, comments = 0x240_0005, subject = 0x240_0009, author = 0x240_000C, keywords = 0x240_000D
+    /// The resource pool the plan uses, the files it shares resources with, and what it is to them (`ResourceSharing`).
+    static let pool = 0x240_000B, sharing = 0x240_000F, sawPool = 0x240_0024, linkedPlans = 0x240_00A2, hasSharers = 0x240_00A5, hasLinkedPlans = 0x240_00AF
     /// In the file's `Props14`: what it was called when saved.
     static let fileName = 0x3540_0008
     /// In a table's own `Props`: the custom fields' names and lookup lists.

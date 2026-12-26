@@ -70,6 +70,10 @@ public struct MPPDetails: Hashable, Sendable {
     public var customProperties: [String: String] = [:]
     /// When each baseline (0 to 10) was last saved.
     public var baselineDates: [Int: WallTime] = [:]
+    /// The resource pool the plan uses, by where it is; its resources aren't read. Saving over a file keeps that file's when this is nil.
+    public var resourcePool: LinkedPlan?
+    /// The plans that use this one as their resource pool. New files don't have them.
+    public var poolSharers: [LinkedPlan] = []
     /// Whether the file is marked as Microsoft Project's own.
     public var hasProjectIdentity = true
 
@@ -605,6 +609,7 @@ private struct Building {
         details.tables = views.tables
         details.timelineTasks = views.timelineTasks.intersection(taskUIDs)
         details.hasTimeline = !views.timelines.isEmpty
+        (details.resourcePool, details.poolSharers) = ResourceSharing.read(settings)
         return details
     }
 }

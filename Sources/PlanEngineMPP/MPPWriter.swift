@@ -143,6 +143,8 @@ private struct Writing {
     /// Tasks whose progress, and how their work is spread, are the plan's again though nothing in some of their rows has changed.
     private var restated: Set<Int> = []
     private var calendars = CalendarPlan()
+    /// Whether the plan uses another resource pool than the file did.
+    private var hasNewPool = false
     private let progress: (assignments: [Int: WorkProgress], unassigned: [Int: WorkProgress])
     private let resumingByDate: Set<Int>
     /// How far each task and summary that has begun has got, and where it goes on.
@@ -1297,6 +1299,7 @@ private struct Writing {
         }
         // Counters that Project 2010 left, which make later versions renumber the tasks.
         settings.remove([ProjectKey.oldCounters])
+        if let pool = details.resourcePool { hasNewPool = ResourceSharing.use(pool, in: &settings) }
         // What the plan hasn't changed is as the file has it, but for when it was saved, what other settings and tables go by, and what is above.
         guard let before else { return }
         let new: Set = [ProjectKey.lastSaved, 0x240_13B1, ProjectKey.calendarName, ProjectKey.calendarGUID, ProjectKey.oldCounters,
@@ -1336,10 +1339,13 @@ private struct Writing {
             more.setCustom(details.customProperties, keepsOthers: isSavingOver)
             container.set([moreName], more.bytes())
         }
-        // The blank plan's own file name.
-        if !isSavingOver, let stream = container.stream("Props14") {
+        // The blank plan's own file name, and the pool again.
+        if !isSavingOver || hasNewPool, let stream = container.stream("Props14") {
             var file = PropertyStream(stream)
-            if file[ProjectKey.fileName] != nil { file.set(ProjectKey.fileName, .text("Project.mpp")) }
+            if !isSavingOver, file[ProjectKey.fileName] != nil { file.set(ProjectKey.fileName, .text("Project.mpp")) }
+            if hasNewPool {
+                for item in settings.items where ResourceSharing.repeated.contains(item.key) { file.set(item.key, item.data, type: item.type) }
+            }
             container.set(["Props14"], file.bytes())
         }
     }

@@ -22,7 +22,7 @@ what the same values mean here.
 | FS, SS, FF, SF links with working, elapsed or percentage lag (5.4) | Entered actual work and cost per assignment |
 | All eight constraint types, with or without honouring dates (6.4); deadlines | Outline codes and custom field editing (kept on save) |
 | Project, task and resource calendars: work week, exceptions (single and recurring), alternate work weeks (6.6) | Links to other projects (kept on save) |
-| Microsoft Project files, 2010 and later (MPP.md) | |
+| Microsoft Project files, 2010 and later (MPP.md) | What is in a resource pool's own file: only which pool a plan uses is read and written (MPP.md 4.11) |
 | Critical path, multiple critical paths, total and free slack (6.7, 6.8) | |
 | % complete, actual start and finish; baselines 0 to 10; earned value (5.9) | |
 | Work, material and cost resources, rates by table and date, overtime, availability (5.6, 5.10, 5.11) | |

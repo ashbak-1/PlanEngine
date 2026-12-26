@@ -9,7 +9,7 @@ bytes, from 0.
 
 The reader turns a file into the elements Project's own XML has and reads those, so a
 value means the same whichever way a plan was saved. What XML has no place for
-(tables, the Timeline, the user's document properties) is in `MPPDetails`.
+(tables, the Timeline, the user's document properties, the resource pool) is in `MPPDetails`.
 
 The writer needs a **blank plan** saved by a current version of Project, with a summary
 task and two tasks under it, the second linked to the first. It replaces every row and
@@ -26,7 +26,7 @@ An `.mpp` file is an OLE compound file ([MS-CFB]). The root's class is
 | `   114` (three spaces) | The plan. Project 2007 and earlier use other numbers (`   112`, `    19`); they are refused |
 | `   214` | The views, tables, filters and their state |
 | `\x05SummaryInformation`, `\x05DocumentSummaryInformation` | Document properties ([MS-OLEPS]); the user's own are in the second one's second section |
-| `Props14` | The file's own name (`0x35400008`) and window positions |
+| `Props14` | The file's own name (`0x35400008`), window positions and which resource pool the plan uses (4.11) |
 | `MsoDataStore` | Custom XML other programs put there; not looked at |
 
 A plan with a password has its streams enciphered (or an `EncryptedPackage`); it is refused.
@@ -479,6 +479,48 @@ Project names the occurrences after the series, with a number, and gives each a 
 to start before the start of its day, also when that is a day off. It is then scheduled on the
 next working day (CONFORMANCE.md 3.30).
 
+### 4.11 The resource pool
+
+A plan can use the resources of another one, its pool. Six settings (section 2) say so in both files:
+
+| Number | What it is |
+|---|---|
+| `0x240000F` (u16) | 1 in a pool, 2 in a plan that uses one, 4 in one that was saved while its pool wasn't open, and 3 in all others |
+| `0x240000B` | The pool's path, in a plan that uses one; others don't have it |
+| `0x24000A2` | The files it is linked with, below |
+| `0x2400024` (u16) | 1 in a plan that uses a pool, if that was open when it was saved |
+| `0x24000A5` (u32) | 1 in a pool |
+| `0x24000AF` (u32) | 1 in a pool and in a plan that uses one |
+
+`Props14` has `0x240000F` and `0x240000B` as well. XML has no place for any of them.
+
+A path is a file moniker: its class, `00000303-0000-0000-C000-000000000046`, then what
+[MS-OSHARED] 2.3.7.8 describes. That is the number of steps up it starts with (u16), the length
+of its short form with a NUL (u32) and that form in the computer's code page, the length of the
+server's part (u16, `0xFFFF` if there is none), `0xDEAD` and 20 bytes of zeros. Then comes the
+length of what follows (u32), which is nothing, or the length of the whole path (u32), 3 (u16)
+and that path in UTF-16.
+
+The list, `0x24000A2`, starts with its length, the number of its parts and where the first is
+(u32 each). For each other part it has where that is and a number that doesn't matter here (u16
+each). With one link there are four parts:
+
+| At | What it is |
+|---|---|
+| 24 | How many links there are (u32) |
+| 28 | The GUID of the other plan (`0x2400029` there), zeros if it wasn't open; and what that plan is to this one, twice (u16 each): 4 the pool, 2 a plan that uses this one |
+| 48 | Its path |
+| After that | The way to it from this plan's file. The first step up is from the file to its folder |
+
+A pool has a link for every plan that uses it. How a list of several is laid out hasn't been
+seen, so the reader only looks for the paths. In a pool's file, `TBkndAssn2` has the work its
+resources do in those plans. A resource that both plans had before they were linked has
+`0x800000` + its number in the pool in value 152, and its calendar the same in value 19.
+Project's dialog also asks which of the two decides where they differ. That isn't in the file.
+
+A new file gets the link as a plan has it whose pool wasn't open. It doesn't become anybody's
+pool. The other plan is never read.
+
 ## 5. Saving over a file
 
 A new file is the blank plan with other rows. When a file is saved over, that file takes the
@@ -527,6 +569,8 @@ one of that version.
   number is a new resource's now, it gets another.
 - **A recurring task** keeps the number of its series, and its pattern as long as the plan has the
   same one, or none because it couldn't be read. New series get the numbers after the highest.
+- **The resource pool** stays, with what the rows say of it, unless `MPPDetails` names another. A
+  file that is a pool stays one.
 - **Custom fields** keep their definitions, formulas and indicators. A new name leaves a
   field its list, and another formula its indicators. If the file had another plan, with none
   of the new one's tasks, the fields the plan uses are defined anew.
@@ -540,7 +584,7 @@ one of that version.
   An empty text clears one. Project's own dates and costs among them go. Another plan's
   baselines don't get the dates on which those in the file were saved.
 - Everything else stays as it is: tables, filters, groups, maps, reports, macros, pictures,
-  the link to a resource pool, and the settings and tables PlanEngine doesn't know.
+  and the settings and tables PlanEngine doesn't know.
 - A map with a kind of value that isn't among those in section 3, or with a gap, isn't
   known. Saving over such a file is refused rather than guessed. A row that is shorter than
   its map, as some that other programs wrote are, is written anew.
@@ -559,6 +603,7 @@ rows' looks or dates are given to the plan.
 - Which value of a list was chosen for a text or number field: only the value is read.
 - Blank lines between tasks and between resources.
 - Whether the project summary task is shown: the blank plan decides, or the file saved over.
+- The resources and assignments a resource pool or a plan that uses it has in its own file.
 - Views, tables, filters and groups: read as far as `MPPDetails` goes.
 - Passwords.
 
