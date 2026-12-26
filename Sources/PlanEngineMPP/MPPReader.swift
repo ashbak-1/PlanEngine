@@ -8,7 +8,11 @@ public enum MPPError: Error, Equatable, CustomStringConvertible, LocalizedError 
     case notAProjectFile
     /// Saved by Project 2007 or earlier, whose files are laid out differently.
     case olderVersion
+    /// It takes a password to open, and none was given.
     case passwordProtected
+    case wrongPassword
+    /// Protected in a way PlanEngine doesn't know.
+    case unknownProtection
     case damaged
     /// The blank plan a new file is built from isn't one.
     case unusableTemplate
@@ -21,7 +25,9 @@ public enum MPPError: Error, Equatable, CustomStringConvertible, LocalizedError 
         switch self {
         case .notAProjectFile: return "This is not a Microsoft Project file."
         case .olderVersion: return "This file was saved by Microsoft Project 2007 or earlier. Save it with Project 2010 or later, then open it again."
-        case .passwordProtected: return "This file is protected with a password. Remove the password in Microsoft Project, then open it again."
+        case .passwordProtected: return "This file takes a password to open."
+        case .wrongPassword: return "The password isn't the one this file was saved with. Upper and lower case matter."
+        case .unknownProtection: return "This file is protected in a way PlanEngine doesn't know. Remove the protection in Microsoft Project, then open it again."
         case .damaged: return "This Microsoft Project file is damaged and can't be read."
         case .unusableTemplate: return "The blank plan that new Microsoft Project files are made from can't be used."
         case .unknownLayout: return "This file was saved by a version of Microsoft Project that PlanEngine doesn't know, so it can't be saved over."
@@ -74,6 +80,8 @@ public struct MPPDetails: Hashable, Sendable {
     public var resourcePool: LinkedPlan?
     /// The plans that use this one as their resource pool. New files don't have them.
     public var poolSharers: [LinkedPlan] = []
+    /// Whether the file takes a password to open, and another one before Project saves over it. The writer goes by the password it is given, not by these.
+    public var hasPassword = false, hasPasswordToChange = false
     /// Whether the file is marked as Microsoft Project's own.
     public var hasProjectIdentity = true
 
@@ -90,7 +98,8 @@ public enum MPPReader {
         public var warnings: [PlanWarning]
     }
 
-    public static func read(_ data: Data) throws -> Result { try read(MPPFile([UInt8](data))) }
+    /// Reads a file. One that takes a password to open needs it: without it this throws `passwordProtected`.
+    public static func read(_ data: Data, password: String? = nil) throws -> Result { try read(MPPFile([UInt8](data), password: password)) }
 
     static func read(_ file: MPPFile) -> Result {
         var building = Building(file)
@@ -121,22 +130,31 @@ struct MPPFile {
     static let project = "   114", views = "   214"
     static let classID: [UInt8] = [0x3A, 0x8F, 0xB7, 0x74, 0xC8, 0xC8, 0xD1, 0x11, 0xBE, 0x11, 0x00, 0xC0, 0x4F, 0xB6, 0xFA, 0xF1]
 
+    static let front = "Props14"
+
+    /// All of the file, no longer protected if it was, but for the tables that stay `closed`.
     var container: CompoundFile
     var settings: PropertyStream
+    /// What the file is protected with, and its tables that can only stay as they are, with the same key.
+    private(set) var protection: Protection?, closed: Set<String> = []
 
-    init(_ bytes: [UInt8]) throws {
+    init(_ bytes: [UInt8], password: String? = nil) throws {
         do { container = try CompoundFile(bytes) } catch CompoundFile.Failure.notCompoundFile { throw MPPError.notAProjectFile } catch { throw MPPError.damaged }
-        if container.root.child("EncryptedPackage") != nil || container.root.child("EncryptionInfo") != nil { throw MPPError.passwordProtected }
+        if container.root.child("EncryptedPackage") != nil || container.root.child("EncryptionInfo") != nil { throw MPPError.unknownProtection }
+        if let information = Protection.information(container) {
+            guard let password else { throw MPPError.passwordProtected }
+            do {
+                protection = try Protection(information, password: password)
+                closed = try protection?.open(&container) ?? []
+            } catch Protection.Failure.wrongPassword { throw MPPError.wrongPassword } catch Protection.Failure.damaged { throw MPPError.damaged } catch { throw MPPError.unknownProtection }
+        }
         guard let props = container.stream(MPPFile.project, "Props") else {
             let names = container.root.children.map { $0.name.trimmingCharacters(in: .whitespaces) }
             if names.contains("19") || names.contains("112") || names.contains("19") || names.contains("Props9") || names.contains("Props12") { throw MPPError.olderVersion }
             throw MPPError.notAProjectFile
         }
         settings = PropertyStream(props)
-        guard settings[ProjectKey.taskMap] != nil, container.root.child(MPPFile.project)?.child(PlanTable.tasks.name) != nil else {
-            // A protected plan keeps its container but its streams are enciphered.
-            throw settings.items.isEmpty ? MPPError.passwordProtected : MPPError.damaged
-        }
+        guard settings[ProjectKey.taskMap] != nil, container.root.child(MPPFile.project)?.child(PlanTable.tasks.name) != nil else { throw MPPError.damaged }
     }
 
     func table(_ table: PlanTable) -> RecordTable {
@@ -610,6 +628,8 @@ private struct Building {
         details.timelineTasks = views.timelineTasks.intersection(taskUIDs)
         details.hasTimeline = !views.timelines.isEmpty
         (details.resourcePool, details.poolSharers) = ResourceSharing.read(settings)
+        details.hasPassword = file.protection != nil
+        details.hasPasswordToChange = PropertyStream(file.container.stream(MPPFile.front) ?? [])[ProjectKey.protection]?.bit(1) ?? false
         return details
     }
 }

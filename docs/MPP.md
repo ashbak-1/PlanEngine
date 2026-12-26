@@ -26,10 +26,41 @@ An `.mpp` file is an OLE compound file ([MS-CFB]). The root's class is
 | `   114` (three spaces) | The plan. Project 2007 and earlier use other numbers (`   112`, `    19`); they are refused |
 | `   214` | The views, tables, filters and their state |
 | `\x05SummaryInformation`, `\x05DocumentSummaryInformation` | Document properties ([MS-OLEPS]); the user's own are in the second one's second section |
-| `Props14` | The file's own name (`0x35400008`), window positions and which resource pool the plan uses (4.11) |
+| `Props14` | The file's own name (`0x35400008`), window positions, how the file is protected (1.1) and which resource pool the plan uses (4.11) |
 | `MsoDataStore` | Custom XML other programs put there; not looked at |
 
-A plan with a password has its streams enciphered (or an `EncryptedPackage`); it is refused.
+### 1.1 Files with a password
+
+The container of a protected file stays as it is, and so does `Props14`, which says how it is protected:
+
+| Number | What it is |
+|---|---|
+| `0x35400000` (a byte) | 1: the file takes a password to open. 2: Project asks for another one before it saves over the file. 4: Project suggests opening it read-only |
+| `0x35400004` | With 1: the cipher, and the key as the password opens it. This is the `EncryptionInfo` of [MS-OFFCRYPTO] 2.3.4.10: 4, 4 (u16 each), `0x40` (u32) and XML |
+| `0x35400005` | With 2: what Project checks the other password by, 40 bytes. How isn't known |
+
+The password is checked and gives the key as in 2.3.4.11 and 2.3.4.13. Project takes AES with a
+key of 256 bits, SHA-512 and 100,000 rounds. An Office package is then enciphered as a whole
+(`EncryptedPackage`), but Project does it for each stream of `   114` and `   214`:
+
+- **`FixedData`, `Fixed2Data` and `Var2Data`** begin with their length (u64). Then come pieces of
+  4,096 bytes, each enciphered by itself. The last one is filled up to a whole block of 16, with
+  anything. In `FixedData` and `Fixed2Data` every byte is XORed with `0xFE` first.
+- **The start value** of a piece (2.3.4.12) is the hash of `keyData`'s salt, the number of the
+  piece from 0 (u32), the number of the table (u16) and that of the stream (u16): 1 `FixedData`,
+  3 `Var2Data`, 4 `Fixed2Data`.
+- **`Props`** isn't enciphered, but every byte is XORed with `0xFE`.
+- **All the rest** can be read without the password: `FixedMeta`, `Fixed2Meta`, `VarMeta`, and the
+  document's properties with its title and author. An empty stream stays empty.
+
+The tables' numbers: `TBkndTask` `0x14`, `TBkndRsc` `0x15`, `TBkndCal` `0x16`, `TBkndAssn` `0x17`,
+`TBkndCons` `0x18`, `TBkndOutlCode` `0x19`, `TBkndBoardColumn` `0xD9`, `TBkndSprint` `0xDB`,
+`CV_iew` `0x23`, `CTable` `0x24`, `CFilter` `0x26`, `CEdl` `0x40`, `CGrouping` `0xA2` and
+`CDrawing` `0xD0`. A table with another name isn't opened. It stays in a file that is saved over
+with the same password and so the same key; any other file with one can't be protected.
+
+Every file the writer protects gets a key of its own. A password typed with accents apart from
+their letters is put together first (NFC); the reader then tries it as it was typed, too.
 
 ## 2. `Props`: numbered values
 
@@ -580,6 +611,8 @@ one of that version.
   none, so it doesn't say which tasks are on it. A sheet loses the rows it drew last, for
   Project to work out again. A chart stays where it was scrolled to unless that is more than
   60 days before the plan or after its end; then it opens three days before it.
+- **The password** to open the file is the one the writer is given, or none, whatever the file
+  had (1.1). The one to change it stays.
 - **Settings and document properties** the plan hasn't changed, or says nothing about, stay.
   An empty text clears one. Project's own dates and costs among them go. Another plan's
   baselines don't get the dates on which those in the file were saved.
@@ -605,9 +638,9 @@ rows' looks or dates are given to the plan.
 - Whether the project summary task is shown: the blank plan decides, or the file saved over.
 - The resources and assignments a resource pool or a plan that uses it has in its own file.
 - Views, tables, filters and groups: read as far as `MPPDetails` goes.
-- Passwords.
+- The password to change a file: that it has one is read, not whether one is right (1.1).
 
-A file that is saved over keeps all of these but its password, for the tasks, resources and
+A file that is saved over keeps all of these for the tasks, resources and
 assignments that are still there. The value of a field that has a formula is written as the
 plan has it.
 

@@ -29,18 +29,26 @@ public enum MPPWriter {
     /// then only what it says nothing about stays of custom fields.
     ///
     /// `date` is when the file says it was saved. New rows get it, and baselines whose own isn't known.
-    public static func data(_ project: Project, details: MPPDetails = MPPDetails(), over original: Data? = nil, readAs before: Project? = nil, template: Data, savedAt date: Date = Date()) throws -> Data {
+    ///
+    /// The new file takes `password` to open, or none if that is nil or empty; `originalPassword` is the original's.
+    /// As in Project, the document properties, such as the title and the author, can be read without it.
+    public static func data(_ project: Project, details: MPPDetails = MPPDetails(), over original: Data? = nil, readAs before: Project? = nil, originalPassword: String? = nil, password: String? = nil,
+                            template: Data, savedAt date: Date = Date()) throws -> Data {
         let blank: MPPFile, now = WallTime(utcDate: date)
         do { blank = try MPPFile([UInt8](template)) } catch { throw MPPError.unusableTemplate }
         guard let original else {
             var writing = try Writing(project, details: details, blank: blank, now: now)
-            return Data(writing.bytes())
+            return try Data(writing.bytes(protection(password)))
         }
-        let file = try MPPFile([UInt8](original))
+        let file = try MPPFile([UInt8](original), password: originalPassword)
         var rehearsal = try Writing(before ?? MPPReader.read(file).project, details: MPPDetails(), blank: blank, original: file, now: now, isRehearsal: true)
         var writing = try Writing(project, details: details, blank: blank, original: file, before: rehearsal.rehearse(), now: now)
-        return Data(writing.bytes())
+        // A table that couldn't be opened can only stay with the key it has.
+        if !file.closed.isEmpty, password != originalPassword { throw MPPError.unknownLayout }
+        return try Data(writing.bytes(file.closed.isEmpty ? protection(password) : file.protection))
     }
+
+    private static func protection(_ password: String?) throws -> Protection? { try password.flatMap { $0.isEmpty ? nil : try Protection(password: $0) } }
 }
 
 /// The rows of the blank plan that new ones are copied from, as the file being written lays them out.
@@ -212,7 +220,7 @@ private struct Writing {
 
     private var title: String { project.title.isEmpty ? project.name : project.title }
 
-    mutating func bytes() -> [UInt8] {
+    mutating func bytes(_ protection: Protection?) throws -> [UInt8] {
         writeCalendars()
         placeTasks()
         writeResources()
@@ -226,6 +234,7 @@ private struct Writing {
         writeViews()
         container.root.classID = MPPFile.classID
         container.set([MPPFile.project, "Props"], settings.bytes())
+        do { try protection?.close(&container, except: file.closed) } catch { throw MPPError.unknownLayout }
         return container.bytes()
     }
 
@@ -1340,13 +1349,13 @@ private struct Writing {
             container.set([moreName], more.bytes())
         }
         // The blank plan's own file name, and the pool again.
-        if !isSavingOver || hasNewPool, let stream = container.stream("Props14") {
+        if !isSavingOver || hasNewPool, let stream = container.stream(MPPFile.front) {
             var file = PropertyStream(stream)
             if !isSavingOver, file[ProjectKey.fileName] != nil { file.set(ProjectKey.fileName, .text("Project.mpp")) }
             if hasNewPool {
                 for item in settings.items where ResourceSharing.repeated.contains(item.key) { file.set(item.key, item.data, type: item.type) }
             }
-            container.set(["Props14"], file.bytes())
+            container.set([MPPFile.front], file.bytes())
         }
     }
 
