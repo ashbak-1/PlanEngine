@@ -1,9 +1,10 @@
 # Clean-room record
 
-PlanEngine is written from scratch, with one exception: what a new `.mpp` file needs
-before Project opens it was learnt from pymppwriter, under its MIT licence
-([NOTICE.md](NOTICE.md)). Otherwise it is not derived from, and contains no code,
-tests, sample files or documentation from, any other project-file library. This
+PlanEngine is written from scratch, apart from work under the MIT licence that
+[NOTICE.md](NOTICE.md) credits. So far that is what a new `.mpp` file needs before
+Project opens it, learnt from pymppwriter, and the order of the elements in Project
+XML, taken from Microsoft's schema. Otherwise it is not derived from, and contains no
+code, tests, sample files or documentation from, any other project-file library. This
 file records how it was made, so the record can be reviewed.
 
 ## Process
@@ -15,19 +16,37 @@ file records how it was made, so the record can be reviewed.
    plans Microsoft Project saved for this project, and an `.mpp` container made
    up in code. No test file or sample plan comes from another project.
 
+## Work under the MIT licence
+
+From 2026-12-26, by the owner's decision, work under the MIT licence may be used
+here: read, learnt from, copied or translated. Each time:
+
+1. **Check that the licence covers it.** Read first where the project says its code
+   and findings come from. An MIT licence can't cover what was translated from MPXJ
+   (LGPL), MPPKit (AGPL) or other work with a stricter licence, so that stays off
+   limits. If the project doesn't say, ask the owner before opening its code.
+2. **Take it from its author,** never from a copy inside MPPKit or another project.
+3. **Credit it in the same change:** its copyright line in NOTICE.md, and a row in the
+   table below with the commit and what it was used for. Plan View shows the same
+   credit in the app, its Help and its website.
+4. **Check it against Project,** like every other rule here. The licence says that it
+   may be used, not that it is right.
+
+Work under any other licence needs the owner's word first.
+
 ## Sources used
 
 | Source | Used for | Licence / status |
 |---|---|---|
-| Microsoft, *Project XML Data Interchange Schema* (`mspdi_pj12.xsd`) as published on Microsoft Learn and in the `MicrosoftDocs/office-developer-msproject-xml-docs` repository: the Project, Calendars, Tasks, Resources and Assignments element pages | Element names, their order, value meanings (enumerations), units | Public documentation |
-| Microsoft Learn element pages in the same repository (SaveVersion, TotalSlack, FreeSlack, LinkLag, LevelingDelay, LevelingDelayFormat, Type, IsCostResource, StandardRate, StandardRateFormat, CostPerUse, Cost, IgnoreResourceCalendar, Exception, ScheduleFromStart) | Units, value meanings and examples added in v1.1 | Public documentation |
+| Microsoft, *Project XML Data Interchange Schema* (`mspdi_pj12.xsd`) as published on Microsoft Learn and in the `MicrosoftDocs/office-developer-msproject-xml-docs` repository: the Project, Calendars, Tasks, Resources and Assignments element pages | Element names, their order, value meanings (enumerations), units | MIT for the schema, CC BY 4.0 for the text; see NOTICE.md |
+| Microsoft Learn element pages in the same repository (SaveVersion, TotalSlack, FreeSlack, LinkLag, LevelingDelay, LevelingDelayFormat, Type, IsCostResource, StandardRate, StandardRateFormat, CostPerUse, Cost, IgnoreResourceCalendar, Exception, ScheduleFromStart) | Units, value meanings and examples added in v1.1 | CC BY 4.0; see NOTICE.md |
 | Microsoft Support field reference (for example *Standard Rate (resource field)*) | How Project's rates and costs are meant to work | Public documentation |
 | Critical path method (forward and backward pass, total and free float), as taught in standard project-scheduling texts | Scheduling rules | General knowledge, not owned by anyone |
 | Serial resource levelling (place tasks in priority order, delay each until its resources fit), as taught in standard project-scheduling texts | Levelling (SPEC 7.1) | General knowledge |
 | Howard Hinnant, *chrono-Compatible Low-Level Date Algorithms* ("days from civil", "civil from days") | Converting day numbers to and from calendar dates | Public domain |
 | RFC 4180 | CSV quoting | Public standard |
 | Microsoft, *[MS-CFB] Compound File Binary File Format*, *[MS-OLEPS] Object Linking and Embedding Property Set Data Structures* and the *Rich Text Format Specification* | The container, document properties and notes of `.mpp` files | Public documentation |
-| Microsoft Learn, *PjField enumeration* | The numbers of most fields in `.mpp` files | Public documentation |
+| Microsoft Learn, *PjField enumeration* | The numbers of most fields in `.mpp` files | CC BY 4.0; see NOTICE.md |
 | Files saved by Microsoft Project, compared byte by byte: the same plan before and after one change, and the same plan as `.mpp` and as XML | How `.mpp` files are laid out (docs/MPP.md) | Observation of a program's output. The files are not in this repository |
 | The practice plans of Microsoft Press's *Microsoft Project 2010*, *2013* and *2016 Step by Step* (80 `.mpp` files), a free download from microsoftpressstore.com | How versions since 2010 lay out their files | Files saved by Microsoft Project, read only as such. Neither they nor any value from one is in this repository |
 | pymppwriter by Kevin McAleer, commit `f1580e98` | Which counters, rows and view state Project checks when it opens a file | MIT; see NOTICE.md |
@@ -44,6 +63,10 @@ rule **[verify]**, rather than taking it from another tool.
 - MPXJ's descriptions of the `.mpp` format, which are its source code. What
   pymppwriter learnt from MPXJ about the layout was not relied on: every place and
   meaning in docs/MPP.md was checked against files saved by Project.
+- **Projects under the MIT licence that get their reading of `.mpp` files from MPXJ.**
+  Two were found on 2026-12-26: mppgo, whose NOTICE says that parts are translated from
+  MPXJ, and MPP Viewer for Mac, which reads files with MPXJ itself. Only their readme,
+  licence, notice and list of file names were read.
 
 ## Disclosure
 
@@ -89,5 +112,6 @@ fixed by reading how MPPKit works.
 ## Third-party code
 
 The engine depends only on the Swift standard library and Foundation. No third-party
-source file is in this repository; `MPPWriter.swift` follows findings of pymppwriter
-(MIT), credited in NOTICE.md.
+source file is in this repository. `MPPWriter.swift` follows findings of pymppwriter, and
+`MSPDISchema.swift` the order of Microsoft's schema; both are under the MIT licence and
+credited in NOTICE.md.
