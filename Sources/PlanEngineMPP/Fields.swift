@@ -38,6 +38,9 @@ enum TaskField {
     static let copiesOfFlag1 = [659, 969]
     /// Only in Project 2010, where it is the same as `resume`.
     static let resumesNoEarlierThan = 101
+    /// The number a recurring task's series has in the file, on its summary task and on each occurrence, and on the summary task
+    /// what they are made from. The flags are on there and nowhere else.
+    static let series = 202, recurrence = 203, isSeries = [204, 455]
 
     private static func custom(_ kind: CustomFieldKind) -> [Int] { CustomFieldID.tasks(kind).map { $0 - CustomFieldID.taskBase } }
     static let texts = custom(.text), numbers = custom(.number), dates = custom(.date), flags = custom(.flag), costs = custom(.cost)

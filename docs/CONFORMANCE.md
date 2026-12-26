@@ -1101,6 +1101,19 @@ random ranges, nothing that was over before the range had moved, except what fol
 - A range that ends at midnight (8 of 26 moments right) or within a break. The dialog gives neither in a plan with ordinary hours.
 - Whether a stop that begins at the very end of the range goes when levelling is cleared for it, and what happens to tasks under way and to manually scheduled ones that start in it.
 
+### 3.30 Recurring tasks made in Project's dialog (26 December 2026)
+
+The Y cases (3.14) never gave a result. This time 19 series were made in Project's Recurring Task Information dialog, driven through its accessibility interface, and saved both as `.mpp` and as XML: every so many days, working
+days, weeks and months, by a day of the month and by a weekday, every year by a date and by a weekday, ending after some occurrences or on a date, on weekends, with a calendar of their own, with another duration and with a later
+first day. None of these plans is in the repository.
+
+- All 108 dates are the ones `RecurringPattern.days` gives (`testRecurrenceDatesAreAsInProject` has the rules).
+- **A day off:** Project doesn't ask, and doesn't change the date of the occurrence's constraint. Meetings for Saturday 9 and Sunday 10 January are not to start before those days and both start on Monday 11 January.
+- Project marks the occurrences as recurring too, not only the row above them.
+- The pattern of every series is read from the `.mpp` file, and written with the same values (MPP.md 4.10). In 33 other plans it says when the series was first planned, though the plan was moved since.
+
+**Open:** day 29, 30 or 31 of a month that is shorter; working days with a calendar of the series' own; and whether a pattern in a file PlanEngine wrote shows in the dialog.
+
 ## 4. Fields compared and tolerances
 
 | Item | Fields | Tolerance |

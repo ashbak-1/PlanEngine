@@ -208,8 +208,10 @@ public struct PlanTask: Identifiable, Hashable, Sendable {
     /// Values in custom fields by Project field number (SPEC 5.12); formula fields
     /// are recalculated with the schedule.
     public var customValues: [Int: CustomValue]
-    /// The summary row of a recurring task (SPEC 7, phase 6).
+    /// The summary row of a recurring task, or one of its occurrences (SPEC 7.6).
     public var isRecurring: Bool
+    /// What a recurring task's occurrences were made from, on its summary row. Project XML has no place for it.
+    public var recurrence: RecurringPattern?
     /// Where the work stops and for how long (SPEC 6.15). Not saved in Project XML
     /// yet: Project keeps splits in timephased data.
     public var splits: [TaskSplit]
@@ -277,6 +279,7 @@ public struct PlanTask: Identifiable, Hashable, Sendable {
         self.splits = []
         self.customValues = [:]
         self.isRecurring = false
+        self.recurrence = nil
         self.passThrough = []
         self.start = start
         self.finish = start

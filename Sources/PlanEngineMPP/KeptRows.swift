@@ -318,8 +318,8 @@ extension RowRules {
         ([TaskField.stop, TaskField.resume], [TaskField.isLeveled, TaskField.isRestLeveled]),
         // Once it has started, only the slack at its finish counts.
         ([TaskField.actualStart], [TaskField.startSlack, TaskField.finishSlack]),
-        // A recurring task's pattern.
-        ([TaskField.recurring], [202, 203, 204, 455]),
+        // A recurring task's series and its pattern.
+        ([TaskField.recurring], Set([TaskField.series, TaskField.recurrence] + TaskField.isSeries)),
         // An older way to say that its duration is fixed.
         ([TaskField.type], [34]),
         // Whether it was levelled, where it was before that, and in which parts.

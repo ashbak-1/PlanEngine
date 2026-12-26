@@ -138,6 +138,8 @@ private struct Writing {
     private var places: [(parent: Int, level: Int)] = []
     /// Tasks whose assignments the outline hides: closed ones, and those under one.
     private var hidingTasks: Set<Int> = []
+    /// The number of the series that a recurring task, or an occurrence of one, belongs to.
+    private var series: [Int: Int] = [:]
     /// Tasks whose progress, and how their work is spread, are the plan's again though nothing in some of their rows has changed.
     private var restated: Set<Int> = []
     private var calendars = CalendarPlan()
@@ -375,12 +377,22 @@ private struct Writing {
         for task in project.tasks { taskGUIDs[task.uid] = guids.next(kept.tasks[task.uid], task.passThrough.value("GUID")) }
         taskGUIDs[0] = guids.next(kept.tasks[0], nil)
         if isClosed(0, hasRows: !project.tasks.isEmpty) { hidingTasks.insert(0) }
+        var lastSeries = kept.tasks.values.compactMap { $0.own[TaskField.series]?.u16(0) }.max() ?? 0
         var above: [Int] = [0]
         for task in project.tasks {
             let level = min(max(1, task.outlineLevel), above.count), parent = above[level - 1]
             above = Array(above.prefix(level)) + [task.uid]
             places.append((parent, level))
             if hidingTasks.contains(parent) || isClosed(task.uid, hasRows: task.isSummary || taskAssignments[task.uid] != nil) { hidingTasks.insert(task.uid) }
+            guard task.isRecurring else { continue }
+            if let own = kept.tasks[task.uid]?.own[TaskField.series]?.u16(0) {
+                series[task.uid] = own
+            } else if task.recurrence != nil {
+                lastSeries += 1
+                series[task.uid] = lastSeries
+            } else {
+                series[task.uid] = series[parent]
+            }
         }
     }
 
@@ -534,6 +546,13 @@ private struct Writing {
         }
         for (field, value) in task.customValues { custom(&out, field, value.value) }
         choose(&out, task.passThrough, base: CustomFieldID.taskBase)
+        if let number = series[task.uid] {
+            out.set(TaskField.series, bytes: .le16(number))
+            if let pattern = task.recurrence {
+                out.set(TaskField.recurrence, bytes: RecurrenceBytes.bytes(pattern, series: number, days: pattern.days(on: clock), finishTime: project.defaultFinishTime))
+                for field in TaskField.isSeries { out.set(field, true) }
+            }
+        }
         return out
     }
 

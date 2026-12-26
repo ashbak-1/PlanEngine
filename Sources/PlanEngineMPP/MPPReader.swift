@@ -95,6 +95,10 @@ public enum MPPReader {
         if !building.spreads.isEmpty || !building.unassigned.isEmpty {
             WorkSpread.apply(building.spreads, unassigned: building.unassigned, to: &result.project)
         }
+        // Project's XML says which tasks are recurring, and not how.
+        for index in result.project.tasks.indices where result.project.tasks[index].isRecurring {
+            result.project.tasks[index].recurrence = building.recurrences[result.project.tasks[index].uid]
+        }
         // Project seldom keeps what a resource costs; it is what its assignments do.
         let inactive = Set(result.project.tasks.filter { !$0.isActive }.map(\.uid))
         let costs = Dictionary(result.project.assignments.filter { !inactive.contains($0.taskUID) }.map { ($0.resourceUID, $0.cost) }, uniquingKeysWith: +)
@@ -152,6 +156,8 @@ private struct Building {
     var spreads: [Int: WorkSpread] = [:]
     /// The same for tasks nobody is assigned to, by task.
     var unassigned: [Int: WorkSpread] = [:]
+    /// What the recurring tasks were made from, by task.
+    var recurrences: [Int: RecurringPattern] = [:]
     private var taskUIDs: Set<Int> = []
     /// Tasks under way of which levelling moved what is left.
     private var leveledRests: Set<Int> = []
@@ -300,6 +306,7 @@ private struct Building {
             let row = tasks.row(short, uid: uid)
             taskUIDs.insert(uid)
             if row.flag(TaskField.isRestLeveled) == true { leveledRests.insert(uid) }
+            if row.flag(TaskField.recurring) == true { recurrences[uid] = row.own[TaskField.recurrence].flatMap(RecurrenceBytes.read) }
             let level = max(uid == 0 ? 0 : 1, row.u16(TaskField.outlineLevel) ?? 1)
             place = Array(place.prefix(level)) + [Int](repeating: 0, count: max(0, level - place.count))
             if level > 0 { place[level - 1] += 1 }

@@ -443,6 +443,42 @@ work and cost as text. Among the user's own are seven more of Project's, such as
 to, which is its own name. Project makes both again whenever it saves. One of the user's own
 that is linked to a cell has a twin with another name.
 
+### 4.10 Recurring tasks
+
+A recurring task is a summary task with an occurrence under it for each date. All have flag
+129 (`Recurring` in XML) and in value 202 (u16) the number of their series in the file. Only
+the summary task has flags 204 and 455 and, in value 203, what the dates were made from, which
+XML has no place for. It is what Project's Recurring Task Information dialog shows, in 76
+bytes, each a u16 unless it says otherwise:
+
+| At | What it is |
+|---|---|
+| 0 | The number of the series |
+| 4 | The first day, a date with the default start time |
+| 8 | The last day, a date with the default finish time. With a number of occurrences the time is 65535, and the day is one Project worked out, which can be later than the last occurrence |
+| 12, 16 | How long each takes (u32), and its unit |
+| 18 | How many there are, also where the last day was given |
+| 20 | 1 daily, 4 weekly, 8 monthly, 16 yearly |
+| 24 | 1 where the last day was given |
+| 26 | 1 for working days only (daily) |
+| 28 to 40 | 1 for each day of the week that counts, from Sunday (weekly) |
+| 42 | 1 for a weekday of the month, 0 for a day of the month (monthly) |
+| 44 | 1 for a date, 0 for a weekday of a month (yearly) |
+| 46, 48 | Every so many days, and weeks |
+| 50, 52, 54 | Which weekday of the month: the first to the fourth or the last (5), the day from Sunday (0), and every so many months |
+| 56, 58 | The day of the month, and every so many months |
+| 60, 62, 64 | Which weekday of which month, every year |
+| 68 | A date, of which the day and the month count, every year |
+| 72 | 1 |
+
+The bytes at 2, 66 and 74 can be anything. What the kind of rule doesn't use has what the
+dialog begins with: 1, a Monday, and the day the plan starts. The pattern stays as it was made
+when the occurrences are moved, or the whole plan is.
+
+Project names the occurrences after the series, with a number, and gives each a constraint not
+to start before the start of its day, also when that is a day off. It is then scheduled on the
+next working day (CONFORMANCE.md 3.30).
+
 ## 5. Saving over a file
 
 A new file is the blank plan with other rows. When a file is saved over, that file takes the
@@ -489,6 +525,8 @@ one of that version.
   if what they belong to does. So does a resource without assignments that isn't in `readAs:`,
   such as one without a name, with its calendar and where it was in the sheet. If its unique
   number is a new resource's now, it gets another.
+- **A recurring task** keeps the number of its series, and its pattern as long as the plan has the
+  same one, or none because it couldn't be read. New series get the numbers after the highest.
 - **Custom fields** keep their definitions, formulas and indicators. A new name leaves a
   field its list, and another formula its indicators. If the file had another plan, with none
   of the new one's tasks, the fields the plan uses are defined anew.
@@ -513,7 +551,7 @@ rows' looks or dates are given to the plan.
 ## 6. What is not read or written
 
 - Graphical indicators of custom fields.
-- Hyperlinks, the pattern of a recurring task, and the names given to baselines.
+- Hyperlinks, and the names given to baselines.
 - Fields of Project Server, sprints and boards.
 - The dates a task had before levelling. A plan's levelling delays are kept, and which
   stops levelling made.

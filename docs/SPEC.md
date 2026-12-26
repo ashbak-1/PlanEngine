@@ -1467,14 +1467,22 @@ With a range that ends at midnight, or within a break, Project does something el
 
 ### 7.6 Recurring tasks (phase 6)
 
-`insertRecurringTask` adds, at the end of the plan, a summary row marked
-`Recurring` with one subtask per occurrence named "Name 1", "Name 2" and so on,
-each Start No Earlier Than its date at the default start time, with the given
-duration. Rules, as in Project's dialog: every n days; every n weeks on chosen
-days; day d of every n months (the last day in a shorter month); the first to
-fourth or last weekday of every n months; ending after n occurrences or on a
-date. An occurrence on a non-working day moves to the next working day
-**[verify]** (Y-006, run 2f: the Y family has no Project results yet).
+`insertRecurringTask` adds, at the end of the plan, a summary row with one
+subtask per occurrence named "Name 1", "Name 2" and so on, all marked
+`Recurring`, each Start No Earlier Than its date at the default start time, with
+the given duration. Rules, as in Project's dialog: every n days, or working days
+of the project calendar, the first of which is the first on or after the first
+day; every n weeks on chosen days; day d of every n months; the first to fourth
+or last weekday of every n months; a date, or such a weekday of a month, every
+year; ending after n occurrences or on a date. A month or a year without day d
+has it on its last day **[verify]**. An occurrence on a non-working day keeps
+its date in the constraint and is scheduled on the next working day
+(CONFORMANCE.md 3.30).
+
+The summary row's `recurrence` has the rule, the duration, the first day and the
+end. Nothing is calculated from it again: changing it, or moving the plan, leaves
+the occurrences as they are. Project XML has no place for it, so only `.mpp` files
+keep it (MPP.md 4.10).
 
 ### 7.7 Inserted projects (phase 8)
 
