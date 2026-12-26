@@ -43,7 +43,7 @@ public enum MSPDIReader {
         "ConstraintDate", "Deadline", "Notes", "PredecessorLink", "Baseline", "Manual", "Active", "IgnoreResourceCalendar",
         "LevelingDelay", "LevelingDelayFormat", "FixedCost", "FixedCostAccrual", "Cost", "ActualCost", "RemainingCost",
         "PhysicalPercentComplete", "EarnedValueMethod", "ACWP", "BCWS", "BCWP", "CV", "ExtendedAttribute", "Recurring",
-        "ManualStart", "ManualFinish", "ManualDuration",
+        "ManualStart", "ManualFinish", "ManualDuration", "Hyperlink", "HyperlinkAddress", "HyperlinkSubAddress",
     ]
     static let taskDropped: Set<String> = [
         "WBSLevel", "Stop", "Resume", "ResumeValid", "OverAllocated", "StartVariance", "FinishVariance",
@@ -57,6 +57,7 @@ public enum MSPDIReader {
         "UID", "ID", "Name", "Type", "IsNull", "Initials", "MaterialLabel", "Group", "EmailAddress", "MaxUnits",
         "CalendarUID", "Notes", "IsCostResource", "StandardRate", "StandardRateFormat", "OvertimeRate", "CostPerUse",
         "AccrueAt", "Cost", "Work", "SV", "CV", "ACWP", "BCWS", "BCWP", "Rates", "AvailabilityPeriods", "ExtendedAttribute",
+        "Hyperlink", "HyperlinkAddress", "HyperlinkSubAddress",
     ]
     static let resourceDropped: Set<String> = [
         "RegularWork", "ActualWork", "RemainingWork", "ActualCost", "RemainingCost", "PeakUnits",
@@ -66,7 +67,7 @@ public enum MSPDIReader {
         "UID", "TaskUID", "ResourceUID", "Units", "Work", "Start", "Finish", "ActualStart", "ActualFinish",
         "PercentWorkComplete", "ActualWork", "RemainingWork", "Cost", "ActualCost", "RemainingCost",
         "SV", "CV", "VAC", "ACWP", "BCWS", "BCWP", "Baseline", "OvertimeWork", "CostRateTable", "WorkContour",
-        "Delay", "LevelingDelay", "LevelingDelayFormat",
+        "Delay", "LevelingDelay", "LevelingDelayFormat", "Hyperlink", "HyperlinkAddress", "HyperlinkSubAddress",
     ]
     static let assignmentDropped: Set<String> = [
         "CostVariance", "WorkVariance", "StartVariance", "FinishVariance",
@@ -384,6 +385,7 @@ private struct Reading {
         task.actualFinish = node.date("ActualFinish")
         task.deadline = node.date("Deadline")
         task.notes = node.child("Notes")?.text ?? ""
+        task.hyperlink = Hyperlink(node)
         if let calendarUID = node.int("CalendarUID"), calendarUID >= 0 {
             if project.calendar(uid: calendarUID) != nil {
                 task.calendarUID = calendarUID
@@ -542,6 +544,7 @@ private struct Reading {
         resource.maxUnits = node.double("MaxUnits") ?? 1
         if let calendarUID = node.int("CalendarUID"), calendarUID >= 0 { resource.calendarUID = calendarUID }
         resource.notes = node.child("Notes")?.text ?? ""
+        resource.hyperlink = Hyperlink(node)
         resource.standardRate = node.double("StandardRate") ?? 0
         resource.overtimeRate = node.double("OvertimeRate") ?? 0
         resource.costPerUse = node.money("CostPerUse") ?? 0
@@ -604,6 +607,7 @@ private struct Reading {
         }
         assignment.cost = node.money("Cost") ?? 0
         assignment.actualCost = node.money("ActualCost") ?? 0
+        assignment.hyperlink = Hyperlink(node)
         assignment.passThrough = SchemaOrder.keep(node, order: MSPDISchema.assignmentOrder, owned: MSPDIReader.assignmentOwned,
                                                   dropped: MSPDIReader.assignmentDropped)
         return assignment

@@ -184,6 +184,7 @@ public struct PlanTask: Identifiable, Hashable, Sendable {
     public var actualStart: WallTime?
     public var actualFinish: WallTime?
     public var notes: String
+    public var hyperlink: Hyperlink?
     public var predecessors: [Dependency]
     /// Baseline number (0 to 10) to baseline.
     public var baselines: [Int: Baseline]
@@ -264,6 +265,7 @@ public struct PlanTask: Identifiable, Hashable, Sendable {
         self.actualStart = nil
         self.actualFinish = nil
         self.notes = ""
+        self.hyperlink = nil
         self.predecessors = []
         self.baselines = [:]
         self.isManual = false
@@ -330,6 +332,7 @@ public struct Resource: Identifiable, Hashable, Sendable {
     /// The resource's own calendar; its tasks are scheduled on it (SPEC 6.6).
     public var calendarUID: Int?
     public var notes: String
+    public var hyperlink: Hyperlink?
     /// Per hour for a work resource, per unit for a material resource (SPEC 4.7).
     public var standardRate: Double
     public var overtimeRate: Double
@@ -371,6 +374,7 @@ public struct Resource: Identifiable, Hashable, Sendable {
         self.maxUnits = 1
         self.calendarUID = nil
         self.notes = ""
+        self.hyperlink = nil
         self.standardRate = 0
         self.overtimeRate = 0
         self.costPerUse = 0
@@ -605,6 +609,7 @@ public struct Assignment: Identifiable, Hashable, Sendable {
     public var levelingDelay: Int
     /// Baseline number (0 to 10) to the assignment's saved dates, work and cost (SPEC 4.7).
     public var baselines: [Int: Baseline]
+    public var hyperlink: Hyperlink?
     public var passThrough: [PassThrough]
 
     // Calculated
@@ -637,6 +642,7 @@ public struct Assignment: Identifiable, Hashable, Sendable {
         self.delay = 0
         self.levelingDelay = 0
         self.baselines = [:]
+        self.hyperlink = nil
         self.passThrough = []
         self.start = WallTime(minutes: 0)
         self.finish = WallTime(minutes: 0)

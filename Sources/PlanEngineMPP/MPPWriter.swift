@@ -540,6 +540,7 @@ private struct Writing {
         out.set(TaskField.contact, task.passThrough.elements("Contact").first?.text)
         if !task.notes.isEmpty { out.set(TaskField.notes, bytes: RichText.bytes(task.notes)) }
         out.set(TaskField.hasNotes, !task.notes.isEmpty)
+        out.set(TaskField.hyperlink, task.hyperlink, TaskField.hasHyperlink)
         if task.passThrough.value("IsSubproject") == "1", let name = task.passThrough.value("SubprojectName") {
             out.set(TaskField.subproject, name)
             out.set(TaskField.subprojectReadOnly, task.passThrough.value("IsSubprojectReadOnly") == "1")
@@ -762,6 +763,7 @@ private struct Writing {
         out.set(ResourceField.email, resource.email)
         if !resource.notes.isEmpty { out.set(ResourceField.notes, bytes: RichText.bytes(resource.notes)) }
         out.set(ResourceField.hasNotes, !resource.notes.isEmpty)
+        out.set(ResourceField.hyperlink, resource.hyperlink, ResourceField.hasHyperlink)
         if type == .material { out.set(ResourceField.materialLabel, resource.materialLabel) }
         out.set(85, bytes: .le32(2))
         out.set(ResourceField.isCost, type == .cost)
@@ -1031,6 +1033,7 @@ private struct Writing {
         let isTyped = isAside && isStarted && assignment.actualCost > 0 && !task.isSummary
         out.set(AssignmentField.marks, bytes: .le32((amounts.overtime > 0 ? 0x04 : 0) | (isTyped ? 0x4000 : 0) | (assignment.levelingDelay > 0 ? 0x20000 : 0)))
         for field in AssignmentField.alwaysOn { out.set(field, kept?.flag(field) ?? true) }
+        out.set(AssignmentField.hyperlink, assignment.hyperlink, AssignmentField.hasHyperlink)
         // One with nobody on it isn't in any view, and says so only by the way.
         out.set(AssignmentField.isShownByTask, resource == nil ? kept?.flag(AssignmentField.isShownByTask) ?? true : !hidingTasks.contains(task.uid))
         out.set(AssignmentField.isShownByResource, resource == nil ? kept?.flag(AssignmentField.isShownByResource) ?? true : !isClosed(resource: resource?.uid ?? 0))

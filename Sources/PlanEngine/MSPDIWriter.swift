@@ -298,6 +298,7 @@ public enum MSPDIWriter {
             owned.append(XMLItem.leaf("LevelingDelayFormat", format))
         }
         if !task.notes.isEmpty { owned.append(XMLItem.leaf("Notes", task.notes)) }
+        owned += task.hyperlink?.elements ?? []
         for link in task.predecessors { owned.append(predecessorLink(link)) }
         if task.isRecurring { owned.append(XMLItem.leaf("Recurring", true)) }
         owned += customValues(task.customValues)
@@ -400,6 +401,7 @@ public enum MSPDIWriter {
         }
         if let calendarUID = resource.calendarUID { owned.append(XMLItem.leaf("CalendarUID", calendarUID)) }
         if !resource.notes.isEmpty { owned.append(XMLItem.leaf("Notes", resource.notes)) }
+        owned += resource.hyperlink?.elements ?? []
         if resource.type == .cost { owned.append(XMLItem.leaf("IsCostResource", true)) }
         if !isCost {
             owned += [
@@ -489,6 +491,7 @@ public enum MSPDIWriter {
             XMLItem.leaf("ActualCost", money(assignment.actualCost)),
             XMLItem.leaf("RemainingCost", money(max(0, assignment.cost - assignment.actualCost))),
         ]
+        owned += assignment.hyperlink?.elements ?? []
         if let start = task?.actualStart { owned.append(XMLItem.leaf("ActualStart", start)) }
         if let finish = task?.actualFinish { owned.append(XMLItem.leaf("ActualFinish", finish)) }
         owned += earnedValue(assignment.earnedValue, variances: [.sv, .cv, .vac])

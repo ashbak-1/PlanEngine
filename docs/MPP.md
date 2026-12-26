@@ -8,8 +8,10 @@ design input for `PlanEngineMPP`. Sources are listed in
 bytes, from 0.
 
 The reader turns a file into the elements Project's own XML has and reads those, so a
-value means the same whichever way a plan was saved. What XML has no place for
-(tables, the Timeline, the user's document properties, the resource pool) is in `MPPDetails`.
+value means the same whichever way a plan was saved. What XML has no place for is on the
+plan if it belongs to a row (how a task recurs, the screen tip of a link), and in `MPPDetails`
+otherwise (tables, the Timeline, the user's document properties, the resource pool, whether
+the file has a password).
 
 The writer needs a **blank plan** saved by a current version of Project, with a summary
 task and two tasks under it, the second linked to the first. It replaces every row and
@@ -552,6 +554,26 @@ Project's dialog also asks which of the two decides where they differ. That isn'
 A new file gets the link as a plan has it whose pool wasn't open. It doesn't become anybody's
 pool. The other plan is never read.
 
+### 4.12 Hyperlinks
+
+A task, a resource and an assignment can each have one. It is in one value, and a flag says so:
+
+| | Value | Flag |
+|---|---|---|
+| Task | 215 | 231 |
+| Resource | 136 | 149 |
+| Assignment | 150 | 157 |
+
+The value starts with its length (u32), a u16 that says nothing, 1 (u16, or `0x8001` where the
+link was made in Project's dialog), the number of its parts (u16) and another u16 that says
+nothing. Every part has the length of its text with a NUL (u32), its kind (u32), 12 (u32, the
+length of the part's header) and the text in UTF-16. The kinds are 0 for the text that is shown,
+1 for the address, 2 for the place in it and 3 for the screen tip. All four are there, also when
+they are empty.
+
+Where the text is empty Project shows the address without its `https://`, and its XML has that as
+the text. XML has no place for the screen tip.
+
 ## 5. Saving over a file
 
 A new file is the blank plan with other rows. When a file is saved over, that file takes the
@@ -628,7 +650,7 @@ rows' looks or dates are given to the plan.
 ## 6. What is not read or written
 
 - Graphical indicators of custom fields.
-- Hyperlinks, and the names given to baselines.
+- The names given to baselines.
 - Fields of Project Server, sprints and boards.
 - The dates a task had before levelling. A plan's levelling delays are kept, and which
   stops levelling made.

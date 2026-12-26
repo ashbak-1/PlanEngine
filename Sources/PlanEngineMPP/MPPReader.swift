@@ -112,6 +112,7 @@ public enum MPPReader {
         for index in result.project.tasks.indices where result.project.tasks[index].isRecurring {
             result.project.tasks[index].recurrence = building.recurrences[result.project.tasks[index].uid]
         }
+        building.screenTips.add(to: &result.project)
         // Project seldom keeps what a resource costs; it is what its assignments do.
         let inactive = Set(result.project.tasks.filter { !$0.isActive }.map(\.uid))
         let costs = Dictionary(result.project.assignments.filter { !inactive.contains($0.taskUID) }.map { ($0.resourceUID, $0.cost) }, uniquingKeysWith: +)
@@ -180,6 +181,7 @@ private struct Building {
     var unassigned: [Int: WorkSpread] = [:]
     /// What the recurring tasks were made from, by task.
     var recurrences: [Int: RecurringPattern] = [:]
+    var screenTips = ScreenTips()
     private var taskUIDs: Set<Int> = []
     /// Tasks under way of which levelling moved what is left.
     private var leveledRests: Set<Int> = []
@@ -369,7 +371,7 @@ private struct Building {
         return out
     }
 
-    private func task(_ row: RecordTable.Row, uid: Int, id: Int, number: String, isManual: Bool, links: [XMLItem]) -> XMLItem {
+    private mutating func task(_ row: RecordTable.Row, uid: Int, id: Int, number: String, isManual: Bool, links: [XMLItem]) -> XMLItem {
         var out = ElementList()
         out.add("UID", uid)
         out.add("GUID", row.guid(TaskField.guid).map(GUIDText.text))
@@ -441,6 +443,7 @@ private struct Building {
         }
         if row.flag(TaskField.ignoresResourceCalendar) == true { out.add("IgnoreResourceCalendar", true) }
         out.add("Notes", row.own[TaskField.notes].map { RichText.plain($0) })
+        out.items += hyperlink(row, TaskField.hyperlink, \.tasks, uid: uid)
         if row.flag(TaskField.hideBar) == true { out.add("HideBar", true) }
         if row.flag(TaskField.rollup) == true { out.add("Rollup", true) }
         out.add("PhysicalPercentComplete", row.u16(TaskField.physicalPercentComplete))
@@ -464,6 +467,13 @@ private struct Building {
         }
         out.items += codes.values(row, fields: TaskField.outlineCodes, base: CustomFieldID.taskBase)
         return XMLItem("Task", children: out.items)
+    }
+
+    /// The link of a task, a resource or an assignment.
+    private mutating func hyperlink(_ row: RecordTable.Row, _ field: Int, _ tips: WritableKeyPath<ScreenTips, [Int: String]>, uid: Int) -> [XMLItem] {
+        guard let link = row.own[field].flatMap(HyperlinkBytes.read) else { return [] }
+        if !link.screenTip.isEmpty { screenTips[keyPath: tips][uid] = link.screenTip }
+        return link.elements
     }
 
     private func customValues(_ row: RecordTable.Row, base: Int, texts: [Int], numbers: [Int], dates: [Int], flags: [Int], costs: [Int],
@@ -499,13 +509,13 @@ private struct Building {
 
     // MARK: Resources
 
-    private func resourceElements() -> [XMLItem] {
+    private mutating func resourceElements() -> [XMLItem] {
         // The file has them in the order they were made; the Resource Sheet goes by their ID numbers.
         let rows = resources.rows.filter { $0.fixed.0.count > 16 && $0.int(ResourceField.uid) ?? 0 > 0 }.map { (row: $0, uid: $0.int(ResourceField.uid) ?? 0, id: $0.int(ResourceField.id) ?? 0) }
         return rows.sorted { ($0.id, $0.uid) < ($1.id, $1.uid) }.map { resource(resources.row($0.row, uid: $0.uid), uid: $0.uid) }
     }
 
-    private func resource(_ row: RecordTable.Row, uid: Int) -> XMLItem {
+    private mutating func resource(_ row: RecordTable.Row, uid: Int) -> XMLItem {
         let isWork = row.flag(ResourceField.isWork) ?? true
         let isCost = !isWork && row.flag(ResourceField.isCost) == true
         // Rate table A when its rates never change: what the resource's own rate is.
@@ -538,6 +548,7 @@ private struct Building {
         out.add("ActualCost", row.double(ResourceField.actualCost))
         if isWork { out.add("CalendarUID", ownCalendars[uid] ?? row.int(ResourceField.calendar).flatMap { $0 > 0 ? $0 : nil }) }
         out.add("Notes", row.own[ResourceField.notes].map { RichText.plain($0) })
+        out.items += hyperlink(row, ResourceField.hyperlink, \.resources, uid: uid)
         out.add("BookingType", row.u16(ResourceField.bookingType) ?? row.own[ResourceField.bookingType]?.u16(0))
         out.items += customValues(row, base: CustomFieldID.resourceBase, texts: ResourceField.texts, numbers: ResourceField.numbers,
                                   dates: ResourceField.dates, flags: ResourceField.flags, costs: ResourceField.costs,
@@ -598,6 +609,7 @@ private struct Building {
             item.add("Units", row.double(AssignmentField.units).map { $0 / 10_000 })
             item.add("Work", DurationText.work(row.double(AssignmentField.work)))
             item.add("WorkContour", contour)
+            item.items += hyperlink(row, AssignmentField.hyperlink, \.assignments, uid: uid)
             for (number, fields) in AssignmentField.baselines.enumerated() {
                 let work = row.double(fields.work).flatMap { $0 >= 0 ? $0 : nil }, cost = row.double(fields.cost).flatMap { $0 >= 0 ? $0 : nil }
                 guard row.date(fields.start) != nil || work ?? 0 > 0 || cost ?? 0 > 0 else { continue }

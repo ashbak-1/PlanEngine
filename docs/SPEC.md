@@ -173,8 +173,8 @@ millions of years of days.
   `xsd:sequence`.
 - **Pass-through**: every child element the model does not own is kept as
   raw XML on its owner (project, calendar, task, resource, assignment) and
-  written back in its schema position. This keeps custom fields, costs,
-  hyperlinks, outline codes and so on through a round trip.
+  written back in its schema position. This keeps outline codes, WBS codes,
+  links to other projects and so on through a round trip.
 - **Dropped on save**: values Project calculates and that would be stale after
   an edit (listed in 4.7). Project recalculates them when it opens the file.
 
@@ -244,6 +244,7 @@ dropped.
 | `CalendarUID` | `calendarUID` (−1 or missing = none) |
 | `Deadline` | `deadline` |
 | `Notes` | `notes` (plain text) |
+| `Hyperlink`, `HyperlinkAddress`, `HyperlinkSubAddress` | `hyperlink`: its text, the address and the place in it. A link without a text is written with its address as the text, without `https://`, as Project does |
 | `Work` | written as the sum of the assignments' work |
 | `Active` | `isActive` (missing = active). Not on Microsoft's published schema pages; Project 16 writes `Name`, `Active`, `Manual` in that order (runs 1 and 2). PlanEngine writes `Active` only for an inactive task, as `0` |
 | `Manual` | `isManual`; for a manual task the reader keeps `ManualStart`, `ManualFinish` and `ManualDuration`, or `Start` and `Finish` without them, as what was entered. Written right after `Active`'s place, and only for manual tasks |
@@ -277,7 +278,8 @@ duration and work into baseline n, replacing what was there.
 Resource: `UID`, `ID`, `Name`, `Type` (0 material, 1 work), `IsCostResource`,
 `Initials`, `Group`,
 `EmailAddress`, `MaterialLabel`, `MaxUnits` (1.0 = 100%), `CalendarUID`,
-`Notes`, `StandardRate`, `StandardRateFormat`, `OvertimeRate`, `CostPerUse`.
+`Notes`, `StandardRate`, `StandardRateFormat`, `OvertimeRate`, `CostPerUse`,
+and a link as a task has it (4.4).
 A cost resource is written as `Type` 0 with `IsCostResource` 1 and no
 `MaxUnits`, rates or work, the way Project writes one (CONFORMANCE 3.13); its
 assignments have no `Units` or `Work`. `IsCostResource` 1 or `Type` 2 is read as
@@ -301,7 +303,7 @@ read.
 Assignment: `UID`, `TaskUID`, `ResourceUID`, `Units` (1.0 = 100%), `Work`,
 `Start`, `Finish`, `ActualStart`, `ActualFinish`, `PercentWorkComplete`,
 `ActualWork`, `RemainingWork`, `Cost`, `ActualCost`, `RemainingCost`. For a
-cost resource, `Cost` is the amount entered on the assignment. Assignments whose task or resource is missing
+cost resource, `Cost` is the amount entered on the assignment. It can have a link, too (4.4). Assignments whose task or resource is missing
 are dropped with a warning; assignments to resource UID −65535 (Project's
 "unassigned") are skipped.
 
