@@ -450,12 +450,18 @@ final class ProgressAheadTests: XCTestCase {
 /// SPEC 6.12: what follows an inactive task or phase sees a zero-length task where its own links put it. The dates are
 /// Microsoft Project's for the same plans.
 final class InactivePassThroughTests: XCTestCase {
-    /// First takes five days from Monday 2 March; Long, eight weeks, sets the plan's finish: Friday 24 April.
-    private func plan(_ rows: [(name: String, days: Double, level: Int, isActive: Bool)], _ links: [(String, String, Double)]) -> Project {
+    /// First takes five days from Monday 2 March; Long, eight weeks, sets the plan's finish: Friday 24 April. From that finish everything is as late as possible.
+    private func plan(_ rows: [(name: String, days: Double, level: Int, isActive: Bool)], _ links: [(String, String, Double)], fromFinish: Bool = false,
+                      constraints: [String: Constraint] = [:]) -> Project {
         var plan = Project(startDate: WallTime(year: 2026, month: 3, day: 2, hour: 8))
+        if fromFinish {
+            plan.scheduleFromStart = false
+            plan.finishDate = at(24, 17, month: 4)
+        }
         plan.tasks = ([("First", 5, 1, true), ("Long", 40, 1, true)] + rows).enumerated().map {
             var task = PlanTask(uid: $0 + 1, name: $1.0, outlineLevel: $1.2, duration: .days($1.1))
             task.isActive = $1.3
+            task.constraint = constraints[$1.0] ?? Constraint(fromFinish ? .asLateAsPossible : .asSoonAsPossible)
             return task
         }
         func index(_ name: String) -> Int { plan.tasks.firstIndex { $0.name == name }! }
@@ -520,6 +526,76 @@ final class InactivePassThroughTests: XCTestCase {
         let plan = plan([("Phase", 1, 1, true), ("Inner", 1, 2, false), ("a", 9, 3, true), ("on", 2, 2, true)], [("First", "Inner", 0)])
         check(plan, "Phase", at(2, 8), at(3, 17))
         check(plan, "Inner", at(9, 8), at(19, 17))
+    }
+
+    /// Active phases with nothing active in them: "P1" with "p1 off", and so on.
+    private let empty: [(name: String, days: Double, level: Int, isActive: Bool)] = [
+        ("P1", 1, 1, true), ("p1 off", 4, 2, false), ("After 1", 2, 1, true), ("P2", 1, 1, true), ("p2 off", 4, 2, false), ("After 2", 2, 1, true),
+        ("P3", 1, 1, true), ("p3 off", 4, 2, false), ("After 3", 2, 1, true), ("Outer", 1, 1, true), ("P4", 1, 2, true), ("p4 off", 4, 3, false), ("on", 3, 2, true),
+    ]
+    private let emptyLinks: [(String, String, Double)] = [("First", "P1", 0), ("P1", "After 1", 0), ("P2", "After 2", 0), ("P3", "After 3", 0), ("First", "Outer", 0)]
+
+    func testAnActivePhaseWithNothingActiveInItIsAZeroLengthTask() {
+        let plan = plan(empty, emptyLinks, constraints: ["P2": Constraint(.startNoEarlierThan, date: at(11, 8)), "P3": Constraint(.finishNoLaterThan, date: at(4, 17))])
+        // At the very time its link asks for, and as late as what follows it allows.
+        check(plan, "P1", at(6, 17), at(6, 17), lateFinish: at(23, 8, month: 4))
+        check(plan, "p1 off", at(9, 8), at(12, 17))
+        check(plan, "After 1", at(9, 8), at(10, 17), lateFinish: at(24, 17, month: 4))
+        // Its own dates hold it, also one it may finish no later than.
+        check(plan, "P2", at(11, 8), at(11, 8), lateFinish: at(23, 8, month: 4))
+        check(plan, "P3", at(4, 17), at(4, 17), lateFinish: at(4, 17))
+        check(plan, "After 3", at(5, 8), at(6, 17))
+        // It counts in the phase around it.
+        check(plan, "P4", at(6, 17), at(6, 17))
+        check(plan, "Outer", at(6, 17), at(11, 17))
+        XCTAssertEqual(plan.tasks.first { $0.name == "P1" }.map { [$0.duration.minutes, $0.work] }, [0, 0])
+
+        // From the finish it stands where what follows it is scheduled.
+        let late = self.plan(empty, emptyLinks, fromFinish: true, constraints: ["P2": Constraint(.startNoEarlierThan, date: at(1, 8, month: 4)), "P3": Constraint(.finishNoLaterThan, date: at(8, 17, month: 4))])
+        check(late, "P1", at(23, 8, month: 4), at(23, 8, month: 4))
+        check(late, "First", at(15, 8, month: 4), at(21, 17, month: 4))
+        check(late, "P2", at(23, 8, month: 4), at(23, 8, month: 4))
+        check(late, "P3", at(8, 17, month: 4), at(8, 17, month: 4))
+        check(late, "After 3", at(23, 8, month: 4), at(24, 17, month: 4))
+    }
+
+    func testThePlansFinishDoesntHoldInactiveTasks() {
+        let rows: [(name: String, days: Double, level: Int, isActive: Bool)] = [
+            ("long off", 60, 1, false), ("Phase off", 1, 1, false), ("a", 45, 2, true), ("b", 35, 2, true), ("held off", 60, 1, false), ("After", 2, 1, true)]
+        let plan = plan(rows, [("held off", "After", 0)])
+        XCTAssertEqual(plan.finishDate, at(24, 17, month: 4))
+        check(plan, "long off", at(2, 8), at(22, 17, month: 5), lateFinish: at(22, 17, month: 5))
+        // What is in an inactive phase has until that finishes, and one that something follows until that starts.
+        check(plan, "Phase off", at(2, 8), at(1, 17, month: 5), lateFinish: at(1, 17, month: 5))
+        check(plan, "b", at(2, 8), at(17, 17, month: 4), lateFinish: at(1, 17, month: 5))
+        check(plan, "held off", at(2, 8), at(22, 17, month: 5), lateFinish: at(22, 17, month: 4))
+        // From the finish they start before the plan does.
+        let late = self.plan(rows, [("held off", "After", 0)], fromFinish: true)
+        XCTAssertEqual(late.startDate, at(2, 8))
+        check(late, "long off", at(2, 8, month: 2), at(24, 17, month: 4))
+        check(late, "Phase off", at(23, 8, month: 2), at(24, 17, month: 4))
+        check(late, "b", at(9, 8), at(24, 17, month: 4))
+        check(late, "held off", WallTime(year: 2026, month: 1, day: 29, hour: 8), at(22, 17, month: 4))
+        XCTAssertEqual(late.tasks.filter { ["long off", "held off"].contains($0.name) }.map(\.totalSlack), [0, 0])
+    }
+
+    func testInactiveTasksFromThePlansFinish() {
+        let plan = plan([("late off", 3, 1, false), ("soon off", 3, 1, false)], [("First", "late off", 0), ("First", "soon off", 0)], fromFinish: true, constraints: ["soon off": Constraint(.asSoonAsPossible)])
+        check(plan, "First", at(20, 8, month: 4), at(24, 17, month: 4))
+        check(plan, "late off", at(22, 8, month: 4), at(24, 17, month: 4))
+        check(plan, "soon off", at(9, 8), at(11, 17), lateFinish: at(24, 17, month: 4))
+    }
+
+    /// Such a phase had stood a hundred years after the plan.
+    func testAPhaseBeforeAnInactiveTaskStaysInAPlanFromItsFinish() {
+        let rows: [(name: String, days: Double, level: Int, isActive: Bool)] = [("Phase", 1, 1, true), ("a", 3, 2, true), ("off", 2, 1, false), ("After", 2, 1, true)]
+        let alone = plan(rows, [("Phase", "off", 0)], fromFinish: true)
+        check(alone, "Phase", at(22, 8, month: 4), at(24, 17, month: 4))
+        check(alone, "a", at(22, 8, month: 4), at(24, 17, month: 4))
+        let followed = plan(rows, [("Phase", "off", 0), ("off", "After", 0)], fromFinish: true)
+        check(followed, "Phase", at(20, 8, month: 4), at(22, 17, month: 4), lateFinish: at(22, 17, month: 4))
+        check(followed, "off", at(21, 8, month: 4), at(22, 17, month: 4))
+        check(followed, "After", at(23, 8, month: 4), at(24, 17, month: 4))
     }
 }
 

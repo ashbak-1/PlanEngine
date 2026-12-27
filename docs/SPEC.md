@@ -1076,7 +1076,7 @@ to record progress on it: setting % complete fails with "The argument value is
 not valid" (run 2, K-005, K-011, K-013). `setPercentComplete` returns false and
 changes nothing for an inactive task, as it does for a summary.
 
-Scheduling, from run 2's K results and two plans made in Project on 27 December 2026
+Scheduling, from run 2's K results and eight plans made in Project on 27 December 2026
 (CONFORMANCE.md 3.32):
 
 - The inactive task gets its own dates as usual: from its links, with their
@@ -1099,12 +1099,27 @@ Scheduling, from run 2's K results and two plans made in Project on 27 December 
   K-010: −6 hours of slack); the lag from it onto an active one counts. What follows
   the subtasks of an inactive summary doesn't hold what comes before that summary.
 - Summaries and the plan's finish leave it out (K-012, K-016), an inactive summary
-  inside an active one too [verify].
+  inside an active one too. An inactive summary goes by all of its subtasks.
+- **An active summary with only inactive subtasks is a zero-length task.** It stands at
+  the very time its own links, of any kind, and dates ask for (17:00 after a
+  predecessor, not 08:00 the next day), or at the plan's start without any. From the
+  start a No Later Than date is such a date too. From the finish it stands where what
+  follows it is scheduled. It is as late as its successors allow, and it counts in the
+  summary around it.
+- The plan's finish doesn't hold inactive tasks. From the start, one that nothing
+  follows has until the latest of that finish, its own early finish and the finish of
+  the inactive summaries it is in; from the finish until the plan's finish or its own later
+  deadline.
+- In a plan scheduled from its finish they are placed like others: As Late As Possible
+  at their late dates, As Soon As Possible at their early ones unless the late ones are
+  earlier. One whose late dates are before the plan's start starts then, with no slack,
+  unless it follows an active task.
 - It is never critical; its total slack is often negative (K-002: −2 days), and
   then its free slack is 0.
-- **[verify]** Its work and cost are left out of summaries and of resource
-  totals (Microsoft documents that an inactive task does not affect resource
-  availability; run 3 checks the figures).
+- Its work and cost are left out of the active summaries above it, of its
+  resources' totals and of the project's. It keeps them itself, and an inactive
+  summary adds up its own subtasks' (two plans made for this, one of them scheduled
+  from its finish: every total the same).
 
 ### 5.10 Cost rate tables, dated rates and overtime (phase 4)
 

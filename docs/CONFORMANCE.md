@@ -1156,13 +1156,17 @@ The other 87 fields ask for the clock or the file's name, use a field or a funct
 
 ### 3.32 What follows inactive tasks and phases (27 December 2026)
 
-SPEC 6.12 came from the K cases (3.9), where one inactive task at a time stands between active ones. What a lag other than a percentage does beside one, and an inactive phase, was assumed. Two more plans were made in Project, with 30 and 47
-tasks: lags of every kind onto and out of inactive tasks, two of them in a row, links onto and out of inactive phases and their subtasks, a phase in a phase, and an active phase with an inactive subtask that something follows.
+SPEC 6.12 came from the K cases (3.9), where one inactive task at a time stands between active ones. What a lag other than a percentage does beside one, and an inactive phase, was assumed. Eight more plans were made in Project:
+
+- Two with 30 and 47 tasks: lags of every kind onto and out of inactive tasks, two of them in a row, links onto and out of inactive phases and their subtasks, a phase in a phase, and an active phase with an inactive subtask that something follows.
+- Three pairs with 45, 65 and 47 tasks, one of each from the start and one from the finish: inactive phases inside active ones, active phases with nothing active in them, with links, constraints and deadlines, and inactive tasks with each kind of constraint, with deadlines, longer than the plan, and in inactive phases.
 
 | | Tasks with the same early and late dates and slack |
 |---|---|
-| Before | 39 of 77 |
-| After | 77 of 77 |
+| The first two, before | 39 of 77 |
+| The first two, after | 77 of 77 |
+| The other six, before | 130 of 314 |
+| The other six, after | 313 of 314 |
 
 **Rules this round changed** (SPEC 6.12)
 
@@ -1171,6 +1175,9 @@ tasks: lags of every kind onto and out of inactive tasks, two of them in a row, 
 - The links of the phases above an inactive task are not its own.
 - An inactive task after another inactive one goes by that one's own dates.
 - Backwards, what follows the subtasks of an inactive phase doesn't hold what comes before the phase.
+- An active phase with nothing active in it is a zero-length task of its own. It had gone by its inactive subtasks.
+- The plan's finish doesn't hold inactive tasks, and in a plan scheduled from its finish they are placed as late as others, also before the plan's start.
+- In a plan scheduled from its finish, a phase that only an inactive task follows stays before that finish. When its subtasks were as late as possible it had moved a hundred years on.
 
 **Counts.** No plan of the answer key and none of the 28 private ones (3.24) has such links, so every number stays as it was: 12,956 unexplained values in the results, 5,733 in the files Project wrote, recalculated, and 1,700 in plans as Project opened them.
 

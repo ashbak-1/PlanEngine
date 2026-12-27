@@ -190,6 +190,8 @@ struct SchedulingRun: ~Copyable {
     let isOff: [Bool]
     /// Those of them that aren't summaries.
     let isInactive: [Bool]
+    /// Active summaries with only inactive subtasks: zero-length tasks of their own (SPEC 6.12).
+    let isHollow: [Bool]
     /// Valid links: (predecessor index, successor index, link).
     var links: [(pred: Int, succ: Int, link: LinkFacts)] = []
     var incoming: [[Int]]
@@ -266,6 +268,8 @@ struct SchedulingRun: ~Copyable {
     var finishDriven: [Bool]
     /// Set during the backward pass that places a plan scheduled from its finish.
     var placingFromFinish = false
+    /// From the finish, once the late dates are known: inactive tasks can start before the plan does (SPEC 6.12).
+    var opensEarlier = false
     /// From the finish: every task's late dates before anything was placed. A dated or As Late As
     /// Possible task is shown where it is scheduled, but its predecessors have until these.
     var openLateStart: [WallTime] = []
@@ -350,6 +354,7 @@ struct SchedulingRun: ~Copyable {
         }
         isOff = inactive
         isInactive = (0..<count).map { inactive[$0] && !isSummary[$0] }
+        isHollow = (0..<count).map { isSummary[$0] && !inactive[$0] && children[$0].allSatisfy { inactive[$0] } }
         shadowLate = Array(repeating: nil, count: count)
 
         let factory = ClockFactory(project: project)
@@ -515,10 +520,9 @@ struct SchedulingRun: ~Copyable {
         isOff[pred] && !isOff[succ] ? 0 : lagMinutes(link, predecessor: pred)
     }
 
-    /// The children that roll up into a summary: its active ones, or all if none is (SPEC 6.12).
+    /// The children that roll up into a summary: into an active one only those that are active, into an inactive one all (SPEC 6.12).
     func rollupChildren(_ task: Int) -> [Int] {
-        let active = children[task].filter { !isOff[$0] }
-        return active.isEmpty ? children[task] : active
+        isOff[task] ? children[task] : children[task].filter { !isOff[$0] }
     }
 
     /// Every task below a summary that is not a summary itself, inactive ones left out as in `rollupChildren`.
@@ -536,9 +540,9 @@ struct SchedulingRun: ~Copyable {
         return true
     }
 
-    /// Whether every subtask of a summary is finished.
+    /// Whether every subtask of a summary is finished. One without an active subtask has nothing to finish.
     private func isFinishedSummary(_ summary: Int) -> Bool {
-        children[summary].allSatisfy { isSummary[$0] ? isFinishedSummary($0) : isInactive[$0] || facts[$0].actualFinish != nil }
+        !isHollow[summary] && children[summary].allSatisfy { isSummary[$0] ? isFinishedSummary($0) : isInactive[$0] || facts[$0].actualFinish != nil }
     }
 
     /// Whether anything that isn't finished follows a task or summary over a link of its own, or over one from its finish.
@@ -884,7 +888,15 @@ struct SchedulingRun: ~Copyable {
         if node >= count {
             let task = node - count
             let kids = rollupChildren(task)
-            guard let first = kids.first else { return }
+            guard let first = kids.first else {
+                // Without an active subtask it stands where its own links and dates put it, from the start also a No Later Than
+                // one, or at the plan's start (SPEC 6.12).
+                let latest = project.scheduleFromStart && facts[task].constraint.kind == .finishNoLaterThan ? facts[task].constraint.date : nil
+                let at = max(planStart, gateStart[task] ?? planStart, gateFinish[task] ?? planStart, latest ?? planStart)
+                earlyStart[task] = at
+                earlyFinish[task] = at
+                return
+            }
             var spanStart = earlyStart[first]
             var spanFinish = earlyFinish[first]
             for kid in kids.dropFirst() {
@@ -1002,7 +1014,9 @@ struct SchedulingRun: ~Copyable {
         // A task of its own with an earliest date is placed by the date, even before the project starts.
         let placedByDate = !linked && date != nil && (kind == .startNoEarlierThan || kind == .finishNoEarlierThan || kind == .mustFinishOn)
         let isStartAsked = startFloor != nil || kind == .startNoEarlierThan
-        if (!linked && !placedByDate) || finishLinkBeforeStart || !project.scheduleFromStart && !(placedByDate && kind == .finishNoEarlierThan) { startFloor = SchedulingRun.later(startFloor, planStart) }
+        // Nor does the plan's start hold an inactive one there that is as late as it can be before that (SPEC 6.12).
+        let opening = opensEarlier && isOff[task] ? min(planStart, lateStart[task]) : planStart
+        if (!linked && !placedByDate) || finishLinkBeforeStart || !project.scheduleFromStart && !(placedByDate && kind == .finishNoEarlierThan) { startFloor = SchedulingRun.later(startFloor, opening) }
         if kind == .startNoEarlierThan, let date { startFloor = SchedulingRun.later(startFloor, date) }
         if !startLinked && !openGroupStart.isEmpty && (kind == .asLateAsPossible || kind == .startNoLaterThan || kind == .finishNoLaterThan || kind == .startNoEarlierThan) {
             // With several critical paths each chain has its own: one that starts late starts it late (SPEC 6.11).
@@ -1395,7 +1409,18 @@ struct SchedulingRun: ~Copyable {
             }
             if node < count && isSummary[node] {
                 let kids = rollupChildren(node)
-                guard let first = kids.first else { continue }
+                guard let first = kids.first else {
+                    // Without an active subtask it can be as late as what follows it allows, from the finish where that is scheduled (SPEC 6.12).
+                    let ceiling = !fromFinish ? rollupFinishCeiling[node] : hasRoom[count + node] ? rollupEarlyCeiling[node] : rollupScheduledCeiling[node]
+                    let latest = shadowLate[node].map { min($0, ceiling) } ?? ceiling
+                    lateStart[node] = latest
+                    lateFinish[node] = latest
+                    if fromFinish {
+                        scheduledStart[node] = latest
+                        scheduledFinish[node] = latest
+                    }
+                    continue
+                }
                 if fromFinish { hasRoom[node] = kids.contains { hasRoom[$0] } }
                 // A manually scheduled subtask counts by its own dates, not by its late ones.
                 func stays(_ kid: Int) -> Bool { project.scheduleFromStart && facts[kid].isManual && !isSummary[kid] }
@@ -1469,12 +1494,17 @@ struct SchedulingRun: ~Copyable {
                 let entry = links[index]
                 return !ignoredLinks.contains(index) && (isSummary[entry.succ] ? !isFinishedSummary(entry.succ) : facts[entry.succ].actualFinish == nil)
                     && entry.link.type != .startToStart && (node < count || !entry.link.type.fromStart)
+                    && (!isOff[entry.succ] || isOff[task] || shadowLate[entry.succ] != nil)
             }) {
                 // From the finish, one with an FS, FF or SF successor answers to that, also after the plan's finish.
                 finishCeiling = projectFinish.adding(minutes: 100 * 366 * 1440)
                 scheduledCeiling = finishCeiling
                 earlyCeiling = finishCeiling
             }
+            // Inactive tasks aren't part of what makes the plan as long as it is, so its finish doesn't hold them (SPEC 6.12).
+            let distant = projectFinish.adding(minutes: 100 * 366 * 1440)
+            let isOpenEnded = isOff[task] && project.scheduleFromStart && !finishLinked && finishCeiling == projectFinish
+            if isOpenEnded { finishCeiling = distant }
             // Nor does a summary's own deadline or No Later Than date hold its subtasks then (PS-16, PS-27).
             let heldByDates = node < count || !multiple
             if node >= count && heldByDates && !project.honorConstraints, let date = item.constraint.date,
@@ -1503,7 +1533,13 @@ struct SchedulingRun: ~Copyable {
                         // An inactive successor counts as zero-length, as late as what follows it allows, and a lag onto it is
                         // none (K-010, K-016). One that nothing follows limits nothing.
                         let limit = lagTime(entry.link, successor: succ).addWorking(latest, 0)
-                        if entry.link.type.fromStart { startCeiling = SchedulingRun.earlier(startCeiling, limit) } else { limitFinish(limit) }
+                        if entry.link.type.fromStart {
+                            startCeiling = SchedulingRun.earlier(startCeiling, limit)
+                        } else {
+                            limitFinish(limit)
+                            scheduledCeiling = min(scheduledCeiling, limit)
+                            earlyCeiling = min(earlyCeiling, limit)
+                        }
                     }
                     continue
                 }
@@ -1584,7 +1620,7 @@ struct SchedulingRun: ~Copyable {
                     // not pass the limit to its subtasks (X-021 Task 4, X-026 Task 7).
                     if started && project.scheduleFromStart { continue }
                     if node >= count {
-                        if isOff[task] { passedOn = SchedulingRun.earlier(passedOn, time.addWorking(entry.link.type == .startToStart ? succStart : succFinish, -lag)) }
+                        if isOff[task] || isHollow[task] { passedOn = SchedulingRun.earlier(passedOn, time.addWorking(entry.link.type == .startToStart ? succStart : succFinish, -lag)) }
                         // But after a lead that lets it start later than it does, its subtasks have until the successor's late finish,
                         // or its own early one when that is later (H-037 Tasks 27, 28 and 30, H-123 Task 17, H-170 Task 6).
                         if lag < 0 && project.scheduleFromStart && time.addWorking(entry.link.type == .startToStart ? succStart : succFinish, -lag) > earlyStart[task] {
@@ -1642,10 +1678,13 @@ struct SchedulingRun: ~Copyable {
                     startCeiling = SchedulingRun.earlier(startCeiling, limit)
                 }
             }
-            if isOff[task] {
+            if isOff[task] || isHollow[task] {
                 shadowLate[task] = startCeiling.map { SchedulingRun.earlier(passedOn, $0) } ?? passedOn
                 if let ownStart, node < count { startCeiling = SchedulingRun.earlier(startCeiling, ownStart) }
             }
+            // The last of a chain of inactive tasks has until it finishes, or an inactive summary of it does, also after the
+            // plan's finish (SPEC 6.12).
+            if isOpenEnded && finishCeiling == distant { finishCeiling = max(projectFinish, earlyFinish[task]) }
             // With several critical paths, a task that only SS and SF links follow ends its chain as well, whatever follows its
             // summaries (H-070 Tasks 16 and 18, H-139 Task 24, H-277 Task 38, H-288 Task 9), unless a lead limits its finish
             // (H-130 Task 14, H-212 Task 24, H-263 Task 15, H-295 Task 16).
@@ -2070,7 +2109,7 @@ struct SchedulingRun: ~Copyable {
     mutating func placeFromFinish(_ task: Int) {
         let item = facts[task]
         var at = earlyStart[task], isLate = false
-        if item.actualStart == nil && item.actualFinish == nil && !item.isManual && !isInactive[task],
+        if item.actualStart == nil && item.actualFinish == nil && !item.isManual,
            item.constraint.kind != .asSoonAsPossible || lateStart[task] < at || lateStart[task] == at && lateFinish[task] < earlyFinish[task] {
             if lateStart[task] < at && keepsEarlyDates(task) { worksLate.insert(task) } else { at = lateStart[task]; isLate = true }
         }
@@ -2212,6 +2251,7 @@ struct SchedulingRun: ~Copyable {
             if node < count { continue }
             let task = node - count
             var first: WallTime? = nil, last: WallTime? = nil
+            if isHollow[task] { continue }
             for kid in rollupChildren(task) {
                 if !isSummary[kid] && scheduledStart[kid] > lateStart[kid] && isOpen(kid)
                     && keepsEarlyDates(kid) {
@@ -2402,6 +2442,10 @@ struct SchedulingRun: ~Copyable {
                 planStart = earliest
                 forwardPass()
                 backwardPass()
+            }
+            if (0..<count).contains(where: { isOff[$0] && lateStart[$0] < planStart }) {
+                opensEarlier = true
+                for node in order where isOff[node < count ? node : node - count] { place(node) }
             }
         }
     }
