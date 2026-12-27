@@ -22,11 +22,12 @@ public struct Hyperlink: Hashable, Sendable {
 
     public var isEmpty: Bool { text.isEmpty && address.isEmpty && subAddress.isEmpty }
 
-    /// Its text, or what Project shows where there is none: the address, without the start every web address has.
+    /// Its text, or what Project shows where there is none: the address, without the start that web addresses have and the slash at their end.
     public var shownText: String {
-        guard text.isEmpty else { return text }
-        let start = ["https://", "http://"].first { address.lowercased().hasPrefix($0) }
-        return address.isEmpty ? subAddress : String(address.dropFirst(start?.count ?? 0))
+        guard text.isEmpty, !address.isEmpty else { return text.isEmpty ? subAddress : text }
+        guard let start = ["https://", "http://", "ftp://", "file:///"].first(where: { address.lowercased().hasPrefix($0) }) else { return address }
+        let rest = address.dropFirst(start.count)
+        return String(rest.last == "/" ? rest.dropLast() : rest)
     }
 }
 

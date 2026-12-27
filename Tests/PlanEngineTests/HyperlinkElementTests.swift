@@ -30,7 +30,10 @@ final class HyperlinkElementTests: XCTestCase {
     }
 
     func testWhatIsShownForALink() {
-        for (address, shown) in [("https://example.com/", "example.com/"), ("HTTP://example.com", "example.com"), ("mailto:ann@example.com", "mailto:ann@example.com"), (#"C:\Plans\a.docx"#, #"C:\Plans\a.docx"#), ("", "Gantt Chart!2")] {
+        for (address, shown) in [
+            ("https://www.example.com/photos/", "www.example.com/photos"), ("HTTP://example.com", "example.com"), ("ftp://example.com/x", "example.com/x"), ("file:///C:/Plans/a.docx", "C:/Plans/a.docx"),
+            ("mailto:ann@example.com", "mailto:ann@example.com"), (#"C:\Plans\a.docx"#, #"C:\Plans\a.docx"#), (#"\\server\share\a.docx"#, #"\\server\share\a.docx"#), ("", "Gantt Chart!2"),
+        ] {
             XCTAssertEqual(Hyperlink(address: address, subAddress: "Gantt Chart!2").shownText, shown)
         }
         XCTAssertEqual(Hyperlink(text: "Here", address: "https://example.com").shownText, "Here")

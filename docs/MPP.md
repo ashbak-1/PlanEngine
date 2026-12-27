@@ -574,10 +574,11 @@ link was made in Project's dialog), the number of its parts (u16) and another u1
 nothing. Every part has the length of its text with a NUL (u32), its kind (u32), 12 (u32, the
 length of the part's header) and the text in UTF-16. The kinds are 0 for the text that is shown,
 1 for the address, 2 for the place in it and 3 for the screen tip. All four are there, also when
-they are empty.
+they are empty, or only those the link has, where it was made in the dialog.
 
-Where the text is empty Project shows the address without its `https://`, and its XML has that as
-the text. XML has no place for the screen tip.
+Where the text is empty Project shows the address without its `https://` (or `http://`, `ftp://`,
+`file:///`) and without a slash at its end, and its XML has that as the text. XML has no place for
+the screen tip.
 
 ## 5. Saving over a file
 
