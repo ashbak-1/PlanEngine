@@ -32,6 +32,17 @@ public struct CustomField: Hashable, Sendable {
 
     /// Whether any row's value is worked out and not typed.
     public var isCalculated: Bool { formula != nil || summaries != .none }
+
+    /// Whether the value is worked out on summary tasks, or on the other rows. A text can't be added up, for example.
+    public func isCalculated(onSummary: Bool) -> Bool {
+        let hasFormula = !(formula ?? "").isEmpty
+        guard onSummary else { return hasFormula }
+        switch summaries {
+        case .none: return false
+        case .formula: return hasFormula
+        case .rollUp(let how): return kind.rollUps.contains(how)
+        }
+    }
 }
 
 /// Where a custom field's value on a summary task comes from (Project's "Calculation for task and group summary rows").

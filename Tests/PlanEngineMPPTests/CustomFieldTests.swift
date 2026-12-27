@@ -244,6 +244,26 @@ final class CustomFieldTests: XCTestCase {
         }
     }
 
+    func testDurationsKeepTheirUnits() throws {
+        // As Project XML numbers them: the plan's own, minutes, hours, days, elapsed and not, up to months, and days that are only estimated.
+        let units = [-1, 3, 5, 7, 8, 9, 10, 11, 12, 39]
+        var project = plan()
+        for (index, unit) in units.enumerated() {
+            project.tasks[0].customValues[CustomFieldID.tasks(.duration)[index]] = CustomValue("PT\(index + 1)H0M0S", durationFormat: unit)
+            project.resources[0].customValues[CustomFieldID.resources(.duration)[index]] = CustomValue("PT\(index + 1)H30M0S", durationFormat: unit)
+        }
+        let data = try MPPWriter.data(project, template: RoundTripTests.blank)
+        for data in [data, try MPPWriter.data(project, over: data, template: RoundTripTests.blank)] {
+            let read = try MPPReader.read(data).project
+            XCTAssertEqual(read.tasks[0].customValues, project.tasks[0].customValues)
+            XCTAssertEqual(read.resources[0].customValues, project.resources[0].customValues)
+        }
+        // Another unit for the same length is a change, and one with none is in days.
+        project.tasks[0].customValues = [CustomFieldID.tasks(.duration)[0]: CustomValue("PT1H0M0S", durationFormat: 5), CustomFieldID.tasks(.duration)[1]: CustomValue("PT2H0M0S")]
+        let read = try MPPReader.read(MPPWriter.data(project, over: data, template: RoundTripTests.blank)).project
+        XCTAssertEqual(read.tasks[0].customValues.sorted { $0.key < $1.key }.map(\.value.durationFormat), [5, 7])
+    }
+
     /// Formulas can use them, as [Created].
     func testWhenPeopleAndTheirWorkWereAdded() throws {
         var project = plan()
@@ -302,6 +322,18 @@ final class CustomFieldTests: XCTestCase {
         XCTAssertEqual(try own(), [OutlineCodeWriter.choice(5, guid(5)), OutlineCodeWriter.choice(4, guid(4)), .text("East")])
         project.tasks[0].customValues = [:]
         XCTAssertEqual(try own()[0], nil)
+    }
+
+    /// Its unit is on the list. What stands in the task's own place for it then means nothing.
+    func testADurationFromAListHasItsUnit() throws {
+        let field = CustomFieldID.tasks(.duration)[0]
+        var made = plan()
+        made.tasks[0].customValues[field] = CustomValue("PT8H0M0S", durationFormat: 5)
+        var file = try MadeUpFile(made)
+        try file.addList(field, regions, [(4, "", guid(4))])
+        try file.setOwn(.outlineCodes, 4, OutlineCodeField.name, .joined(.le32(48_000), [9, 0]))
+        try file.setOwn(.tasks, 1, field - CustomFieldID.taskBase, OutlineCodeWriter.choice(4, guid(4)))
+        XCTAssertEqual(try MPPReader.read(file.data).project.tasks[0].customValues[field], CustomValue("PT80H0M0S", durationFormat: 9))
     }
 
     func testTheValuesOfAListKeepTheirNumbers() throws {

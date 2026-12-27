@@ -105,6 +105,15 @@ extension ResourceLoad {
 }
 
 extension Project {
+    /// Fills in every resource's peak units and whether it is over-allocated from the plan as it stands (SPEC 5.7). Rescheduling does so too.
+    public mutating func calculateResourceLoads() {
+        let loads = resourceLoads()
+        for row in resources.indices {
+            guard let load = loads[resources[row].uid] else { continue }
+            (resources[row].peakUnits, resources[row].isOverallocated) = load
+        }
+    }
+
     /// Each resource's peak units and whether it is over-allocated (SPEC 5.7), by UID, from the dates the plan has now.
     package func resourceLoads() -> [Int: (peak: Double, isOverallocated: Bool)] {
         let clocks = ClockFactory(project: self), assigned = Dictionary(grouping: assignments, by: \.taskUID)

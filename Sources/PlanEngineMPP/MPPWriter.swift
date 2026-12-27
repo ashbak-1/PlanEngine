@@ -533,7 +533,7 @@ private struct Writing {
             out.set(fields.work, bytes: .le(Double(baseline.work ?? 0) * 1000))
             out.set(fields.cost, bytes: .le((baseline.cost ?? 0) * 100))
         }
-        for (field, value) in task.customValues { custom(&out, field, value.value) }
+        for (field, value) in task.customValues { custom(&out, field, value) }
         choose(&out, task.passThrough, base: CustomFieldID.taskBase)
         if let number = series[task.uid] {
             out.set(TaskField.series, bytes: .le16(number))
@@ -793,7 +793,7 @@ private struct Writing {
             out.set(fields.work, bytes: .le((item.string("Work").flatMap(XSDDuration.exactMinutes) ?? 0) * 1000))
             out.set(fields.cost, bytes: .le(item.double("Cost") ?? 0))
         }
-        for (field, value) in resource.customValues { custom(&out, field, value.value) }
+        for (field, value) in resource.customValues { custom(&out, field, value) }
         choose(&out, resource.passThrough, base: CustomFieldID.resourceBase)
         return out
     }
@@ -1022,18 +1022,22 @@ private struct Writing {
     private static let flagCopies = [CustomFieldID.tasks(.flag)[0]: TaskField.copiesOfFlag1, CustomFieldID.resources(.flag)[0]: ResourceField.copiesOfFlag1]
 
     /// A custom field's value, as its kind of field holds it.
-    private func custom(_ out: inout RowBuilder, _ fieldID: Int, _ value: String) {
-        guard let kind = CustomFieldID.field(fieldID)?.kind else { return }
-        let field = fieldID & 0xFFFF, text = value.trimmingCharacters(in: .whitespaces)
+    private func custom(_ out: inout RowBuilder, _ fieldID: Int, _ value: CustomValue) {
+        guard let (kind, number) = CustomFieldID.field(fieldID) else { return }
+        let field = fieldID & 0xFFFF, text = value.value.trimmingCharacters(in: .whitespaces)
         // Where the file has a list to choose from, a value that is on it is a choice.
         func set(_ bytes: [UInt8]) { out.set(field, bytes: choices[fieldID]?[bytes] ?? bytes) }
         switch kind {
-        case .text: if !value.isEmpty { set(.text(value)) }
+        case .text: if !value.value.isEmpty { set(.text(value.value)) }
         case .number, .cost: if let number = Double(text), number.isFinite { set(.le(number)) }
         case .date, .start, .finish: if let date = WallTime(iso8601: text) { set(MPPDate.bytes(date)) }
         case .flag:
             for field in [field] + (Writing.flagCopies[fieldID] ?? []) { out.set(field, text == "1" || text.lowercased() == "true") }
-        case .duration: if let tenths = DurationText.tenths(of: text) { set(.le32(tenths)) }
+        case .duration:
+            guard let tenths = DurationText.tenths(of: text) else { return }
+            set(.le32(tenths))
+            let units = fieldID < CustomFieldID.resourceBase ? TaskField.customUnits : ResourceField.customUnits
+            out.set(units[number - 1], bytes: .le16(value.durationFormat ?? 7))
         case .outlineCode: break
         }
     }
