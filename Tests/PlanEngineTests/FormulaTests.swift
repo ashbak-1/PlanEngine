@@ -401,6 +401,35 @@ final class FormulaTests: XCTestCase {
         XCTAssertEqual(p.scheduleWarnings, before.scheduleWarnings)
     }
 
+    /// The results alone tell a 0 from no value, and say which formulas can't be calculated.
+    func testGivesResultsAndLeavesThePlanAlone() {
+        let resourceText = CustomFieldID.resources(.text)[0]
+        var p = phases()
+        p.resources = [Resource(uid: 1, name: "Ann")]
+        p.edit(4) { $0.customValues[number2] = CustomValue("7") }
+        p.edit(3) { $0.customValues[number2] = CustomValue("5") }
+        p.customFields = [
+            CustomField(fieldID: number1, name: "Number1", formula: "1/([Duration]/480-3)", summaries: .rollUp(.countOfTasks)),
+            CustomField(fieldID: number2, name: "Number2", summaries: .rollUp(.sum)),
+            CustomField(fieldID: flag1, name: "Flag1", formula: "[Duration]=0"),
+            CustomField(fieldID: text1, name: "Text1", formula: "Rnd()", summaries: .rollUp(.maximum)),
+            CustomField(fieldID: resourceText, name: "Text1", formula: "UCase([Name])"),
+        ]
+        let before = p, results = p.customFieldResults()
+        XCTAssertEqual(p, before)
+        XCTAssertEqual(results.tasks[number1]?.prefix(3), [.number(2), nil, .number(-1)])
+        XCTAssertEqual(results.tasks[number2]?.first, .number(5))
+        XCTAssertEqual(results.tasks[flag1], [nil, .yes(false), .yes(false), .yes(false)])
+        XCTAssertEqual(results.resources, [resourceText: [.text("ANN")]])
+        XCTAssertEqual(results.problems, [text1: "PlanEngine has no function Rnd"])
+        XCTAssertNil(results.tasks[text1])
+        // A text can't be added up.
+        XCTAssertEqual(p.customFields.map { $0.isCalculated(onSummary: true) }, [true, true, false, false, false])
+        XCTAssertEqual(p.customFields.map { $0.isCalculated(onSummary: false) }, [true, false, true, true, true])
+        p.customFields = []
+        XCTAssertEqual(p.customFieldResults(), CustomFieldResults())
+    }
+
     /// The current date is the plan's own, or else the status date, and never the computer's.
     func testTakesTheCurrentDateFromThePlan() {
         var p = phases()
@@ -414,6 +443,8 @@ final class FormulaTests: XCTestCase {
         p.currentDate = at(6, 9)
         p.reschedule()
         XCTAssertEqual(p.t(4).customValues[text1]?.value, "3/6/2026 9:00:00 AM 3/6/2026 9:00:00 AM")
+        // An app can say what time it is, apart from the day the plan is looked at.
+        XCTAssertEqual(p.customFieldResults(now: at(6, 14, 30)).tasks[text1]?.last, .text("3/6/2026 2:30:00 PM 3/6/2026 9:00:00 AM"))
     }
 
     // MARK: Files

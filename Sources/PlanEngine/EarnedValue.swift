@@ -86,6 +86,11 @@ struct Accrual {
     }
 }
 
+extension Project {
+    /// Fills in the earned value of every task, assignment and resource from the plan as it stands (SPEC 5.9). Rescheduling does so too.
+    public mutating func calculateEarnedValue() { EarnedValueCalculator.apply(to: &self, clocks: ClockFactory(project: self)) }
+}
+
 /// Fills in every task's, assignment's and resource's earned value (SPEC 5.9).
 struct EarnedValueCalculator {
     let project: Project

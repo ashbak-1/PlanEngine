@@ -409,17 +409,20 @@ numbers, the field and where its entry begins. An entry has:
   and the value. A row for "is any value" ends after a zero in place of the test.
 
 The lists' values are rows of `TBkndOutlCode`: their number (1), level (11) and parent (13),
-their GUID (19) and their list's (25), of what type they are (21: 21 text, 15 a number), the
-text or the number (22), their place in the list (23) and description (8). Field 0 counts
-all of them, one list after another. One row has no value and stands above every list; its
-list's GUID is the same in every file, and its number usually 0.
+their GUID (19) and their list's (25), of what type they are (21: 21 text, 15 a number, 9 a
+cost, 6 a duration, 27 a finish, 4 any other date), the value as in a field of that type (22),
+their place in the list (23) and description (8). Behind a duration there is its unit (u16).
+Field 0 counts all of them, one list after another. One row has no value and stands above
+every list; its list's GUID is the same in every file, and its number usually 0.
 
 A task keeps its choice of an outline code in the field after the code's own, and that from
-the list of a text or number field in the field itself: `01 07`, the value's number, its
-GUID and 4 bytes; or `01 04`, all ones and the GUID.
+the list of any other field in the field itself: `01 07`, the value's number, its GUID and
+4 bytes; or `01 04`, all ones and the GUID.
 
-A duration that a formula makes can be less than nothing. It is a number like any other here,
-and `PT-8H0M0S` in XML.
+Duration1 to Duration10 each have their unit in another field (u16), numbered as in XML: 183 to
+185 and 337 to 343 in tasks, 120 to 122 and 245 to 251 in resources. All ones, -1 in XML, is the
+plan's own unit. For a duration from a list it means nothing. A duration that a formula makes can be less than nothing. It is a number like
+any other here, and `PT-8H0M0S` in XML.
 
 Where Flag1 of a task is on, so are flags 659 and 969, which are Project Server's by their
 names; for a resource it is 507. That is so in every file, and for no other flag.

@@ -521,6 +521,8 @@ as that share of the predecessor's duration: in K-001 an FF+100% link from a
 - An assignment that ignores its resource's calendar still loads the resource (R-004).
 - A material resource's peak is always 1 (all 45 in the answer key), and so is a cost
   resource's (run 2f: all 5; one with no assignment **[verify]**).
+- Every reschedule works both out again. `Project.calculateResourceLoads()` does only that,
+  for a plan whose dates stay as a file has them.
 
 ### 5.8 (reserved)
 
@@ -1180,7 +1182,8 @@ own. The values of tasks and resources (`ExtendedAttribute`: `FieldID`, `Value`,
 `DurationFormat`) are read and written by field number.
 
 At the end of every reschedule the fields with a formula or a roll-up are worked
-out again, each after the ones it uses (`Project.calculateCustomFields()`). The rules
+out again, each after the ones it uses (`Project.calculateCustomFields()`).
+`Project.customFieldResults()` gives the results without putting them into the plan. The rules
 below are what Project did with the 1,200 fields in `Conformance/formulas` (CONFORMANCE
 3.31).
 
@@ -1213,7 +1216,9 @@ below are what Project did with the 1,200 fields in `Conformance/formulas` (CONF
   can be calculated.
 - `[Current Date]`, `Now()` and `Date()` are the plan's `CurrentDate`, which the app
   sets, or without one its status date or start. The clock is never asked, so a
-  plan gives the same wherever it is calculated.
+  plan gives the same wherever it is calculated. Project's current date is the day at
+  the default start time. For `Now()` to have the time as well, `customFieldResults`
+  takes it apart from that.
 
 **Expressions** are Visual Basic's: numbers, "texts", #dates#, fields, brackets,
 functions and operators.

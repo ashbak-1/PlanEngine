@@ -10,7 +10,7 @@ extension Project {
     public mutating func calculateCustomFields() -> [PlanWarning] {
         guard customFields.contains(where: \.isCalculated) else { return [] }
         // Nothing holds on to a copy of the tasks when the results go in, or all of them would be copied.
-        let (tasks, resources, warnings) = CustomFieldRun(self).results()
+        let (tasks, resources, warnings) = CustomFieldRun(self).customValues()
         for (field, values) in tasks {
             for (row, value) in values.enumerated() where self.tasks[row].customValues[field] != value { self.tasks[row].customValues[field] = value }
         }
@@ -19,11 +19,29 @@ extension Project {
         }
         return warnings
     }
+
+    /// What `calculateCustomFields` would work out, without changing the plan. It also tells a 0 from no value at all, which the plan's own
+    /// values can't. `now` is the time for `Now()`, `Date()` and `Time()`; without one they go by the current date too.
+    public func customFieldResults(now: WallTime? = nil) -> CustomFieldResults {
+        guard customFields.contains(where: \.isCalculated) else { return CustomFieldResults() }
+        return CustomFieldRun(self, now: now).results()
+    }
+}
+
+/// What a plan's formulas give, and what its summary tasks add up.
+public struct CustomFieldResults: Hashable, Sendable {
+    /// The values of a field in the plan's tasks, or in its resources, in their order, by the field's number. Nil: no value, which Project shows
+    /// as #ERROR, or a row in which the field is typed (`CustomField.isCalculated(onSummary:)`).
+    public var tasks: [Int: [Formula.Value?]] = [:], resources: [Int: [Formula.Value?]] = [:]
+    /// Why a formula can't be calculated, by its field's number. The values stay as they are in the plan.
+    public var problems: [Int: String] = [:]
+
+    public init() {}
 }
 
 private final class CustomFieldRun {
     typealias Value = Formula.Value
-    typealias Results = [(field: Int, values: [CustomValue?])]
+    typealias CustomValues = [(field: Int, values: [CustomValue?])]
 
     private struct Field {
         let id: Int
@@ -39,38 +57,55 @@ private final class CustomFieldRun {
 
     private let project: Project
     private let values: FieldValues
-    private var warnings: [PlanWarning] = []
+    private let now: WallTime?
+    private var warnings: [PlanWarning] = [], problems: [Int: String] = [:]
     /// The fields being worked out, each after those it depends on, and their places by number.
     private var fields: [Field] = []
     private var places: [Int: Int] = [:]
 
-    init(_ project: Project) {
+    init(_ project: Project, now: WallTime? = nil) {
         self.project = project
+        self.now = now
         values = FieldValues(project)
     }
 
-    func results() -> (tasks: Results, resources: Results, warnings: [PlanWarning]) {
-        let tasks = taskResults(), resources = resourceResults()
-        return (tasks, resources, warnings)
-    }
-
-    // MARK: Tasks
-
-    private func taskResults() -> Results {
-        guard let first = project.tasks.first else { return [] }
-        prepare(.task, rows: project.tasks.count) { self.values.value($0, of: first, row: 0) != nil }
-        guard !fields.isEmpty else { return [] }
-        for (row, task) in project.tasks.enumerated() where !task.isSummary {
-            let at = surroundings(of: task, row)
-            for place in fields.indices { if let formula = fields[place].formula { fields[place].values[row] = value(of: formula, at, fields[place].kind) } }
-        }
-        rollUp()
-        return fields.map { field in
+    func customValues() -> (tasks: CustomValues, resources: CustomValues, warnings: [PlanWarning]) {
+        calculateTasks()
+        let tasks = fields.map { field in
             (field.id, project.tasks.indices.map { row in
                 field.isTyped(onSummary: project.tasks[row].isSummary) ? project.tasks[row].customValues[field.id]
                     : field.values[row].flatMap { CustomValue($0, kind: field.kind) }
             })
         }
+        calculateResources()
+        let resources = fields.map { field in (field.id, field.values.map { $0.flatMap { CustomValue($0, kind: field.kind) } }) }
+        return (tasks, resources, warnings)
+    }
+
+    func results() -> CustomFieldResults {
+        var out = CustomFieldResults()
+        calculateTasks()
+        for field in fields {
+            out.tasks[field.id] = project.tasks.indices.map { field.isTyped(onSummary: project.tasks[$0].isSummary) ? nil : field.values[$0] }
+        }
+        calculateResources()
+        for field in fields { out.resources[field.id] = field.values }
+        out.problems = problems
+        return out
+    }
+
+    // MARK: Tasks
+
+    private func calculateTasks() {
+        fields = []
+        guard let first = project.tasks.first else { return }
+        prepare(.task, rows: project.tasks.count) { self.values.value($0, of: first, row: 0) != nil }
+        guard !fields.isEmpty else { return }
+        for (row, task) in project.tasks.enumerated() where !task.isSummary {
+            let at = surroundings(of: task, row)
+            for place in fields.indices { if let formula = fields[place].formula { fields[place].values[row] = value(of: formula, at, fields[place].kind) } }
+        }
+        rollUp()
     }
 
     private func surroundings(of task: PlanTask, _ row: Int) -> Formula.Surroundings {
@@ -147,8 +182,9 @@ private final class CustomFieldRun {
 
     // MARK: Resources
 
-    private func resourceResults() -> Results {
-        guard let first = project.resources.first else { return [] }
+    private func calculateResources() {
+        fields = []
+        guard let first = project.resources.first else { return }
         prepare(.resource, rows: project.resources.count) { self.values.value($0, of: first, row: 0) != nil }
         for (row, resource) in project.resources.enumerated() where !fields.isEmpty {
             let at = surroundings(calendar: { [values] in values.calendar(of: resource) }) { [values] in values.value($0, of: resource, row: row) } own: { [unowned self] in
@@ -156,7 +192,6 @@ private final class CustomFieldRun {
             }
             for place in fields.indices { if let formula = fields[place].formula { fields[place].values[row] = value(of: formula, at, fields[place].kind) } }
         }
-        return fields.map { field in (field.id, field.values.map { $0.flatMap { CustomValue($0, kind: field.kind) } }) }
     }
 
     // MARK: One row
@@ -176,7 +211,7 @@ private final class CustomFieldRun {
             return FieldOwner(number) == .project ? values.value(ofProject: number) : field(number)
         }, calendar: { [values] name in name.map { values.calendar(named: $0) } ?? calendar() }, sizes: project.unitSizes,
            durationUnit: DurationFormatCode(code: project.passThrough.value("DurationFormat").flatMap { Int($0) } ?? 7).unit,
-           startTime: project.defaultStartTime, finishTime: project.defaultFinishTime, now: Formula.days(to: values.today), region: project.region)
+           startTime: project.defaultStartTime, finishTime: project.defaultFinishTime, now: Formula.days(to: now ?? values.today), region: project.region)
     }
 
     private func value(of formula: Formula, _ at: Formula.Surroundings, _ kind: CustomFieldKind) -> Value? {
@@ -193,6 +228,7 @@ private final class CustomFieldRun {
         let aliases = Dictionary(project.customFields.lazy.filter { !$0.alias.isEmpty }.map { ($0.fieldID, $0.alias) }, uniquingKeysWith: { first, _ in first })
         func warn(_ field: CustomField, _ problem: String) {
             let name = field.alias.isEmpty ? field.name : field.alias
+            self.problems[field.fieldID] = problem
             warnings.append(PlanWarning("The formula in \(owner == .resource ? "the resource field " : "")\(name) can't be calculated: \(problem). Its values were left as they were."))
         }
         var found: [Field] = [], problems: [Int: String] = [:]

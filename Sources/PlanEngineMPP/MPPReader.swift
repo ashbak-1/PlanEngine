@@ -454,7 +454,7 @@ private struct Building {
         out.add("EarnedValueMethod", row.u16(TaskField.earnedValueMethod))
         out.items += links
         out.items += customValues(row, base: CustomFieldID.taskBase, texts: TaskField.texts, numbers: TaskField.numbers, dates: TaskField.dates,
-                                  flags: TaskField.flags, costs: TaskField.costs, durations: TaskField.durations,
+                                  flags: TaskField.flags, costs: TaskField.costs, durations: TaskField.durations, units: TaskField.customUnits,
                                   moments: TaskField.starts + TaskField.finishes)
         for (number, fields) in TaskField.baselines.enumerated() {
             var baseline = ElementList()
@@ -481,20 +481,29 @@ private struct Building {
     }
 
     private func customValues(_ row: RecordTable.Row, base: Int, texts: [Int], numbers: [Int], dates: [Int], flags: [Int], costs: [Int],
-                              durations: [Int] = [], moments: [Int] = []) -> [XMLItem] {
+                              durations: [Int], units: [Int], moments: [Int]) -> [XMLItem] {
         var out: [XMLItem] = []
         func add(_ id: Int, _ value: String, format: Int? = nil) {
             out.append(XMLItem("ExtendedAttribute", children: [.leaf("FieldID", base + id), .leaf("Value", value)]
                 + (format.map { [.leaf("DurationFormat", $0)] } ?? [])))
         }
         // A field with a lookup list holds which of its values was chosen, even one deleted since.
-        func chosen(_ id: Int) -> Bytes? { row.own[id].flatMap { OutlineCodeTables.isChoice($0) ? codes.chosen($0)?.own ?? .empty : nil } }
-        for id in texts { if let text = chosen(id)?.text() ?? row.text(id), !text.isEmpty { add(id, text) } }
-        for id in numbers { if let number = chosen(id)?.double(0) ?? row.double(id) { add(id, XMLItem.numberText(number)) } }
-        for id in costs { if let cost = chosen(id)?.double(0) ?? row.double(id), cost != 0 { add(id, XMLItem.numberText(cost)) } }
-        for id in dates + moments { if let date = chosen(id).flatMap({ MPPDate.read($0) }) ?? row.date(id) { add(id, date.iso8601) } }
+        func value<Value>(_ id: Int, _ choice: (Bytes) -> Value?, _ typed: (Int) -> Value?) -> Value? {
+            guard let own = row.own[id], OutlineCodeTables.isChoice(own) else { return typed(id) }
+            return codes.chosen(own).flatMap { choice($0.own) }
+        }
+        for id in texts { if let text = value(id, { $0.text() }, row.text), !text.isEmpty { add(id, text) } }
+        for id in numbers { if let number = value(id, { $0.double(0) }, row.double) { add(id, XMLItem.numberText(number)) } }
+        for id in costs { if let cost = value(id, { $0.double(0) }, row.double), cost != 0 { add(id, XMLItem.numberText(cost)) } }
+        for id in dates + moments { if let date = value(id, { MPPDate.read($0) }, row.date) { add(id, date.iso8601) } }
         for id in flags where row.flag(id) == true { add(id, "1") }
-        for id in durations { if let tenths = row.int(id), tenths != 0 { add(id, DurationText.signed(tenths), format: 7) } }
+        for (id, unit) in zip(durations, units) {
+            // A list has the unit behind each duration.
+            let found: (tenths: Int, unit: Int?)? = value(id, { own in own.i32(0).map { ($0, own.u16(4)) } }, { id in row.int(id).map { ($0, row.u16(unit)) } })
+            guard let found, found.tenths != 0 else { continue }
+            // All ones is -1 in XML: the unit durations have in the plan.
+            add(id, DurationText.signed(found.tenths), format: found.unit.map { $0 == 0xFFFF ? -1 : $0 } ?? 7)
+        }
         return out
     }
 
@@ -557,7 +566,8 @@ private struct Building {
         out.add("BookingType", row.u16(ResourceField.bookingType) ?? row.own[ResourceField.bookingType]?.u16(0))
         out.items += customValues(row, base: CustomFieldID.resourceBase, texts: ResourceField.texts, numbers: ResourceField.numbers,
                                   dates: ResourceField.dates, flags: ResourceField.flags, costs: ResourceField.costs,
-                                  durations: ResourceField.durations, moments: ResourceField.starts + ResourceField.finishes)
+                                  durations: ResourceField.durations, units: ResourceField.customUnits,
+                                  moments: ResourceField.starts + ResourceField.finishes)
         for (number, fields) in ResourceField.baselines.enumerated() {
             let work = row.double(fields.work).flatMap { $0 >= 0 ? $0 : nil }, cost = row.double(fields.cost).flatMap { $0 >= 0 ? $0 : nil }
             guard work ?? 0 > 0 || cost ?? 0 > 0 else { continue }

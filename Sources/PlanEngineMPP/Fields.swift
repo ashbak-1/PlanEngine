@@ -46,6 +46,8 @@ enum TaskField {
     private static func custom(_ kind: CustomFieldKind) -> [Int] { CustomFieldID.tasks(kind).map { $0 - CustomFieldID.taskBase } }
     static let texts = custom(.text), numbers = custom(.number), dates = custom(.date), flags = custom(.flag), costs = custom(.cost)
     static let durations = custom(.duration), starts = custom(.start), finishes = custom(.finish), outlineCodes = custom(.outlineCode)
+    /// The unit each of `durations` is shown in, numbered as in Project XML.
+    static let customUnits = Array(183...185) + Array(337...343)
 
     struct Baseline { var start, finish, duration, units, work, cost: Int }
     static let baselines: [Baseline] = [Baseline(start: 43, finish: 44, duration: 27, units: 179, work: 1, cost: 6)]
@@ -73,6 +75,8 @@ enum ResourceField {
     private static func custom(_ kind: CustomFieldKind) -> [Int] { CustomFieldID.resources(kind).map { $0 - CustomFieldID.resourceBase } }
     static let texts = custom(.text), numbers = custom(.number), dates = custom(.date), flags = custom(.flag), costs = custom(.cost)
     static let durations = custom(.duration), starts = custom(.start), finishes = custom(.finish), outlineCodes = custom(.outlineCode)
+    /// The unit each of `durations` is shown in, numbered as in Project XML.
+    static let customUnits = Array(120...122) + Array(245...251)
 
     static let baselines: [(work: Int, cost: Int)] = [(15, 17)] + (0..<10).map { (342 + 10 * $0, 343 + 10 * $0) }
 }

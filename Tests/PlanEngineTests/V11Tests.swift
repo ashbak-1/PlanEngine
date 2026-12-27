@@ -259,6 +259,17 @@ final class LevellingTests: XCTestCase {
         XCTAssertTrue(p.resource(uid: pat)!.isOverallocated)
     }
 
+    func testLoadsOfAPlanAsItStands() {
+        // As in a file without them: they are worked out from the assignments, and no date moves.
+        var (p, a, b, pat) = twoParallelTasks()
+        let dates = [p.t(a).start, p.t(b).start]
+        (p.resources[0].peakUnits, p.resources[0].isOverallocated) = (0, false)
+        p.calculateResourceLoads()
+        XCTAssertEqual(p.resource(uid: pat)!.peakUnits, 2, accuracy: 0.001)
+        XCTAssertTrue(p.resource(uid: pat)!.isOverallocated)
+        XCTAssertEqual([p.t(a).start, p.t(b).start], dates)
+    }
+
     func testHigherPriorityGoesFirst() {
         var (p, a, b, _) = twoParallelTasks()
         p.updateTask(b) { $0.priority = 800 }
