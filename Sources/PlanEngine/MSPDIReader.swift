@@ -34,6 +34,8 @@ public enum MSPDIReader {
         "DaysPerMonth", "HonorConstraints", "SplitsInProgressTasks", "CriticalSlackLimit", "MultipleCriticalPaths", "CurrencySymbol",
         "Calendars", "Tasks", "Resources", "Assignments", "CurrentDate", "BaselineForEarnedValue", "DefaultTaskEVMethod",
     ]
+    /// The writer says it where Project needs it (SPEC 4.7).
+    static let projectDropped: Set<String> = ["ProjectExternallyEdited"]
     static let calendarOwned: Set<String> = ["UID", "Name", "IsBaseCalendar", "BaseCalendarUID", "WeekDays", "Exceptions", "WorkWeeks"]
     static let taskOwned: Set<String> = [
         "UID", "ID", "Name", "Type", "IsNull", "OutlineNumber", "OutlineLevel", "Priority", "Start", "Finish",
@@ -43,7 +45,7 @@ public enum MSPDIReader {
         "ConstraintDate", "Deadline", "Notes", "PredecessorLink", "Baseline", "Manual", "Active", "IgnoreResourceCalendar",
         "LevelingDelay", "LevelingDelayFormat", "FixedCost", "FixedCostAccrual", "Cost", "ActualCost", "RemainingCost",
         "PhysicalPercentComplete", "EarnedValueMethod", "ACWP", "BCWS", "BCWP", "CV", "ExtendedAttribute", "Recurring",
-        "ManualStart", "ManualFinish", "ManualDuration",
+        "ManualStart", "ManualFinish", "ManualDuration", "Hyperlink", "HyperlinkAddress", "HyperlinkSubAddress",
     ]
     static let taskDropped: Set<String> = [
         "WBSLevel", "Stop", "Resume", "ResumeValid", "OverAllocated", "StartVariance", "FinishVariance",
@@ -56,7 +58,8 @@ public enum MSPDIReader {
     static let resourceOwned: Set<String> = [
         "UID", "ID", "Name", "Type", "IsNull", "Initials", "MaterialLabel", "Group", "EmailAddress", "MaxUnits",
         "CalendarUID", "Notes", "IsCostResource", "StandardRate", "StandardRateFormat", "OvertimeRate", "CostPerUse",
-        "AccrueAt", "Cost", "Work", "SV", "CV", "ACWP", "BCWS", "BCWP", "Rates", "AvailabilityPeriods",
+        "AccrueAt", "Cost", "Work", "SV", "CV", "ACWP", "BCWS", "BCWP", "Rates", "AvailabilityPeriods", "ExtendedAttribute",
+        "Hyperlink", "HyperlinkAddress", "HyperlinkSubAddress",
     ]
     static let resourceDropped: Set<String> = [
         "RegularWork", "ActualWork", "RemainingWork", "ActualCost", "RemainingCost", "PeakUnits",
@@ -66,7 +69,7 @@ public enum MSPDIReader {
         "UID", "TaskUID", "ResourceUID", "Units", "Work", "Start", "Finish", "ActualStart", "ActualFinish",
         "PercentWorkComplete", "ActualWork", "RemainingWork", "Cost", "ActualCost", "RemainingCost",
         "SV", "CV", "VAC", "ACWP", "BCWS", "BCWP", "Baseline", "OvertimeWork", "CostRateTable", "WorkContour",
-        "Delay", "LevelingDelay", "LevelingDelayFormat",
+        "Delay", "LevelingDelay", "LevelingDelayFormat", "Hyperlink", "HyperlinkAddress", "HyperlinkSubAddress",
     ]
     static let assignmentDropped: Set<String> = [
         "CostVariance", "WorkVariance", "StartVariance", "FinishVariance",
@@ -74,7 +77,8 @@ public enum MSPDIReader {
         "TimephasedData",
     ]
 
-    public static func read(_ data: Data) throws -> Result {
+    /// `region` is where the file was saved: Project writes a date in a formula, `#1/05/2027#`, as that computer shows dates.
+    public static func read(_ data: Data, region: Region = .dayFirst) throws -> Result {
         let root: XMLItem
         do {
             root = try XMLItem.parse(data)
@@ -82,22 +86,23 @@ public enum MSPDIReader {
             throw MSPDIError.notWellFormed(error.description)
         }
         guard root.name == "Project" else { throw MSPDIError.notAProjectFile }
-        return read(root)
+        return read(root, region: region)
     }
 
     /// Reads a `Project` element that is already in memory.
-    public static func read(_ root: XMLItem) -> Result {
-        var reader = Reading()
+    public static func read(_ root: XMLItem, region: Region = .dayFirst) -> Result {
+        var reader = Reading(region: region)
         let project = reader.project(root)
         return Result(project: project, warnings: reader.warnings)
     }
 
-    public static func read(contentsOf url: URL) throws -> Result {
-        try read(Data(contentsOf: url))
+    public static func read(contentsOf url: URL, region: Region = .dayFirst) throws -> Result {
+        try read(Data(contentsOf: url), region: region)
     }
 }
 
 private struct Reading {
+    let region: Region
     var warnings: [PlanWarning] = []
     var noted = Set<String>()
     /// When those tasks go on that have started, done nothing and wait, by UID.
@@ -151,14 +156,15 @@ private struct Reading {
         project.criticalSlackLimit = root.int("CriticalSlackLimit") ?? 0
         project.multipleCriticalPaths = root.bool("MultipleCriticalPaths") ?? false
         project.currencySymbol = root.text("CurrencySymbol") ?? ""
-        project.passThrough = SchemaOrder.keep(root, order: MSPDISchema.projectOrder, owned: MSPDIReader.projectOwned)
+        project.passThrough = SchemaOrder.keep(root, order: MSPDISchema.projectOrder, owned: MSPDIReader.projectOwned, dropped: MSPDIReader.projectDropped)
         // Custom field definitions stay in the file as they were; PlanEngine reads
         // them for their formulas (SPEC 5.12).
         for node in root.child("ExtendedAttributes")?.children(named: "ExtendedAttribute") ?? [] {
             guard let fieldID = node.int("FieldID") else { continue }
-            let formula = node.string("Formula").flatMap { $0.isEmpty ? nil : $0 }
-            project.customFields.append(CustomField(fieldID: fieldID, name: node.string("FieldName") ?? "",
-                                                    alias: node.string("Alias") ?? "", formula: formula))
+            let formula = node.string("Formula").flatMap { $0.isEmpty ? nil : Formula.withDates($0, of: region, as: .monthFirst) }
+            project.customFields.append(CustomField(
+                fieldID: fieldID, name: node.string("FieldName") ?? "", alias: node.string("Alias") ?? "", formula: formula,
+                summaries: SummaryCalculation(calculationType: node.int("CalculationType"), rollupType: node.int("RollupType"))))
         }
 
         var calendars: [ProjectCalendar] = []
@@ -383,6 +389,7 @@ private struct Reading {
         task.actualFinish = node.date("ActualFinish")
         task.deadline = node.date("Deadline")
         task.notes = node.child("Notes")?.text ?? ""
+        task.hyperlink = Hyperlink(node)
         if let calendarUID = node.int("CalendarUID"), calendarUID >= 0 {
             if project.calendar(uid: calendarUID) != nil {
                 task.calendarUID = calendarUID
@@ -453,10 +460,7 @@ private struct Reading {
             }
             task.baselines[number] = baseline(baselineNode)
         }
-        for attribute in node.children(named: "ExtendedAttribute") {
-            guard let fieldID = attribute.int("FieldID") else { continue }
-            task.customValues[fieldID] = CustomValue(attribute.text("Value") ?? "", durationFormat: attribute.int("DurationFormat"))
-        }
+        task.customValues = Reading.customValues(node)
         task.isRecurring = node.bool("Recurring") ?? false
         // Project writes every task's WBS code; it only says something when it isn't the outline number.
         if let code = node.string("WBS"), code.isEmpty || code == node.string("OutlineNumber") { kept.removeAll { $0.node.name == "WBS" } }
@@ -466,6 +470,16 @@ private struct Reading {
         task.actualCost = node.money("ActualCost") ?? 0
         task.isSummary = node.bool("Summary") ?? false
         return task
+    }
+
+    /// A row's values in custom fields.
+    static func customValues(_ node: XMLItem) -> [Int: CustomValue] {
+        var out: [Int: CustomValue] = [:]
+        for attribute in node.children(named: "ExtendedAttribute") {
+            guard let fieldID = attribute.int("FieldID") else { continue }
+            out[fieldID] = CustomValue(attribute.text("Value") ?? "", durationFormat: attribute.int("DurationFormat"))
+        }
+        return out
     }
 
     mutating func dependency(_ node: XMLItem, sizes: UnitSizes) -> Dependency? {
@@ -534,6 +548,7 @@ private struct Reading {
         resource.maxUnits = node.double("MaxUnits") ?? 1
         if let calendarUID = node.int("CalendarUID"), calendarUID >= 0 { resource.calendarUID = calendarUID }
         resource.notes = node.child("Notes")?.text ?? ""
+        resource.hyperlink = Hyperlink(node)
         resource.standardRate = node.double("StandardRate") ?? 0
         resource.overtimeRate = node.double("OvertimeRate") ?? 0
         resource.costPerUse = node.money("CostPerUse") ?? 0
@@ -552,6 +567,7 @@ private struct Reading {
                 from: MSPDIReader.openStart(period.date("AvailableFrom")), to: MSPDIReader.openEnd(period.date("AvailableTo")),
                 units: period.double("AvailableUnits") ?? resource.maxUnits))
         }
+        resource.customValues = Reading.customValues(node)
         resource.cost = node.money("Cost") ?? 0
         resource.work = node.string("Work").flatMap(XSDDuration.minutes) ?? 0
         resource.passThrough = SchemaOrder.keep(node, order: MSPDISchema.resourceOrder, owned: MSPDIReader.resourceOwned,
@@ -595,6 +611,7 @@ private struct Reading {
         }
         assignment.cost = node.money("Cost") ?? 0
         assignment.actualCost = node.money("ActualCost") ?? 0
+        assignment.hyperlink = Hyperlink(node)
         assignment.passThrough = SchemaOrder.keep(node, order: MSPDISchema.assignmentOrder, owned: MSPDIReader.assignmentOwned,
                                                   dropped: MSPDIReader.assignmentDropped)
         return assignment

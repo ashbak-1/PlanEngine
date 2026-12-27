@@ -579,7 +579,7 @@ final class FileTests: XCTestCase {
         XCTAssertEqual(failure(old.bytes()), .olderVersion)
         var sealed = CompoundFile.empty
         sealed.set(["EncryptedPackage"], [1])
-        XCTAssertEqual(failure(sealed.bytes()), .passwordProtected)
+        XCTAssertEqual(failure(sealed.bytes()), .unknownProtection)
         XCTAssertThrowsError(try MPPWriter.data(Project(name: "A", startDate: moment(2, 8)), template: Data(old.bytes()))) { XCTAssertEqual($0 as? MPPError, .unusableTemplate) }
     }
 

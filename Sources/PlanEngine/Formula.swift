@@ -3,668 +3,546 @@
 
 import Foundation
 
-/// A custom field definition (Project XML `ExtendedAttributes`), with its formula
-/// if it has one (SPEC 5.12).
-public struct CustomField: Hashable, Sendable {
-    public var fieldID: Int
-    public var name: String
-    public var alias: String
-    public var formula: String?
-
-    public init(fieldID: Int, name: String, alias: String = "", formula: String? = nil) {
-        self.fieldID = fieldID
-        self.name = name
-        self.alias = alias
-        self.formula = formula
-    }
-
-    /// The kind of value the field holds, from its name (Number1, Text3, Duration2...).
-    public var kind: CustomFieldKind {
-        for kind in CustomFieldKind.allCases where name.hasPrefix(kind.prefix) { return kind }
-        return .text
-    }
-}
-
-public enum CustomFieldKind: CaseIterable, Sendable {
-    case cost, date, duration, finish, flag, number, start, text, outlineCode
-
-    /// Project's name for the fields of this kind, before their number.
-    public var prefix: String {
-        switch self {
-        case .cost: return "Cost"
-        case .date: return "Date"
-        case .duration: return "Duration"
-        case .finish: return "Finish"
-        case .flag: return "Flag"
-        case .number: return "Number"
-        case .start: return "Start"
-        case .text: return "Text"
-        case .outlineCode: return "Outline"
-        }
-    }
-}
-
-/// Project's numbers for its custom fields (`FieldID` in Project XML).
-public enum CustomFieldID {
-    public static let taskBase = 188_743_680, resourceBase = 205_520_896
-
-    private static let task: [CustomFieldKind: [Int]] = [
-        .text: [51, 54, 57, 60, 63, 66, 67, 68, 69, 70] + Array(317...336),
-        .number: Array(87...91) + Array(302...316),
-        .date: Array(265...274),
-        .flag: Array(72...81) + Array(292...301),
-        .cost: [106, 107, 108] + Array(258...264),
-        .duration: [103, 104, 105] + Array(275...281),
-        .start: [52, 55, 58, 61, 64, 282, 284, 286, 288, 290],
-        .finish: [53, 56, 59, 62, 65, 283, 285, 287, 289, 291],
-        .outlineCode: Array(stride(from: 416, through: 434, by: 2)),
-    ]
-    private static let resource: [CustomFieldKind: [Int]] = [
-        .text: [8, 9, 30, 31, 32, 97, 98, 99, 100, 101] + Array(225...244),
-        .number: Array(112...116) + Array(205...219),
-        .date: Array(173...182),
-        .flag: Array(127...135) + [126] + Array(195...204),
-        .cost: [123, 124, 125] + Array(166...172),
-        .duration: [117, 118, 119] + Array(183...189),
-        .start: Array(102...106) + Array(220...224),
-        .finish: Array(107...111) + Array(190...194),
-        .outlineCode: Array(stride(from: 278, through: 296, by: 2)),
-    ]
-    private static let known: [Int: (kind: CustomFieldKind, number: Int)] = {
-        var out: [Int: (kind: CustomFieldKind, number: Int)] = [:]
-        for (base, fields) in [(taskBase, task), (resourceBase, resource)] {
-            for (kind, ids) in fields { for (index, id) in ids.enumerated() { out[base + id] = (kind, index + 1) } }
-        }
-        return out
-    }()
-
-    /// The fields of one kind, in order: Text1 comes first in `tasks(.text)`.
-    public static func tasks(_ kind: CustomFieldKind) -> [Int] { (task[kind] ?? []).map { taskBase + $0 } }
-    public static func resources(_ kind: CustomFieldKind) -> [Int] { (resource[kind] ?? []).map { resourceBase + $0 } }
-
-    /// The kind and number of a custom field, or nil for another field.
-    public static func field(_ id: Int) -> (kind: CustomFieldKind, number: Int)? { known[id] }
-
-    /// Project's own name for a custom field, such as Text1 or Outline Code2.
-    public static func name(_ id: Int) -> String? {
-        known[id].map { ($0.kind == .outlineCode ? "Outline Code" : $0.kind.prefix) + String($0.number) }
-    }
-}
-
-/// A task's value in a custom field, as Project XML holds it (`ExtendedAttribute`).
-public struct CustomValue: Hashable, Sendable {
-    public var value: String
-    public var durationFormat: Int?
-
-    public init(_ value: String, durationFormat: Int? = nil) {
-        self.value = value
-        self.durationFormat = durationFormat
-    }
-}
-
-/// Project's formula language for custom fields (SPEC 5.12): VBA-style expressions
-/// over task fields, with Project's date functions on the project calendar.
-public enum Formula {
-    public enum Value: Equatable {
+/// A formula in the language Project has for custom fields (SPEC 5.12): expressions as in Visual Basic over a task's or a
+/// resource's fields. It is read once, and then worked out for as many rows as need it.
+public struct Formula: Sendable {
+    /// What a formula, or a part of it, gives.
+    public enum Value: Hashable, Sendable {
         case number(Double)
         case text(String)
-        case bool(Bool)
-        case date(WallTime)
+        /// What yes/no fields and functions such as IsDate give. In arithmetic it is -1 or 0, which is also what True and False,
+        /// comparisons, And and Or give.
+        case yes(Bool)
+        /// Days since 30 December 1899. Less than one is a time without a day.
+        case date(Double)
+        /// What Choose and Switch give when nothing is chosen: Visual Basic's Null. What is calculated with it is nothing as well, and no field holds it.
+        case nothing
 
-        var number: Double {
-            switch self {
-            case .number(let x): return x
-            case .text(let s): return Double(s.trimmingCharacters(in: .whitespaces)) ?? 0
-            case .bool(let b): return b ? -1 : 0
-            case .date(let d): return Double(d.minutes)
-            }
-        }
+        /// A date field that has no date, which Project shows as NA. It is later than every date.
+        public static let noDate = Value.date(Formula.never)
 
-        var bool: Bool {
-            switch self {
-            case .bool(let b): return b
-            case .text(let s): return s.lowercased() == "true" || (Double(s) ?? 0) != 0
-            default: return number != 0
-            }
-        }
-
-        var text: String {
-            switch self {
-            case .number(let x): return Formula.numberText(x)
-            case .text(let s): return s
-            case .bool(let b): return b ? "True" : "False"
-            case .date(let d): return d.iso8601
-            }
-        }
+        public static func at(_ time: WallTime?) -> Value { time.map { .date(Formula.days(to: $0)) } ?? .noDate }
     }
 
-    public struct Failure: Error, CustomStringConvertible {
+    /// Days since 30 December 1899, which is how formulas count dates.
+    public static func days(to time: WallTime) -> Double { Double((firstDay * 1440 + time.minutes) * 60) / 86_400 }
+
+    /// 1 January 1970 in those days.
+    static let firstDay = 25_569
+
+    /// Why a formula can't be worked out for any row.
+    public struct Failure: Error, Hashable, Sendable, CustomStringConvertible {
         public var description: String
     }
 
-    /// The fields a formula can read, by name and by Project's field number (`[MSPJnnn]`
-    /// in saved formulas; the numbers are those Project 16 wrote in the F family).
-    static let fieldNumbers: [Int: String] = [
-        188743694: "Name", 188744967: "Duration", 188743685: "Cost", 188743712: "% Complete",
-        188743702: "Total Slack", 188744965: "Start", 188744966: "Finish", 188743705: "Priority",
-    ]
+    /// Thrown where a part has no value in a row, such as 1/0. Then the whole formula has none there, and Project shows #ERROR.
+    public struct NoValue: Error {
+        public init() {}
+    }
 
-    /// A task field's value for formulas: durations and slack in minutes, money in
-    /// currency units, dates as dates.
-    static func field(_ name: String, of task: PlanTask, in project: Project) -> Value? {
-        switch name.lowercased() {
-        case "name": return .text(task.name)
-        case "duration": return .number(Double(task.duration.minutes))
-        case "work": return .number(Double(task.work))
-        case "cost": return .number(task.cost)
-        case "actual cost": return .number(task.actualCost)
-        case "fixed cost": return .number(task.fixedCost)
-        case "% complete", "percent complete": return .number(Double(task.percentComplete))
-        case "physical % complete": return .number(Double(task.physicalPercentComplete))
-        case "total slack": return .number(Double(task.totalSlack))
-        case "free slack": return .number(Double(task.freeSlack))
-        case "priority": return .number(Double(task.priority))
-        case "start": return .date(task.start)
-        case "finish": return .date(task.finish)
-        case "early start": return .date(task.earlyStart)
-        case "early finish": return .date(task.earlyFinish)
-        case "late start": return .date(task.lateStart)
-        case "late finish": return .date(task.lateFinish)
-        case "actual start": return task.actualStart.map { .date($0) } ?? .text("NA")
-        case "actual finish": return task.actualFinish.map { .date($0) } ?? .text("NA")
-        case "deadline": return task.deadline.map { .date($0) } ?? .text("NA")
-        case "critical": return .bool(task.isCritical)
-        case "milestone": return .bool(task.isShownAsMilestone)
-        case "summary": return .bool(task.isSummary)
-        case "active": return .bool(task.isActive)
-        case "unique id": return .number(Double(task.uid))
-        case "outline level": return .number(Double(task.outlineLevel))
-        case "notes": return .text(task.notes)
-        case "bcws": return .number(task.earnedValue.bcws)
-        case "bcwp": return .number(task.earnedValue.bcwp)
-        case "acwp": return .number(task.earnedValue.acwp)
-        case "sv": return .number(task.earnedValue.sv)
-        case "cv": return .number(task.earnedValue.cv)
-        default:
-            if let field = project.customFields.first(where: { $0.name.lowercased() == name.lowercased()
-                                                              || (!$0.alias.isEmpty && $0.alias.lowercased() == name.lowercased()) }),
-               let stored = task.customValues[field.fieldID] {
-                return Formula.value(stored.value, kind: field.kind)
-            }
-            return nil
+    /// What a formula is worked out from: the fields of one row, and how the plan and its reader count.
+    public struct Surroundings {
+        /// A field's value by its number (`FieldNames`). Nil: there is no such field here. It throws `NoValue` for a field that has none in the row.
+        public var field: (Int) throws -> Value?
+        /// The working time of a calendar by name, or for nil of the calendar the row itself goes by.
+        public var calendar: (String?) -> WorkingTime?
+        public var sizes: UnitSizes
+        /// The unit of a duration that names none.
+        public var durationUnit: TimeUnit
+        /// The time of a date typed without one, in minutes from midnight: in start and date fields, and in finish fields.
+        public var startTime: Int, finishTime: Int
+        /// What Now() gives, in days since 30 December 1899.
+        public var now: Double
+        public var region: Region
+
+        public init(field: @escaping (Int) throws -> Value?, calendar: @escaping (String?) -> WorkingTime? = { _ in nil }, sizes: UnitSizes = UnitSizes(),
+                    durationUnit: TimeUnit = .days, startTime: Int = 8 * 60, finishTime: Int = 17 * 60, now: Double, region: Region = .dayFirst) {
+            self.field = field
+            self.calendar = calendar
+            self.sizes = sizes
+            self.durationUnit = durationUnit
+            self.startTime = startTime
+            self.finishTime = finishTime
+            self.now = now
+            self.region = region
         }
     }
 
-    static func value(_ text: String, kind: CustomFieldKind) -> Value {
-        switch kind {
-        case .number: return .number(Double(text) ?? 0)
-        case .cost: return .number((Double(text) ?? 0) / 100)
-        case .flag: return .bool(text == "1" || text.lowercased() == "true")
-        case .duration: return .number(Double(XSDDuration.minutes(text) ?? 0))
-        case .date, .start, .finish: return WallTime(iso8601: text).map { .date($0) } ?? .text("NA")
-        case .text, .outlineCode: return .text(text)
-        }
+    /// The numbers of the fields it uses.
+    public let fields: Set<Int>
+    private let root: Part
+
+    /// Reads a formula of `owner`'s as Project saves it: a date between two # has its month first. Its fields can be named by number or by
+    /// name, and `aliases` are the names given to custom fields.
+    public init(_ text: String, of owner: FieldOwner, aliases: [Int: String] = [:]) throws {
+        guard text.utf8.count <= Formula.longest else { throw Failure(description: "it is longer than 32,000 characters") }
+        var reader = Reader(tokens: try Reader.tokens(of: text), owner: owner, aliases: aliases)
+        root = try reader.whole()
+        fields = reader.fields
     }
 
-    // MARK: Evaluating
-
-    /// Evaluates `formula` for `task`.
-    public static func evaluate(_ formula: String, task: PlanTask, in project: Project, calendar: WorkingTime) throws -> Value {
-        var parser = Parser(tokens: try tokenize(formula))
-        let expression = try parser.parseExpression()
-        guard parser.atEnd else { throw Failure(description: "unexpected text after the formula") }
-        let context = Context(task: task, project: project, calendar: calendar)
-        return try expression.evaluate(context)
+    /// The formula's value for the row in `surroundings`, or nil where it has none, which Project shows as #ERROR.
+    /// It throws a `Failure` if there is no such field here.
+    public func value(in surroundings: Surroundings) throws -> Value? {
+        do {
+            let value = try Working(at: surroundings).value(of: root)
+            return value == .nothing ? nil : value
+        } catch is NoValue { return nil }
     }
 
-    struct Context {
-        let task: PlanTask
-        let project: Project
-        let calendar: WorkingTime
+    /// The number that stands for a missing date.
+    static let never = 4_294_967_295.0
+
+    /// The longest formula that Project keeps, in characters: as it is typed, with the names of fields, and as it is saved, with their numbers.
+    public static let longestInProject = 4_094
+
+    /// Longer ones, and longer texts than this, are only made to do harm: a text field holds 255 characters.
+    static let longest = 32_000, longestText = 100_000, longestInField = 255
+
+    // MARK: What a formula consists of
+
+    indirect enum Part: Sendable {
+        case value(Value)
+        case field(Int)
+        case negative(Part)
+        case not(Part)
+        /// Operations of equal rank, from left to right.
+        case chain(Part, [Step])
+        case call(Function, [Part])
+
+        /// A number written in the formula, not one that something gives.
+        var isWrittenNumber: Bool { if case .value(.number) = self { true } else { false } }
     }
 
-    indirect enum Expression {
-        case literal(Value)
-        case field(String)
-        case unary(String, Expression)
-        case binary(String, Expression, Expression)
-        case call(String, [Expression])
+    struct Step: Sendable {
+        var operation: Operation
+        var part: Part
+    }
 
-        func evaluate(_ c: Context) throws -> Value {
+    enum Operation: String, CaseIterable, Sendable {
+        case implies = "imp", equivalent = "eqv", either = "xor", or, and
+        case equal = "=", different = "<>", less = "<", more = ">", atMost = "<=", atLeast = ">="
+        case join = "&", plus = "+", minus = "-", remainder = "mod", wholeShare = "\\", times = "*", share = "/", power = "^"
+
+        /// The higher, the closer it binds. Not comes before the comparisons, and a minus sign binds closest of all: -2^2 is 4.
+        var rank: Int {
             switch self {
-            case .literal(let v):
-                return v
-            case .field(let name):
-                if name.uppercased().hasPrefix("MSPJ"), let number = Int(name.dropFirst(4)) {
-                    guard let known = Formula.fieldNumbers[number] else {
-                        throw Failure(description: "field [\(name)] is not supported")
-                    }
-                    return try Expression.field(known).evaluate(c)
-                }
-                guard let v = Formula.field(name, of: c.task, in: c.project) else {
-                    throw Failure(description: "field [\(name)] is not supported")
-                }
-                return v
-            case .unary(let op, let operand):
-                let v = try operand.evaluate(c)
-                return op == "-" ? .number(-v.number) : .bool(!v.bool)
-            case .binary(let op, let l, let r):
-                let a = try l.evaluate(c)
-                if op == "and" && !a.bool { return .bool(false) }
-                if op == "or" && a.bool { return .bool(true) }
-                let b = try r.evaluate(c)
-                return Formula.apply(op, a, b)
-            case .call(let name, let args):
-                return try Formula.call(name.lowercased(), args, c)
+            case .implies: return 1
+            case .equivalent: return 2
+            case .either: return 3
+            case .or: return 4
+            case .and: return 5
+            case .equal, .different, .less, .more, .atMost, .atLeast: return Operation.comparisons
+            case .join: return 8
+            case .plus, .minus: return 9
+            case .remainder: return 10
+            case .wholeShare: return 11
+            case .times, .share: return 12
+            case .power: return 13
             }
         }
-    }
 
-    static func apply(_ op: String, _ a: Value, _ b: Value) -> Value {
-        switch op {
-        case "+":
-            if case .date(let d) = a { return .date(d.adding(minutes: Int(rounding: b.number))) }
-            if case .text(let x) = a, case .text(let y) = b { return .text(x + y) }
-            return .number(a.number + b.number)
-        case "-":
-            if case .date(let d) = a {
-                if case .date(let e) = b { return .number(Double(d.minutes - e.minutes) / 1440) }
-                return .date(d.adding(minutes: -Int(rounding: b.number)))
-            }
-            return .number(a.number - b.number)
-        case "*": return .number(a.number * b.number)
-        case "/": return .number(b.number == 0 ? 0 : a.number / b.number)
-        case "\\": return .number(b.number == 0 ? 0 : (a.number / b.number).rounded(.towardZero))
-        case "mod": return .number(b.number == 0 ? 0 : a.number.truncatingRemainder(dividingBy: b.number))
-        case "^": return .number(pow(a.number, b.number))
-        case "&": return .text(a.text + b.text)
-        case "and": return .bool(a.bool && b.bool)
-        case "or": return .bool(a.bool || b.bool)
-        default:
-            let order: Int
-            switch (a, b) {
-            case (.text(let x), .text(let y)): order = x == y ? 0 : (x < y ? -1 : 1)
-            case (.date(let x), .date(let y)): order = x == y ? 0 : (x < y ? -1 : 1)
-            default: order = a.number == b.number ? 0 : (a.number < b.number ? -1 : 1)
-            }
-            switch op {
-            case "=": return .bool(order == 0)
-            case "<>": return .bool(order != 0)
-            case "<": return .bool(order < 0)
-            case ">": return .bool(order > 0)
-            case "<=": return .bool(order <= 0)
-            default: return .bool(order >= 0)
-            }
-        }
-    }
-
-    static func call(_ name: String, _ args: [Expression], _ c: Context) throws -> Value {
-        func arg(_ i: Int) throws -> Value {
-            guard i < args.count else { throw Failure(description: "\(name) needs \(i + 1) arguments") }
-            return try args[i].evaluate(c)
-        }
-        func date(_ i: Int) throws -> WallTime {
-            let v = try arg(i)
-            if case .date(let d) = v { return d }
-            if case .text(let s) = v, let d = WallTime(iso8601: s) { return d }
-            throw Failure(description: "\(name) needs a date")
-        }
-        switch name {
-        case "iif":
-            return try arg(0).bool ? arg(1) : arg(2)
-        case "switch":
-            var i = 0
-            while i + 1 < args.count {
-                if try arg(i).bool { return try arg(i + 1) }
-                i += 2
-            }
-            return .text("")
-        case "choose":
-            let index = Int(try arg(0).number)
-            return index >= 1 && index < args.count ? try arg(index) : .text("")
-        case "projdateadd":
-            return .date(c.calendar.addWorking(try date(0), Int(rounding: try arg(1).number)))
-        case "projdatesub":
-            return .date(c.calendar.addWorking(try date(0), -Int(rounding: try arg(1).number)))
-        case "projdatediff":
-            return .number(Double(c.calendar.workingMinutes(from: try date(0), to: try date(1))))
-        case "projdurconv":
-            return .number(try arg(0).number)
-        case "datediff":
-            let unit = try arg(0).text.lowercased()
-            let a = try date(1), b = try date(2)
-            switch unit {
-            case "n": return .number(Double(b.minutes - a.minutes))
-            case "h": return .number(Double(b.minutes / 60 - a.minutes / 60))
-            case "ww", "w": return .number(Double((b.dayIndex - a.dayIndex) / 7))
-            case "m": return .number(Double((b.ymd.year - a.ymd.year) * 12 + b.ymd.month - a.ymd.month))
-            case "yyyy": return .number(Double(b.ymd.year - a.ymd.year))
-            default: return .number(Double(b.dayIndex - a.dayIndex))
-            }
-        case "dateadd":
-            let unit = try arg(0).text.lowercased()
-            let n = Int(rounding: try arg(1).number)
-            let d = try date(2)
-            switch unit {
-            case "n": return .date(d.adding(minutes: n))
-            case "h": return .date(d.adding(minutes: n * 60))
-            case "ww", "w": return .date(d.adding(days: n * 7))
-            default: return .date(d.adding(days: n))
-            }
-        case "year": return .number(Double(try date(0).ymd.year))
-        case "month": return .number(Double(try date(0).ymd.month))
-        case "day": return .number(Double(try date(0).ymd.day))
-        case "weekday": return .number(Double(try date(0).weekday.rawValue))
-        case "format":
-            let v = try arg(0)
-            return .text(args.count > 1 ? Formula.format(v, try arg(1).text) : v.text)
-        case "ucase": return .text(try arg(0).text.uppercased())
-        case "lcase": return .text(try arg(0).text.lowercased())
-        case "trim": return .text(try arg(0).text.trimmingCharacters(in: .whitespaces))
-        case "len": return .number(Double(try arg(0).text.count))
-        case "left":
-            return .text(String(try arg(0).text.prefix(max(0, Int(try arg(1).number)))))
-        case "right":
-            return .text(String(try arg(0).text.suffix(max(0, Int(try arg(1).number)))))
-        case "mid":
-            let s = Array(try arg(0).text)
-            let start = max(1, Int(try arg(1).number)) - 1
-            let length = args.count > 2 ? max(0, Int(try arg(2).number)) : s.count
-            guard start < s.count else { return .text("") }
-            return .text(String(s[start..<min(s.count, start + length)]))
-        case "instr":
-            let s = try arg(0).text, t = try arg(1).text
-            guard let range = s.range(of: t) else { return .number(0) }
-            return .number(Double(s.distance(from: s.startIndex, to: range.lowerBound) + 1))
-        case "cstr", "str": return .text(try arg(0).text)
-        case "cdbl", "val", "cint", "clng":
-            let x = try arg(0).number
-            return .number(name == "cint" || name == "clng" ? x.rounded(.toNearestOrEven) : x)
-        case "abs": return .number(abs(try arg(0).number))
-        case "int": return .number(try arg(0).number.rounded(.down))
-        case "fix": return .number(try arg(0).number.rounded(.towardZero))
-        case "sgn": let x = try arg(0).number; return .number(x > 0 ? 1 : x < 0 ? -1 : 0)
-        case "sqr": return .number(sqrt(max(0, try arg(0).number)))
-        case "round":
-            let places = args.count > 1 ? Int(try arg(1).number) : 0
-            let scale = pow(10, Double(places))
-            return .number((try arg(0).number * scale).rounded(.toNearestOrEven) / scale)
-        case "isnull": return .bool(false)
-        default:
-            throw Failure(description: "function \(name) is not supported")
-        }
-    }
-
-    /// A number as VBA's CStr writes it: no trailing zeros, no exponent for everyday sizes.
-    static func numberText(_ x: Double) -> String {
-        let rounded = (x * 1e9).rounded() / 1e9
-        if rounded == rounded.rounded() && abs(rounded) < 1e15 { return String(Int64(rounded)) }
-        var text = String(format: "%.9f", rounded)
-        while text.hasSuffix("0") { text.removeLast() }
-        if text.hasSuffix(".") { text.removeLast() }
-        return text
-    }
-
-    /// Format() with a numeric pattern such as "0", "0.0", "#,##0.00" or "0%".
-    static func format(_ v: Value, _ pattern: String) -> String {
-        if case .date(let d) = v {
-            let (y, m, day) = d.ymd
-            return String(format: "%02d/%02d/%04d", day, m, y)
-        }
-        var number = v.number
-        let percent = pattern.hasSuffix("%")
-        if percent { number *= 100 }
-        let core = percent ? String(pattern.dropLast()) : pattern
-        let decimals = core.split(separator: ".", maxSplits: 1).dropFirst().first.map { $0.filter { $0 == "0" || $0 == "#" }.count } ?? 0
-        var text = String(format: "%.\(decimals)f", number)
-        if core.contains(",") {
-            let parts = text.split(separator: ".", maxSplits: 1)
-            var whole = String(parts[0])
-            let negative = whole.hasPrefix("-")
-            if negative { whole.removeFirst() }
-            var grouped = ""
-            for (i, ch) in whole.reversed().enumerated() {
-                if i > 0 && i % 3 == 0 { grouped.append(",") }
-                grouped.append(ch)
-            }
-            text = (negative ? "-" : "") + String(grouped.reversed()) + (parts.count > 1 ? "." + parts[1] : "")
-        }
-        return text + (percent ? "%" : "")
-    }
-
-    // MARK: Parsing
-
-    enum Token: Equatable {
-        case number(Double), text(String), field(String), name(String), symbol(String)
-    }
-
-    static func tokenize(_ s: String) throws -> [Token] {
-        let chars = Array(s)
-        var out: [Token] = []
-        var i = 0
-        while i < chars.count {
-            let ch = chars[i]
-            if ch.isWhitespace { i += 1; continue }
-            if ch == "\"" {
-                var text = ""
-                i += 1
-                while i < chars.count {
-                    if chars[i] == "\"" {
-                        if i + 1 < chars.count && chars[i + 1] == "\"" { text.append("\""); i += 2; continue }
-                        break
-                    }
-                    text.append(chars[i]); i += 1
-                }
-                guard i < chars.count else { throw Failure(description: "a string is not closed") }
-                i += 1
-                out.append(.text(text))
-            } else if ch == "[" {
-                var name = ""
-                i += 1
-                while i < chars.count && chars[i] != "]" { name.append(chars[i]); i += 1 }
-                guard i < chars.count else { throw Failure(description: "a field name is not closed") }
-                i += 1
-                out.append(.field(name.trimmingCharacters(in: .whitespaces)))
-            } else if ch.isNumber || (ch == "." && i + 1 < chars.count && chars[i + 1].isNumber) {
-                var text = ""
-                while i < chars.count && (chars[i].isNumber || chars[i] == ".") { text.append(chars[i]); i += 1 }
-                out.append(.number(Double(text) ?? 0))
-            } else if ch.isLetter || ch == "_" {
-                var text = ""
-                while i < chars.count && (chars[i].isLetter || chars[i].isNumber || chars[i] == "_") { text.append(chars[i]); i += 1 }
-                out.append(.name(text))
-            } else {
-                let two = i + 1 < chars.count ? String([ch, chars[i + 1]]) : ""
-                if ["<=", ">=", "<>"].contains(two) {
-                    out.append(.symbol(two)); i += 2
-                } else if "+-*/\\^&=<>(),;".contains(ch) {
-                    // Some locales separate arguments with ";" (the manifest's descriptions do).
-                    out.append(.symbol(ch == ";" ? "," : String(ch))); i += 1
-                } else {
-                    throw Failure(description: "unexpected character \(ch)")
-                }
-            }
-        }
-        return out
-    }
-
-    struct Parser {
-        var tokens: [Token]
-        var index = 0
-
-        var atEnd: Bool { index >= tokens.count }
-        func peek() -> Token? { index < tokens.count ? tokens[index] : nil }
-
-        mutating func take(_ symbol: String) -> Bool {
-            if peek() == .symbol(symbol) { index += 1; return true }
-            return false
-        }
-
-        mutating func takeWord(_ word: String) -> Bool {
-            if case .name(let n)? = peek(), n.lowercased() == word { index += 1; return true }
-            return false
-        }
-
-        mutating func parseExpression() throws -> Expression { try parseOr() }
-
-        mutating func parseOr() throws -> Expression {
-            var left = try parseAnd()
-            while takeWord("or") { left = .binary("or", left, try parseAnd()) }
-            return left
-        }
-
-        mutating func parseAnd() throws -> Expression {
-            var left = try parseNot()
-            while takeWord("and") { left = .binary("and", left, try parseNot()) }
-            return left
-        }
-
-        mutating func parseNot() throws -> Expression {
-            if takeWord("not") { return .unary("not", try parseNot()) }
-            return try parseComparison()
-        }
-
-        mutating func parseComparison() throws -> Expression {
-            var left = try parseConcat()
-            while true {
-                guard case .symbol(let s)? = peek(), ["=", "<>", "<", ">", "<=", ">="].contains(s) else { break }
-                index += 1
-                left = .binary(s, left, try parseConcat())
-            }
-            return left
-        }
-
-        mutating func parseConcat() throws -> Expression {
-            var left = try parseAdd()
-            while take("&") { left = .binary("&", left, try parseAdd()) }
-            return left
-        }
-
-        mutating func parseAdd() throws -> Expression {
-            var left = try parseMod()
-            while true {
-                if take("+") { left = .binary("+", left, try parseMod()) }
-                else if take("-") { left = .binary("-", left, try parseMod()) }
-                else { break }
-            }
-            return left
-        }
-
-        mutating func parseMod() throws -> Expression {
-            var left = try parseIntDiv()
-            while takeWord("mod") { left = .binary("mod", left, try parseIntDiv()) }
-            return left
-        }
-
-        mutating func parseIntDiv() throws -> Expression {
-            var left = try parseMul()
-            while take("\\") { left = .binary("\\", left, try parseMul()) }
-            return left
-        }
-
-        mutating func parseMul() throws -> Expression {
-            var left = try parseUnary()
-            while true {
-                if take("*") { left = .binary("*", left, try parseUnary()) }
-                else if take("/") { left = .binary("/", left, try parseUnary()) }
-                else { break }
-            }
-            return left
-        }
-
-        mutating func parseUnary() throws -> Expression {
-            if take("-") { return .unary("-", try parseUnary()) }
-            if take("+") { return try parseUnary() }
-            return try parsePower()
-        }
-
-        mutating func parsePower() throws -> Expression {
-            let base = try parsePrimary()
-            if take("^") { return .binary("^", base, try parseUnary()) }
-            return base
-        }
-
-        mutating func parsePrimary() throws -> Expression {
-            guard let token = peek() else { throw Failure(description: "the formula ends too soon") }
-            index += 1
-            switch token {
-            case .number(let x): return .literal(.number(x))
-            case .text(let s): return .literal(.text(s))
-            case .field(let name): return .field(name)
-            case .symbol("("):
-                let inner = try parseExpression()
-                guard take(")") else { throw Failure(description: "a ( is not closed") }
-                return inner
-            case .name(let n):
-                switch n.lowercased() {
-                case "true": return .literal(.bool(true))
-                case "false": return .literal(.bool(false))
-                default: break
-                }
-                guard take("(") else { throw Failure(description: "\(n) is not a function call") }
-                var args: [Expression] = []
-                if !take(")") {
-                    repeat { args.append(try parseExpression()) } while take(",")
-                    guard take(")") else { throw Failure(description: "\(n)( is not closed") }
-                }
-                return .call(n, args)
-            default:
-                throw Failure(description: "unexpected \(token)")
-            }
-        }
+        static let comparisons = 7
+        static let named = Dictionary(uniqueKeysWithValues: allCases.map { ($0.rawValue, $0) })
     }
 }
 
-/// Fills in every formula custom field after scheduling (SPEC 5.12).
-enum FormulaCalculator {
-    static func apply(to project: inout Project) {
-        let formulas = project.customFields.filter { ($0.formula ?? "").isEmpty == false }
-        guard !formulas.isEmpty else { return }
-        let calendar = ClockFactory(project: project).calendar(nil)
-        var warned = Set<Int>()
-        for index in project.tasks.indices {
-            let task = project.tasks[index]
-            for field in formulas {
-                // Project leaves summary rows out unless told to use the formula there.
-                if task.isSummary {
-                    project.tasks[index].customValues[field.fieldID] = nil
-                    continue
-                }
-                do {
-                    let value = try Formula.evaluate(field.formula ?? "", task: task, in: project, calendar: calendar)
-                    project.tasks[index].customValues[field.fieldID] = stored(value, kind: field.kind)
-                } catch {
-                    if !warned.contains(field.fieldID) {
-                        warned.insert(field.fieldID)
-                        project.scheduleWarnings.append(PlanWarning(
-                            "The formula in \(field.alias.isEmpty ? field.name : field.alias) can't be calculated: \(error). Its values were left as they were."))
+// MARK: - Reading
+
+extension Formula {
+    /// Makes parts of a formula's text.
+    struct Reader {
+        enum Token: Equatable {
+            case number(Double), text(String), date(String), field(String), word(String), sign(String)
+        }
+
+        /// How deep the parts of a formula may stand in one another, which is twice to four times for each bracket. It keeps a formula
+        /// made to do harm from using up the stack.
+        private static let deepest = 400
+
+        let tokens: [Token]
+        let owner: FieldOwner
+        let aliases: [Int: String]
+        var fields: Set<Int> = []
+        private var index = 0, depth = 0
+
+        init(tokens: [Token], owner: FieldOwner, aliases: [Int: String]) {
+            self.tokens = tokens
+            self.owner = owner
+            self.aliases = aliases
+        }
+
+        /// Where a comma is the decimal separator, a semicolon stands between arguments: `Round(1,25;1)`.
+        static func tokens(of text: String, hasDecimalCommas: Bool = false) throws -> [Token] {
+            let letters = Array(text)
+            var out: [Token] = [], at = 0
+            func isPoint(_ letter: Character) -> Bool { letter == "." || hasDecimalCommas && letter == "," }
+            /// What stands from here to the next `end`.
+            func upTo(_ end: Character, _ what: String) throws -> String {
+                guard let last = letters[(at + 1)...].firstIndex(of: end) else { throw Failure(description: "\(what) isn't closed") }
+                defer { at = last + 1 }
+                return String(letters[(at + 1)..<last])
+            }
+            while at < letters.count {
+                let letter = letters[at], next = at + 1 < letters.count ? letters[at + 1] : " "
+                if letter.isWhitespace {
+                    at += 1
+                } else if letter == "\"" {
+                    var content = try upTo("\"", "a text")
+                    // Two quotation marks inside a text stand for one.
+                    while at < letters.count, letters[at] == "\"" { content += "\"" + (try upTo("\"", "a text")) }
+                    out.append(.text(content))
+                } else if letter == "[" {
+                    out.append(.field(try upTo("]", "a field's name").trimmingCharacters(in: .whitespaces)))
+                } else if letter == "#" {
+                    out.append(.date(try upTo("#", "a date")))
+                } else if isDigit(letter) || letter == "." && isDigit(next) {
+                    let start = at
+                    while at < letters.count, isDigit(letters[at]) || isPoint(letters[at]) { at += 1 }
+                    if at < letters.count, letters[at] == "e" || letters[at] == "E" {
+                        var end = at + 1
+                        if end < letters.count, letters[end] == "+" || letters[end] == "-" { end += 1 }
+                        if end < letters.count, isDigit(letters[end]) {
+                            while end < letters.count, isDigit(letters[end]) { end += 1 }
+                            at = end
+                        }
                     }
+                    let digits = String(letters[start..<at])
+                    guard let number = Double(digits.replacingOccurrences(of: ",", with: ".")), number.isFinite else { throw Failure(description: "\(digits) isn't a number") }
+                    out.append(.number(number))
+                } else if letter.isLetter || letter == "_" {
+                    let start = at
+                    while at < letters.count, letters[at].isLetter || letters[at].isNumber || letters[at] == "_" { at += 1 }
+                    let word = String(letters[start..<at])
+                    // Visual Basic's functions that give a text may have a dollar sign after their name.
+                    if at < letters.count, letters[at] == "$" { at += 1 }
+                    out.append(.word(word))
+                } else if ["<=", ">=", "<>"].contains(String([letter, next])) {
+                    out.append(.sign(String([letter, next])))
+                    at += 2
+                } else if letter == ";", !hasDecimalCommas {
+                    return try tokens(of: text, hasDecimalCommas: true)
+                } else if "+-*/\\^&=<>(),;".contains(letter) {
+                    out.append(.sign(letter == ";" ? "," : String(letter)))
+                    at += 1
+                } else { throw Failure(description: "\(letter) means nothing here") }
+            }
+            return out
+        }
+
+        private static func isDigit(_ letter: Character) -> Bool { letter >= "0" && letter <= "9" }
+
+        mutating func whole() throws -> Part {
+            guard !tokens.isEmpty else { throw Failure(description: "it is empty") }
+            let part = try expression()
+            guard index == tokens.count else { throw Failure(description: "\(name(of: tokens[index])) can't stand where it does") }
+            return part
+        }
+
+        private mutating func take(_ sign: String) -> Bool {
+            guard index < tokens.count, tokens[index] == .sign(sign) else { return false }
+            index += 1
+            return true
+        }
+
+        private var operation: Operation? {
+            guard index < tokens.count else { return nil }
+            switch tokens[index] {
+            case .sign(let sign): return Operation.named[sign]
+            case .word(let word): return Operation.named[word.lowercased()]
+            default: return nil
+            }
+        }
+
+        private mutating func goDeeper() throws {
+            depth += 1
+            guard depth <= Reader.deepest else { throw Failure(description: "too much of it stands inside brackets") }
+        }
+
+        /// An expression whose operations all bind closer than `rank`.
+        private mutating func expression(above rank: Int = 0) throws -> Part {
+            try goDeeper()
+            defer { depth -= 1 }
+            var first = try operand(), steps: [Step] = []
+            while let operation, operation.rank > rank {
+                index += 1
+                let part = try expression(above: operation.rank)
+                if let last = steps.last, last.operation.rank != operation.rank {
+                    first = .chain(first, steps)
+                    steps = []
                 }
+                steps.append(Step(operation: operation, part: part))
+            }
+            return steps.isEmpty ? first : .chain(first, steps)
+        }
+
+        private mutating func operand() throws -> Part {
+            try goDeeper()
+            defer { depth -= 1 }
+            guard index < tokens.count else { throw Failure(description: "something is missing at its end") }
+            let token = tokens[index]
+            index += 1
+            switch token {
+            case .number(let number): return .value(.number(number))
+            case .text(let text): return .value(.text(text))
+            case .date(let text):
+                // As saved, a date has its month first, wherever the plan was made.
+                guard let date = Region.monthFirst.date(in: text, today: nil) else { throw Failure(description: "#\(text)# isn't a date") }
+                return .value(.date(date.days))
+            case .field(let name): return try field(name)
+            case .sign("-"):
+                let part = try operand()
+                if case .value(.number(let number)) = part { return .value(.number(-number)) }
+                return .negative(part)
+            case .sign("+"): return try operand()
+            case .sign("("):
+                let part = try expression()
+                guard take(")") else { throw Failure(description: "a bracket isn't closed") }
+                return part
+            case .word(let word) where word.lowercased() == "not": return .not(try expression(above: Operation.comparisons - 1))
+            case .word(let word): return try function(word)
+            case .sign: throw Failure(description: "\(name(of: token)) can't stand where it does")
+            }
+        }
+
+        private mutating func field(_ name: String) throws -> Part {
+            guard let number = Formula.fieldNumber(name) ?? FieldNames.number(name, of: owner, aliases: aliases) else {
+                throw Failure(description: "there is no field [\(name)]")
+            }
+            fields.insert(number)
+            return .field(number)
+        }
+
+        private mutating func function(_ word: String) throws -> Part {
+            let key = word.lowercased()
+            guard index < tokens.count, tokens[index] == .sign("(") else {
+                if let value = Formula.constants[key] { return .value(value) }
+                if let function = Function(rawValue: key), function.arguments.lowerBound == 0 { return .call(function, []) }
+                throw Failure(description: Function(rawValue: key) == nil ? "\(word) means nothing" : "\(word) needs brackets")
+            }
+            guard let function = Function(rawValue: key) else { throw Failure(description: "PlanEngine has no function \(word)") }
+            index += 1
+            var arguments: [Part] = []
+            if !take(")") {
+                repeat { arguments.append(try expression()) } while take(",")
+                guard take(")") else { throw Failure(description: "the bracket after \(word) isn't closed") }
+            }
+            guard function.arguments.contains(arguments.count), function != .switch || arguments.count % 2 == 0 else {
+                throw Failure(description: "\(word) can't have \(arguments.count) argument\(arguments.count == 1 ? "" : "s")")
+            }
+            return .call(function, arguments)
+        }
+
+        private func name(of token: Token) -> String {
+            switch token {
+            case .number(let number): return Formula.text(number, .dayFirst)
+            case .text(let text): return "\"\(text)\""
+            case .date(let text): return "#\(text)#"
+            case .field(let name): return "[\(name)]"
+            case .word(let word), .sign(let word): return word
             }
         }
     }
 
-    /// The value as Project saves it; a zero, empty or false value is left out, as
-    /// Project leaves it out (F-001: no Number1 for a value of 0).
-    static func stored(_ value: Formula.Value, kind: CustomFieldKind) -> CustomValue? {
-        switch kind {
-        case .number:
-            let x = value.number
-            return abs(x) < 1e-12 ? nil : CustomValue(Formula.numberText(x))
-        case .cost:
-            let cents = (value.number * 100).rounded()
-            return cents == 0 ? nil : CustomValue(Formula.numberText(cents))
-        case .flag:
-            return value.bool ? CustomValue("1") : nil
-        case .duration:
-            let minutes = Int(rounding: value.number)
-            return minutes == 0 ? nil : CustomValue(XSDDuration.text(minutes: minutes), durationFormat: 21)
-        case .date, .start, .finish:
-            if case .date(let d) = value { return CustomValue(d.iso8601) }
-            return nil
-        case .text, .outlineCode:
-            let text = value.text
-            return text.isEmpty ? nil : CustomValue(text)
+    /// Words that stand for a value: Visual Basic's own, and the constants of Project that its page on these functions names.
+    static let constants: [String: Value] = {
+        var out: [String: Value] = [:]
+        for (words, value) in [(["true", "yes", "on"], -1.0), (["false", "no", "off"], 0)] { for word in words { out[word] = .number(value) } }
+        let dates = ["mm_dd_yy_hh_mmam", "mm_dd_yy", "mmmm_dd_yyyy_hh_mmam", "mmmm_dd_yyyy", "mmm_dd_hh_mmam", "mmm_dd_yyy", "mmmm_dd", "mmm_dd", "ddd_mm_dd_yy_hh_mmam",
+                     "ddd_mm_dd_yy", "ddd_mmm_dd_yyy", "ddd_hh_mmam", "mm_dd", "dd", "hh_mmam", "ddd_mmm_dd", "ddd_mm_dd", "ddd_dd", "www_dd", "www_dd_yy_hh_mmam", "mm_dd_yyyy"]
+        for (number, name) in dates.enumerated() { out["pjdate_" + name] = .number(Double(number)) }
+        out["pjdatedefault"] = .number(255)
+        for (index, unit) in ["minutes", "hours", "days", "weeks", "months"].enumerated() {
+            for (kind, first) in [("", 3), ("elapsed", 4)] {
+                out["pj" + kind + unit] = .number(Double(first + 2 * index))
+                out["pj" + kind + unit + "estimated"] = .number(Double(first + 2 * index + 32))
+            }
+        }
+        return out
+    }()
+}
+
+// MARK: - Working it out
+
+extension Formula {
+    /// One row's working out.
+    struct Working {
+        let at: Surroundings
+
+        func value(of part: Part) throws -> Value {
+            switch part {
+            case .value(let value): return value
+            case .field(let number):
+                guard let value = try at.field(number) else { throw Failure(description: "PlanEngine doesn't know the value of [\(FieldNames.name(number) ?? String(number))]") }
+                return value
+            case .negative(let part):
+                let value = try value(of: part)
+                return value == .nothing ? value : .number(-(try number(value)))
+            case .not(let part):
+                let value = try value(of: part)
+                return value == .nothing ? value : .truth(!isTrue(value))
+            case .chain(let first, let steps):
+                var value = try value(of: first), isWritten = first.isWrittenNumber
+                for step in steps {
+                    value = try result(step.operation, value, step.part, isWritten: isWritten)
+                    isWritten = false
+                }
+                return value
+            case .call(let function, let arguments): return try call(function, arguments)
+            }
+        }
+
+        /// `isWritten`: the left side is a number that stands in the formula.
+        private func result(_ operation: Operation, _ left: Value, _ part: Part, isWritten: Bool) throws -> Value {
+            // What follows False And, or True Or, isn't looked at.
+            if operation == .and, left != .nothing, !isTrue(left) { return .truth(false) }
+            if operation == .or, isTrue(left) { return .truth(true) }
+            let right = try value(of: part)
+            if left == .nothing || right == .nothing { return try result(operation, withNothing: left, right) }
+            if operation.rank == Operation.comparisons, isWritten && right.isText || part.isWrittenNumber && left.isText { throw NoValue() }
+            switch operation {
+            case .and, .or: return .truth(isTrue(right))
+            case .either: return .truth(isTrue(left) != isTrue(right))
+            case .equivalent: return .truth(isTrue(left) == isTrue(right))
+            case .implies: return .truth(!isTrue(left) || isTrue(right))
+            case .equal: return .truth(try order(left, right) == 0)
+            case .different: return .truth(try order(left, right) != 0)
+            case .less: return .truth(try order(left, right) < 0)
+            case .more: return .truth(try order(left, right) > 0)
+            case .atMost: return .truth(try order(left, right) <= 0)
+            case .atLeast: return .truth(try order(left, right) >= 0)
+            case .join: return .text(try limited(try text(left) + text(right)))
+            case .plus:
+                if case .text(let first) = left, case .text(let second) = right { return .text(try limited(first + second)) }
+                return try sum(try number(left) + number(right), isDate: left.isAnyDate || right.isAnyDate, left, right)
+            case .minus: return try sum(try number(left) - number(right), isDate: left.isAnyDate && !right.isAnyDate, left, right)
+            case .times: return .number(try finite(try number(left) * number(right)))
+            case .share: return .number(try finite(try number(left) / number(right)))
+            case .power: return .number(try finite(pow(try number(left), try number(right))))
+            case .wholeShare, .remainder:
+                // Both sides are whole numbers first, and a half goes to the even one.
+                let whole = try number(left).rounded(.toNearestOrEven), by = try number(right).rounded(.toNearestOrEven)
+                return .number(try finite(operation == .remainder ? whole.truncatingRemainder(dividingBy: by) : (whole / by).rounded(.towardZero)))
+            }
+        }
+
+        /// With nothing on one side the result is nothing, unless the other side decides by itself. & takes nothing for an empty text.
+        private func result(_ operation: Operation, withNothing left: Value, _ right: Value) throws -> Value {
+            let other = left == .nothing ? right : left
+            guard other != .nothing else { return .nothing }
+            switch operation {
+            case .join: return .text(try text(other))
+            case .and where !isTrue(other): return .truth(false)
+            case .or where isTrue(other): return .truth(true)
+            case .implies where isTrue(other) == (left == .nothing): return .truth(true)
+            default: return .nothing
+            }
+        }
+
+        /// Less than 0, 0 or more than 0. With a text on one side both are compared as texts, by their characters' codes; everything else as numbers.
+        private func order(_ left: Value, _ right: Value) throws -> Int {
+            if left.isText || right.isText {
+                /// Yes and no are -1 and 0 here, although & joins them as True and False.
+                func side(_ value: Value) throws -> String { if case .yes(let isYes) = value { isYes ? "-1" : "0" } else { try text(value) } }
+                return Formula.order(try side(left), try side(right))
+            }
+            let first = try number(left), second = try number(right)
+            // Project counts with decimal numbers: 1.1 + 2.2 is 3.3.
+            if abs(first - second) <= max(abs(first), abs(second)) * 1e-14 { return 0 }
+            return first < second ? -1 : 1
+        }
+
+        // MARK: One kind of value from another
+
+        func number(_ value: Value) throws -> Double {
+            switch value {
+            case .number(let number), .date(let number): return number
+            case .yes(let isYes): return isYes ? -1 : 0
+            case .text(let text):
+                guard let number = at.region.amount(in: text) else { throw NoValue() }
+                return number
+            case .nothing: throw NoValue()
+            }
+        }
+
+        /// Whether a condition is met: by a number that isn't 0 once it is a whole one, and by any text but a number that is 0.
+        func isTrue(_ value: Value) -> Bool {
+            switch value {
+            case .number(let number), .date(let number): return number.rounded(.toNearestOrEven) != 0
+            case .yes(let isYes): return isYes
+            case .text(let text): return at.region.amount(in: text) != 0
+            case .nothing: return false
+            }
+        }
+
+        /// As & joins it to a text.
+        func text(_ value: Value) throws -> String {
+            switch value {
+            case .number(let number): return Formula.text(number, at.region)
+            case .text(let text): return text
+            case .yes(let isYes): return isYes ? "True" : "False"
+            case .date(let date): return at.region.text(ofDate: try known(date))
+            case .nothing: throw NoValue()
+            }
+        }
+
+        /// A date, from a number of days or a text too.
+        func date(_ value: Value) throws -> Double {
+            switch value {
+            case .number(let number), .date(let number): return Formula.seconds(try known(number))
+            case .text(let text):
+                guard let read = at.region.date(in: text, today: at.now) else { throw NoValue() }
+                return read.days
+            case .yes, .nothing: throw NoValue()
+            }
+        }
+
+        /// A date from the year 100 to 9999, which are Visual Basic's. NA is none.
+        func known(_ date: Double) throws -> Double {
+            guard date > -657_435, date < 2_958_466 else { throw NoValue() }
+            return date
+        }
+
+        func finite(_ number: Double) throws -> Double {
+            guard number.isFinite else { throw NoValue() }
+            return number
+        }
+
+        /// A sum of dates and numbers. One with NA in it is a number.
+        private func sum(_ sum: Double, isDate: Bool, _ left: Value, _ right: Value) throws -> Value {
+            isDate && left != .noDate && right != .noDate ? .date(Formula.seconds(try finite(sum))) : .number(try finite(sum))
+        }
+
+        /// Keeps texts from growing without end.
+        func limited(_ text: String) throws -> String {
+            guard text.utf8.count <= Formula.longestText else { throw NoValue() }
+            return text
         }
     }
+
+    /// The same date to the second, so that dates reached in different ways are equal.
+    static func seconds(_ date: Double) -> Double { (date * 86_400).rounded() / 86_400 }
+
+    /// Two texts by their characters' codes: less than 0, 0 or more than 0.
+    static func order(_ first: String, _ second: String) -> Int {
+        first.utf16.elementsEqual(second.utf16) ? 0 : first.utf16.lexicographicallyPrecedes(second.utf16) ? -1 : 1
+    }
+}
+
+extension Formula.Value {
+    /// What a comparison gives.
+    static func truth(_ isTrue: Bool) -> Formula.Value { .number(isTrue ? -1 : 0) }
+
+    var isText: Bool { if case .text = self { true } else { false } }
+    /// A date, or NA.
+    var isAnyDate: Bool { if case .date = self { true } else { false } }
+
+    /// The date to the minute, unless it is NA, a time without a day or no date at all.
+    public var time: WallTime? {
+        guard case .date(let date) = self, date >= 1, date < 2_958_466 else { return nil }
+        return WallTime(minutes: Int((date * 1440 + 1e-6).rounded(.down)) - Formula.firstDay * 1440)
+    }
+
+    /// Whether it is a date that Project's calendar has.
+    var isProjectDate: Bool { time.map { Region.projectDates.contains($0.dayIndex) } ?? false }
 }

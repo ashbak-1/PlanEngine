@@ -39,10 +39,14 @@ public struct EarnedValue: Hashable, Sendable {
     public var cpi: Double { acwp == 0 ? 0 : bcwp / acwp }
     public var svPercent: Double { bcws == 0 ? 0 : sv / bcws * 100 }
     public var cvPercent: Double { bcwp == 0 ? 0 : cv / bcwp * 100 }
-    /// Estimate at completion: ACWP + (BAC − BCWP) / CPI, taking CPI as 1 while it is 0 **[verify]**.
+    /// An assignment's estimate at completion: ACWP + (BAC − BCWP) / CPI, taking CPI as 1 while it is 0.
     public var eac: Double { cpi == 0 ? acwp + (bac - bcwp) : acwp + (bac - bcwp) / cpi }
-    /// Variance at completion.
+    /// An assignment's variance at completion.
     public var vac: Double { bac - eac }
+    /// The estimate at completion of a task or a resource. While its CPI is 0 that is what it costs now, and not its budget.
+    public func eac(costing cost: Double) -> Double { cpi == 0 ? cost : eac }
+    /// The variance at completion of a task or a resource.
+    public func vac(costing cost: Double) -> Double { bac - eac(costing: cost) }
     /// To-complete performance index: (BAC − BCWP) / (BAC − ACWP).
     public var tcpi: Double { bac == acwp ? 0 : (bac - bcwp) / (bac - acwp) }
 
@@ -116,8 +120,7 @@ struct EarnedValueCalculator {
                 continue
             }
             for row in byTask[task.uid] ?? [] {
-                project.assignments[row].earnedValue = assignmentValue(project.assignments[row], of: task,
-                                                                       baseline: number, at: date)
+                project.assignments[row].earnedValue = shown(assignmentValue(project.assignments[row], of: task, baseline: number, at: date), for: project.assignments[row])
             }
             project.tasks[index].earnedValue = taskValue(task, assignments: (byTask[task.uid] ?? []).map { project.assignments[$0] },
                                                          baseline: number, at: date)
@@ -134,7 +137,7 @@ struct EarnedValueCalculator {
             // have cost only for them (T-009: Manager 360, not in Stage's ACWP; PP-11).
             for row in byTask[project.tasks[index].uid] ?? [] {
                 let own = assignmentValue(project.assignments[row], of: project.tasks[index], baseline: number, at: date)
-                project.assignments[row].earnedValue = own
+                project.assignments[row].earnedValue = shown(own, for: project.assignments[row])
                 total.bcws += own.bcws
                 total.bcwp += own.bcwp
             }
@@ -149,6 +152,11 @@ struct EarnedValueCalculator {
         for index in project.resources.indices {
             project.resources[index].earnedValue = byResource[project.resources[index].uid] ?? .zero
         }
+    }
+
+    /// An assignment of a cost resource shows nothing planned, earned or spent, and so neither does the resource. Its task counts them all the same (CONFORMANCE.md 3.31).
+    private func shown(_ value: EarnedValue, for assignment: Assignment) -> EarnedValue {
+        resources[assignment.resourceUID]?.type == .cost ? EarnedValue(bac: value.bac) : value
     }
 
     /// The per-use costs of a task's assignments: charged at the start.

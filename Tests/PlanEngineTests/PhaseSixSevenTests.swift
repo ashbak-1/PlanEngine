@@ -20,6 +20,34 @@ final class PhaseSixSevenTests: XCTestCase {
                        [302, 406, 504])
     }
 
+    /// The dates Project gave series made in its Recurring Task Information dialog, starting on Monday 4 January 2027.
+    func testRecurrenceDatesAreAsInProject() {
+        let calendar = ClockFactory(project: plan { _ in }).calendar(nil)
+        func dates(_ rule: RecurrenceRule, _ end: RecurrenceEnd = .after(occurrences: 3), from day: Int = 4) -> [Int] {
+            RecurringPattern(rule: rule, duration: .days(1), start: WallTime(year: 2027, month: 1, day: day, hour: 8), end: end).days(on: calendar).map {
+                let (year, month, day) = WallTime(day: $0).ymd
+                return (year - 2000) * 10_000 + month * 100 + day
+            }
+        }
+        XCTAssertEqual(dates(.daily(every: 2)), [270104, 270106, 270108])
+        XCTAssertEqual(dates(.workdays(every: 1), .after(occurrences: 6)), [270104, 270105, 270106, 270107, 270108, 270111])
+        XCTAssertEqual(dates(.workdays(every: 3)), [270104, 270107, 270112])
+        XCTAssertEqual(dates(.weekly(every: 2, on: [.tuesday, .thursday]), .after(occurrences: 4)), [270105, 270107, 270119, 270121])
+        XCTAssertEqual(dates(.weekly(every: 1, on: [.saturday, .sunday]), .after(occurrences: 4)), [270109, 270110, 270116, 270117])
+        XCTAssertEqual(dates(.weekly(every: 1, on: [.monday]), .on(WallTime(year: 2027, month: 2, day: 1))), [270104, 270111, 270118, 270125, 270201])
+        XCTAssertEqual(dates(.weekly(every: 1, on: [.monday]), from: 19), [270125, 270201, 270208])
+        XCTAssertEqual(dates(.monthlyDay(every: 1, day: 15)), [270115, 270215, 270315])
+        XCTAssertEqual(dates(.monthlyDay(every: 2, day: 31)), [270131, 270331, 270531])
+        XCTAssertEqual(dates(.monthlyWeekday(every: 1, ordinal: 1, weekday: .monday)), [270104, 270201, 270301])
+        XCTAssertEqual(dates(.monthlyWeekday(every: 3, ordinal: 5, weekday: .friday)), [270129, 270430, 270730])
+        XCTAssertEqual(dates(.yearlyDate(month: 3, day: 10), .after(occurrences: 2)), [270310, 280310])
+        XCTAssertEqual(dates(.yearlyWeekday(ordinal: 2, weekday: .tuesday, month: 6), .after(occurrences: 2)), [270608, 280613])
+        // Not from Project: a day most years don't have, a number of years only yearly tasks need, and no day at all.
+        XCTAssertEqual(dates(.yearlyDate(month: 2, day: 29)), [270228, 280229, 290228])
+        XCTAssertEqual(dates(.yearlyDate(month: 1, day: 4), .after(occurrences: 99)).last, 125 * 10_000 + 104)
+        XCTAssertEqual(dates(.weekly(every: 1, on: [])), [])
+    }
+
     func testRecurringTaskOccurrences() {
         var p = plan { p in p.add("Setup", 2) }
         let uid = p.insertRecurringTask(name: "Standup", duration: PlanDuration(minutes: 60, unit: .hours),
@@ -33,33 +61,15 @@ final class PhaseSixSevenTests: XCTestCase {
         XCTAssertEqual(occurrences.map(\.name), (1...6).map { "Standup \($0)" })
         XCTAssertEqual(occurrences.last?.start, at(18, 8))
         XCTAssertEqual(summary.finish, at(18, 9))
-        // An occurrence on a Sunday moves to Monday.
+        XCTAssertTrue(occurrences.allSatisfy { $0.isRecurring && $0.recurrence == nil })
+        XCTAssertEqual(summary.recurrence, RecurringPattern(rule: .weekly(every: 1, on: [.monday, .wednesday]), duration: PlanDuration(minutes: 60, unit: .hours),
+                                                            start: at(2, 8), end: .after(occurrences: 6)))
+        // An occurrence on a Sunday is scheduled on Monday, and still not to start before Sunday.
         _ = p.insertRecurringTask(name: "Review", duration: PlanDuration(minutes: 240, unit: .hours),
                                   rule: .monthlyDay(every: 1, day: 15), from: at(2, 8), end: .after(occurrences: 1))
-        XCTAssertEqual(p.tasks.first { $0.name == "Review 1" }?.start, at(16, 8))
-    }
-
-    func testFormulas() throws {
-        var alpha = 0
-        let p = plan { p in
-            alpha = p.add("Alpha", 3)
-            p.edit(alpha) { $0.fixedCost = 300; $0.priority = 800 }
-        }
-        let calendar = ClockFactory(project: p).calendar(nil)
-        let task = p.t(alpha)
-        func eval(_ f: String) throws -> Formula.Value { try Formula.evaluate(f, task: task, in: p, calendar: calendar) }
-        XCTAssertEqual(try eval("[Duration]/480"), .number(3))
-        XCTAssertEqual(try eval("[Cost]*1.1").number, 330, accuracy: 1e-9)
-        XCTAssertEqual(try eval(#"IIf([% Complete]=100,"Done",IIf([% Complete]>0,"Started","Not started"))"#), .text("Not started"))
-        XCTAssertEqual(try eval("[Total Slack]<=0"), .bool(true))
-        XCTAssertEqual(try eval("ProjDateAdd([Start],2400)"), .date(at(6, 17)))
-        XCTAssertEqual(try eval("ProjDateDiff([Start],[Finish])/480"), .number(3))
-        XCTAssertEqual(try eval(#"[Name] & " (" & Format([Duration]/480,"0.0") & "d)""#), .text("Alpha (3.0d)"))
-        XCTAssertEqual(try eval(#"DateDiff("d",[Start],[Finish])"#), .number(2))
-        XCTAssertEqual(try eval("Switch([Priority]>=700,3,[Priority]>=500,2,True,1)"), .number(3))
-        XCTAssertEqual(try eval("UCase(Left([Name],3))"), .text("ALP"))
-        XCTAssertEqual(try eval("[MSPJ188744967]/480"), .number(3), "saved formulas name fields by number")
-        XCTAssertEqual(try eval("IIf([Duration]>0;[Cost]/([Duration]/480);0)"), .number(100), "; separates arguments too")
+        let review = p.tasks.first { $0.name == "Review 1" }
+        XCTAssertEqual(review?.start, at(16, 8))
+        XCTAssertEqual(review?.constraint, Constraint(.startNoEarlierThan, date: at(15, 8)))
     }
 
     func testFormulaFieldIsCalculatedAndSaved() throws {

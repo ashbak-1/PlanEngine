@@ -318,8 +318,9 @@ extension RowRules {
         ([TaskField.stop, TaskField.resume], [TaskField.isLeveled, TaskField.isRestLeveled]),
         // Once it has started, only the slack at its finish counts.
         ([TaskField.actualStart], [TaskField.startSlack, TaskField.finishSlack]),
-        // A recurring task's pattern.
-        ([TaskField.recurring], [202, 203, 204, 455]),
+        // A recurring task's series and its pattern.
+        ([TaskField.recurring], Set([TaskField.series, TaskField.recurrence] + TaskField.isSeries)),
+        ([TaskField.hyperlink], [TaskField.hasHyperlink]),
         // An older way to say that its duration is fixed.
         ([TaskField.type], [34]),
         // Whether it was levelled, where it was before that, and in which parts.
@@ -336,7 +337,7 @@ extension RowRules {
 
     static let resources = RowRules(
         places: [ResourceField.uid, ResourceField.id, ResourceField.position],
-        groups: resourceBaselines + resourceRates)
+        groups: resourceBaselines + resourceRates + [([ResourceField.hyperlink], [ResourceField.hasHyperlink])])
 
     private static let resourceRates: [Group] = [
         (ownRates, ownRates),
@@ -360,16 +361,19 @@ extension RowRules {
             (spread, spread.union(amounts)),
             // So much by the day or the week, or all told.
             ([AssignmentField.units], [AssignmentField.rateScale]),
+            link,
         ])
 
     /// Those of a cost resource. Project leaves money at the time its task took when it was assigned, whatever becomes of the task,
     /// and a plan gives it the time its task takes now: all that goes by it is the one or the other.
-    static let money = RowRules(places: assignments.places, derived: assignments.derived, groups: assignmentBaselines + [(spending, spending)])
+    static let money = RowRules(places: assignments.places, derived: assignments.derived, groups: assignmentBaselines + [(spending, spending), link])
 
     private static let spending = timing.union([
         AssignmentField.cost, AssignmentField.actualCost, AssignmentField.remainingCost, AssignmentField.spending, AssignmentField.isTimedCost, AssignmentField.hasAmount,
         AssignmentField.isStarted, AssignmentField.isFinished, AssignmentField.marks,
     ])
+
+    private static let link: Group = ([AssignmentField.hyperlink], [AssignmentField.hasHyperlink])
 
     private static let assignmentBaselines: [Group] = AssignmentField.baselines.enumerated().map { number, fields in
         let own: Set = [fields.start, fields.finish, fields.work, fields.cost]

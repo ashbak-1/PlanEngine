@@ -69,6 +69,12 @@ struct RowBuilder {
         setBit(place, on)
     }
 
+    /// A link, and the flag that says that there is one.
+    mutating func set(_ field: Int, _ link: Hyperlink?, _ flag: Int) {
+        set(field, bytes: link.map(HyperlinkBytes.bytes))
+        set(flag, link != nil)
+    }
+
     /// A value of fixed length the row has.
     func bytes(_ field: Int) -> [UInt8]? {
         guard let place = map[field], let offset = place.offset else { return nil }

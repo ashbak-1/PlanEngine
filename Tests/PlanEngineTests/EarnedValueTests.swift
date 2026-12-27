@@ -42,6 +42,44 @@ final class EarnedValueTests: XCTestCase {
         XCTAssertEqual(p.earnedValue.bcwp, 1600, accuracy: 0.001, "the plan adds up its top-level tasks")
     }
 
+    /// Conformance/formulas, plan 2: until something is performed, a task's estimate is what it costs now, and an assignment's its budget.
+    func testEstimateBeforeAnythingIsPerformed() {
+        var (p, a, pat) = fiveDayTask()
+        var dearer = p.resource(uid: pat)!
+        dearer.standardRate = 110
+        p.updateResource(dearer)
+        p.setStatusDate(at(4, 17))
+        let task = p.t(a), assignment = p.assignments[0]
+        XCTAssertEqual(task.cost, 4400, accuracy: 0.001)
+        XCTAssertEqual(task.earnedValue.eac(costing: task.cost), 4400, accuracy: 0.001)
+        XCTAssertEqual(task.earnedValue.vac(costing: task.cost), -400, accuracy: 0.001)
+        XCTAssertEqual(assignment.earnedValue.eac, 4000, accuracy: 0.001)
+        XCTAssertEqual(assignment.earnedValue.vac, 0, accuracy: 0.001)
+        // From then on both follow the performance so far.
+        p.setPercentComplete(a, 40)
+        let begun = p.t(a)
+        XCTAssertEqual(begun.earnedValue.cpi, 1600.0 / 1760, accuracy: 0.000_1)
+        XCTAssertEqual(begun.earnedValue.eac(costing: begun.cost), 4400, accuracy: 0.001)
+        XCTAssertEqual(begun.earnedValue.eac(costing: 1), begun.earnedValue.eac)
+    }
+
+    /// CONFORMANCE.md 3.31: the task counts what a cost resource was to cost, but the assignment and the resource show nothing.
+    func testACostResourceHasNoEarnedValueOfItsOwn() {
+        var (p, a, pat) = fiveDayTask()
+        let fees = p.addResource(name: "Fees", type: .cost)
+        p.assign(resource: fees, to: a)
+        p.assignments[1].costAmount = 500
+        p.reschedule()
+        p.setBaseline(0)
+        p.setPercentComplete(a, 40)
+        p.setStatusDate(at(4, 17))
+        XCTAssertEqual(p.t(a).earnedValue.bcws, 2700, accuracy: 0.001)
+        XCTAssertEqual(p.t(a).earnedValue.bcwp, 1800, accuracy: 0.001)
+        XCTAssertEqual(p.assignments[1].earnedValue, EarnedValue(bac: 500))
+        XCTAssertEqual(p.resource(uid: fees)!.earnedValue, EarnedValue(bac: 500))
+        XCTAssertEqual(p.resource(uid: pat)!.earnedValue.bcws, 2400, accuracy: 0.001)
+    }
+
     func testStatusDateBeforeAndAfterTheWork() {
         var (p, a, _) = fiveDayTask()
         p.setStatusDate(at(27, 17, month: 2))

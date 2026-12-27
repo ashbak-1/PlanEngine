@@ -29,17 +29,33 @@ public enum MPPWriter {
     /// then only what it says nothing about stays of custom fields.
     ///
     /// `date` is when the file says it was saved. New rows get it, and baselines whose own isn't known.
-    public static func data(_ project: Project, details: MPPDetails = MPPDetails(), over original: Data? = nil, readAs before: Project? = nil, template: Data, savedAt date: Date = Date()) throws -> Data {
+    ///
+    /// The new file takes `password` to open, or none if that is nil or empty; `originalPassword` is the original's.
+    /// As in Project, the document properties, such as the title and the author, and macros can be read without it.
+    /// Throws `passwordTooLong` for one of more than `longestPassword` characters.
+    public static func data(_ project: Project, details: MPPDetails = MPPDetails(), over original: Data? = nil, readAs before: Project? = nil, originalPassword: String? = nil, password: String? = nil,
+                            template: Data, savedAt date: Date = Date()) throws -> Data {
         let blank: MPPFile, now = WallTime(utcDate: date)
         do { blank = try MPPFile([UInt8](template)) } catch { throw MPPError.unusableTemplate }
         guard let original else {
             var writing = try Writing(project, details: details, blank: blank, now: now)
-            return Data(writing.bytes())
+            return try Data(writing.bytes(protection(password)))
         }
-        let file = try MPPFile([UInt8](original))
+        let file = try MPPFile([UInt8](original), password: originalPassword)
         var rehearsal = try Writing(before ?? MPPReader.read(file).project, details: MPPDetails(), blank: blank, original: file, now: now, isRehearsal: true)
         var writing = try Writing(project, details: details, blank: blank, original: file, before: rehearsal.rehearse(), now: now)
-        return Data(writing.bytes())
+        // A table that couldn't be opened can only stay with the key it has.
+        if !file.closed.isEmpty, password != originalPassword { throw MPPError.unknownLayout }
+        return try Data(writing.bytes(file.closed.isEmpty ? protection(password) : file.protection))
+    }
+
+    /// Project can't open a file with a longer one. Counted in UTF-16, where most emoji are two.
+    public static let longestPassword = 31
+
+    private static func protection(_ password: String?) throws -> Protection? {
+        guard let password = password?.precomposedStringWithCanonicalMapping, !password.isEmpty else { return nil }
+        guard password.utf16.count <= longestPassword else { throw MPPError.passwordTooLong }
+        return try Protection(password: password)
     }
 }
 
@@ -83,23 +99,34 @@ private struct Before {
 /// What a plan says of its custom fields.
 private struct FieldPlan {
     let names: [Int: String]
+    /// The formula and the roll-up of each field whose values aren't all typed.
+    let calculations: [Int: FieldCalculation]
     /// The lookup lists of outline codes by field, how many levels each has, and its values' numbers in order.
     let lists: [Int: [UInt8]], levels: [[UInt8]: Int], values: [[UInt8]: [Int]]
-    /// Every field that has a name, a list or a value.
+    /// Every field that has a name, a formula, a list or a value.
     let used: Set<Int>
 
     init(_ project: Project, _ codes: OutlineCodeWriter) {
-        var names: [Int: String] = [:]
-        for field in project.customFields where !field.alias.isEmpty { names[field.fieldID] = field.alias }
+        var names: [Int: String] = [:], calculations: [Int: FieldCalculation] = [:]
+        for field in project.customFields where CustomFieldID.field(field.fieldID) != nil {
+            if !field.alias.isEmpty { names[field.fieldID] = field.alias }
+            calculations[field.fieldID] = FieldCalculation(field, in: project)
+        }
         names.merge(codes.aliases) { first, _ in first }
         self.names = names
+        self.calculations = calculations
         lists = codes.lists
         levels = codes.levels
         values = Dictionary(grouping: codes.values, by: \.entry.list).mapValues { $0.map(\.uid) }
-        var used = Set(names.keys).union(codes.lists.keys)
+        var used = Set(names.keys).union(codes.lists.keys).union(calculations.keys)
         for task in project.tasks { used.formUnion(task.customValues.keys) }
-        for resource in project.resources { used.formUnion(resource.passThrough.elements("ExtendedAttribute").compactMap { $0.int("FieldID") }) }
+        for resource in project.resources { used.formUnion(resource.customValues.keys) }
         self.used = used
+    }
+
+    /// Whether the file needs a definition of a field. Project makes none for a resource's field that only has a name.
+    func defines(_ field: Int) -> Bool {
+        calculations[field] != nil || lists[field] != nil || names[field] != nil && (field < CustomFieldID.resourceBase || CustomFieldID.field(field)?.kind == .outlineCode)
     }
 }
 
@@ -127,13 +154,17 @@ private struct Writing {
     private var places: [(parent: Int, level: Int)] = []
     /// Tasks whose assignments the outline hides: closed ones, and those under one.
     private var hidingTasks: Set<Int> = []
+    /// The number of the series that a recurring task, or an occurrence of one, belongs to.
+    private var series: [Int: Int] = [:]
     /// Tasks whose progress, and how their work is spread, are the plan's again though nothing in some of their rows has changed.
     private var restated: Set<Int> = []
     private var calendars = CalendarPlan()
+    /// Whether the plan uses another resource pool than the file did.
+    private var hasNewPool = false
     private let progress: (assignments: [Int: WorkProgress], unassigned: [Int: WorkProgress])
     private let resumingByDate: Set<Int>
     /// How far each task and summary that has begun has got, and where it goes on.
-    private let reached: [Int: Reached]
+    private let reached: [Int: (stop: WallTime, resume: WallTime)]
     /// The assignments' UIDs by task, and their places in the plan by resource.
     private let finishes: [Int: WallTime]
     /// Where the subtasks of each manually scheduled summary task begin and end, by its UID.
@@ -148,7 +179,7 @@ private struct Writing {
     /// What a row has where a value was chosen from a field's list, by the field and the value.
     private let choices: [Int: [[UInt8]: [UInt8]]]
     /// The work of each task's assignments, and of those under it; 0 is the project's.
-    private let totals: [Int: Amounts]
+    private let totals: [Int: WorkAmounts]
 
     init(_ project: Project, details: MPPDetails, blank: MPPFile, original: MPPFile? = nil, before: Before? = nil, now: WallTime, isRehearsal: Bool = false) throws {
         self.project = project
@@ -169,7 +200,7 @@ private struct Writing {
         finishes = Dictionary(project.tasks.map { ($0.uid, $0.finish) }, uniquingKeysWith: { first, _ in first })
         spans = Writing.manualSummarySpans(project.tasks)
         taskAssignments = Dictionary(grouping: project.assignments, by: \.taskUID).mapValues { $0.map(\.uid) }
-        reached = Writing.reached(project.tasks, taskAssignments, progress)
+        reached = WorkProgress.reached(project.tasks, taskAssignments, progress)
         resourceRows = Dictionary(grouping: project.assignments.indices) { project.assignments[$0].resourceUID }
         loads = project.resourceLoads()
         inactive = Set(project.tasks.filter { !$0.isActive }.map(\.uid))
@@ -179,7 +210,7 @@ private struct Writing {
         fields = FieldPlan(project, outlineCodes)
         isSamePlan = isRehearsal || kept.isSamePlan
         choices = isSamePlan ? kept.choices(fileFields?.lists ?? [:]) : [:]
-        totals = Amounts.byTask(project, progress.assignments)
+        totals = WorkAmounts.byTask(project, progress.assignments)
     }
 
     /// Makes the rows and settings only.
@@ -197,7 +228,7 @@ private struct Writing {
 
     private var title: String { project.title.isEmpty ? project.name : project.title }
 
-    mutating func bytes() -> [UInt8] {
+    mutating func bytes(_ protection: Protection?) throws -> [UInt8] {
         writeCalendars()
         placeTasks()
         writeResources()
@@ -211,6 +242,7 @@ private struct Writing {
         writeViews()
         container.root.classID = MPPFile.classID
         container.set([MPPFile.project, "Props"], settings.bytes())
+        do { try protection?.close(&container, except: file.closed) } catch { throw MPPError.unknownLayout }
         return container.bytes()
     }
 
@@ -364,12 +396,22 @@ private struct Writing {
         for task in project.tasks { taskGUIDs[task.uid] = guids.next(kept.tasks[task.uid], task.passThrough.value("GUID")) }
         taskGUIDs[0] = guids.next(kept.tasks[0], nil)
         if isClosed(0, hasRows: !project.tasks.isEmpty) { hidingTasks.insert(0) }
+        var lastSeries = kept.tasks.values.compactMap { $0.own[TaskField.series]?.u16(0) }.max() ?? 0
         var above: [Int] = [0]
         for task in project.tasks {
             let level = min(max(1, task.outlineLevel), above.count), parent = above[level - 1]
             above = Array(above.prefix(level)) + [task.uid]
             places.append((parent, level))
             if hidingTasks.contains(parent) || isClosed(task.uid, hasRows: task.isSummary || taskAssignments[task.uid] != nil) { hidingTasks.insert(task.uid) }
+            guard task.isRecurring else { continue }
+            if let own = kept.tasks[task.uid]?.own[TaskField.series]?.u16(0) {
+                series[task.uid] = own
+            } else if task.recurrence != nil {
+                lastSeries += 1
+                series[task.uid] = lastSeries
+            } else {
+                series[task.uid] = series[parent]
+            }
         }
     }
 
@@ -417,37 +459,6 @@ private struct Writing {
             for deeper in (level + 1)..<under.count { under[deeper] = nil }
             if task.isSummary, task.isManual, let span { out[task.uid] = span }
             under[level] = join(under[level], join((task.start, task.finish), task.isSummary ? span : nil))
-        }
-        return out
-    }
-
-    private typealias Reached = (stop: WallTime, resume: WallTime)
-
-    /// A task has got as far as the one on it who has done least, and a summary as far as the subtask that is behind the others.
-    private static func reached(_ tasks: [PlanTask], _ rows: [Int: [Int]], _ progress: (assignments: [Int: WorkProgress], unassigned: [Int: WorkProgress])) -> [Int: Reached] {
-        guard tasks.contains(where: { $0.percentComplete > 0 || $0.actualStart != nil }) else { return [:] }
-        func first(_ own: Reached?, _ other: Reached?) -> Reached? {
-            guard let own, let other else { return own ?? other }
-            return (min(own.stop, other.stop), min(own.resume, other.resume))
-        }
-        var out: [Int: Reached] = [:]
-        // From the bottom up, as above: what is under each level so far, and whether any of it has begun.
-        var under: [(reached: Reached?, hasBegun: Bool)] = []
-        for task in tasks.reversed() {
-            let level = max(1, task.outlineLevel), hasBegun = task.percentComplete > 0 || task.actualStart != nil || task.actualFinish != nil
-            while under.count <= level + 1 { under.append((nil, false)) }
-            var own: (reached: Reached?, hasBegun: Bool) = ((task.start, task.start), hasBegun)
-            if task.isSummary {
-                own = under[level + 1]
-            } else if task.isFinished {
-                own.reached = (task.finish, task.finish)
-            } else if hasBegun {
-                let each = progress.unassigned[task.uid].map { [$0] } ?? rows[task.uid]?.compactMap { progress.assignments[$0] }.filter { !$0.isAside } ?? []
-                own.reached = each.reduce(nil) { first($0, ($1.stop, $1.resume)) } ?? own.reached
-            }
-            for deeper in (level + 1)..<under.count { under[deeper] = (nil, false) }
-            if own.hasBegun { out[task.uid] = own.reached }
-            under[level] = (first(under[level].reached, own.reached), under[level].hasBegun || own.hasBegun)
         }
         return out
     }
@@ -506,6 +517,7 @@ private struct Writing {
         out.set(TaskField.contact, task.passThrough.elements("Contact").first?.text)
         if !task.notes.isEmpty { out.set(TaskField.notes, bytes: RichText.bytes(task.notes)) }
         out.set(TaskField.hasNotes, !task.notes.isEmpty)
+        out.set(TaskField.hyperlink, task.hyperlink, TaskField.hasHyperlink)
         if task.passThrough.value("IsSubproject") == "1", let name = task.passThrough.value("SubprojectName") {
             out.set(TaskField.subproject, name)
             out.set(TaskField.subprojectReadOnly, task.passThrough.value("IsSubprojectReadOnly") == "1")
@@ -523,6 +535,13 @@ private struct Writing {
         }
         for (field, value) in task.customValues { custom(&out, field, value.value) }
         choose(&out, task.passThrough, base: CustomFieldID.taskBase)
+        if let number = series[task.uid] {
+            out.set(TaskField.series, bytes: .le16(number))
+            if let pattern = task.recurrence {
+                out.set(TaskField.recurrence, bytes: RecurrenceBytes.bytes(pattern, series: number, days: pattern.days(on: clock), finishTime: project.defaultFinishTime))
+                for field in TaskField.isSeries { out.set(field, true) }
+            }
+        }
         return out
     }
 
@@ -566,7 +585,7 @@ private struct Writing {
 
         // Progress.
         out.set(TaskField.percentComplete, percent)
-        let total = totals[task.uid] ?? Amounts(), share = total.work > 0 ? total.worked / total.work : Double(percent) / 100
+        let total = totals[task.uid] ?? WorkAmounts(), share = total.work > 0 ? total.worked / total.work : Double(percent) / 100
         out.set(TaskField.percentWorkComplete, Int(rounding: share * 100))
         out.set(TaskField.actualStart, task.actualStart ?? (percent > 0 ? task.start : nil))
         out.set(TaskField.actualFinish, task.actualFinish ?? (percent >= 100 ? task.finish : nil))
@@ -721,6 +740,7 @@ private struct Writing {
         out.set(ResourceField.email, resource.email)
         if !resource.notes.isEmpty { out.set(ResourceField.notes, bytes: RichText.bytes(resource.notes)) }
         out.set(ResourceField.hasNotes, !resource.notes.isEmpty)
+        out.set(ResourceField.hyperlink, resource.hyperlink, ResourceField.hasHyperlink)
         if type == .material { out.set(ResourceField.materialLabel, resource.materialLabel) }
         out.set(85, bytes: .le32(2))
         out.set(ResourceField.isCost, type == .cost)
@@ -749,7 +769,7 @@ private struct Writing {
         // Its work and cost, added up from its assignments but those of inactive tasks.
         var work = 0.0, worked = 0.0, overtime = 0.0, overtimeWorked = 0.0, cost = 0.0, spent = 0.0
         for index in resourceRows[uid] ?? [] where !inactive.contains(project.assignments[index].taskUID) {
-            let assignment = project.assignments[index], amounts = Amounts(assignment, type, progress.assignments[assignment.uid])
+            let assignment = project.assignments[index], amounts = WorkAmounts(assignment, type, progress.assignments[assignment.uid])
             work += amounts.work
             worked += amounts.worked
             overtime += amounts.overtime
@@ -773,83 +793,13 @@ private struct Writing {
             out.set(fields.work, bytes: .le((item.string("Work").flatMap(XSDDuration.exactMinutes) ?? 0) * 1000))
             out.set(fields.cost, bytes: .le(item.double("Cost") ?? 0))
         }
-        for item in resource.passThrough.elements("ExtendedAttribute") {
-            guard let field = item.int("FieldID"), let value = item.text("Value") else { continue }
-            custom(&out, field, value)
-        }
+        for (field, value) in resource.customValues { custom(&out, field, value.value) }
         choose(&out, resource.passThrough, base: CustomFieldID.resourceBase)
         return out
     }
 
     /// Whether the file has *Resource Usage* closed at a resource, or at the one for nobody, if anything is still under it.
     private func isClosed(resource uid: Int) -> Bool { kept.resources[uid]?.flag(ResourceField.isClosed) == true && (uid == 0 ? !progress.unassigned.isEmpty : resourceRows[uid] != nil) }
-
-    /// The work of assignments in thousandths of a minute, and what their overtime costs in cents.
-    private struct Amounts {
-        var work = 0.0, worked = 0.0, overtime = 0.0, overtimeWorked = 0.0, overtimeCost = 0.0, overtimeSpent = 0.0
-        var isAssigned = false
-
-        init() {}
-
-        init(_ assignment: Assignment, _ type: ResourceType, _ progress: WorkProgress?) {
-            let spread = progress?.spread ?? WorkSpread()
-            func sum(_ value: (WorkSpread.Step) -> Double) -> Double {
-                let done = spread.done.reduce(0) { $0 + value($1) }, all = spread.left.reduce(done) { $0 + value($1) }
-                return all > 0 ? done / all : -1
-            }
-            let byWork = sum(\.work), byTime = sum(\.minutes)
-            let share = byWork >= 0 ? byWork : byTime >= 0 ? byTime : 0
-            // Project gives money a little work of its own on a task that lasts.
-            let minutes = type != .cost ? assignment.exactWork(of: type) : assignment.costAmount > 0 && progress?.span ?? 0 > 0 ? assignment.costAmount * 0.006
-                : (spread.done + spread.left).reduce(0) { $0 + $1.work }
-            work = (minutes * 1000).withoutNoise
-            overtime = type == .cost ? 0 : Double(min(assignment.work, assignment.overtimeWork)) * 1000
-            overtimeWorked = (overtime * share).withoutNoise
-            worked = (work * share).withoutNoise
-            isAssigned = true
-        }
-
-        mutating func price(_ rate: Double) {
-            overtimeCost = overtime / 60_000 * rate * 100
-            overtimeSpent = overtimeWorked / 60_000 * rate * 100
-        }
-
-        mutating func add(_ other: Amounts) {
-            work += other.work
-            worked += other.worked
-            overtime += other.overtime
-            overtimeWorked += other.overtimeWorked
-            overtimeCost += other.overtimeCost
-            overtimeSpent += other.overtimeSpent
-            isAssigned = isAssigned || other.isAssigned
-        }
-
-        /// Added up for every task with those under it; only work resources do work.
-        static func byTask(_ project: Project, _ progress: [Int: WorkProgress]) -> [Int: Amounts] {
-            let resources = Dictionary(project.resources.map { ($0.uid, $0) }, uniquingKeysWith: { first, _ in first })
-            var out: [Int: Amounts] = [:]
-            for assignment in project.assignments {
-                guard let resource = resources[assignment.resourceUID], resource.uid > 0 else { continue }
-                var amounts = Amounts(assignment, resource.type, progress[assignment.uid])
-                if resource.type != .work {
-                    amounts = Amounts()
-                    amounts.isAssigned = true
-                } else if amounts.overtime > 0 {
-                    amounts.price(resource.rateEntries(table: assignment.costRateTable).first?.overtimeRate ?? 0)
-                }
-                out[assignment.taskUID, default: Amounts()].add(amounts)
-            }
-            // From the bottom up, each task's go to the one it is under.
-            var above: [Int] = [0], parents: [(uid: Int, parent: Int)] = []
-            for task in project.tasks {
-                let level = min(max(1, task.outlineLevel), above.count)
-                parents.append((task.uid, above[level - 1]))
-                above = Array(above.prefix(level)) + [task.uid]
-            }
-            for (uid, parent) in parents.reversed() where uid != parent { if let own = out[uid] { out[parent, default: Amounts()].add(own) } }
-            return out
-        }
-    }
 
     // MARK: Assignments
 
@@ -946,22 +896,11 @@ private struct Writing {
         table.add(whole, uid: uid)
     }
 
-    /// Whether a task has begun and nothing on it is done yet, for one who starts then: only that they have begun says when the task did (docs/MPP.md 4.3).
-    private func hasOnlyBegun(_ task: PlanTask, with start: WallTime) -> Bool {
-        guard task.actualStart != nil || task.percentComplete > 0, task.duration.minutes > 0, !task.isSummary else { return false }
-        let all = own(task)
-        return all.allSatisfy(\.spread.done.isEmpty) && start <= max(task.start, all.map(\.stop).min() ?? task.start)
-    }
-
     private func row(_ assignment: Assignment, uid: Int, guid: [UInt8], of task: PlanTask, resource: Resource?, _ progress: WorkProgress?, kept: RecordTable.Row?) -> RowBuilder {
         var out = prototypes.assignment
         let isCost = resource?.type == .cost, isAside = progress?.isAside == true, hasTime = progress?.span ?? 0 > 0
-        let isStarted = progress?.spread.done.isEmpty == false || (task.duration.minutes == 0 && (isAside ? assignment.actualCost > 0 : task.percentComplete > 0))
-            || (resource == nil ? task.actualStart != nil : hasOnlyBegun(task, with: progress?.stop ?? assignment.start))
-        // Someone with nothing to do on a task that lasts is done when it is.
-        let isFinished = isAside ? isStarted && progress?.spread.left.isEmpty == true && (hasTime || assignment.actualCost >= assignment.costAmount)
-            : task.isFinished && (isStarted || (resource != nil && !isCost && assignment.work == 0))
-        var amounts = Amounts(assignment, resource?.type ?? .work, progress)
+        let (isStarted, isFinished) = progress?.state(of: assignment, resource?.type, on: task, own(task)) ?? (false, false)
+        var amounts = WorkAmounts(assignment, resource?.type ?? .work, progress)
         out.set(AssignmentField.uid, uid)
         out.set(AssignmentField.task, task.uid)
         out.set(AssignmentField.resource, resource?.uid ?? -65535)
@@ -993,6 +932,7 @@ private struct Writing {
         let isTyped = isAside && isStarted && assignment.actualCost > 0 && !task.isSummary
         out.set(AssignmentField.marks, bytes: .le32((amounts.overtime > 0 ? 0x04 : 0) | (isTyped ? 0x4000 : 0) | (assignment.levelingDelay > 0 ? 0x20000 : 0)))
         for field in AssignmentField.alwaysOn { out.set(field, kept?.flag(field) ?? true) }
+        out.set(AssignmentField.hyperlink, assignment.hyperlink, AssignmentField.hasHyperlink)
         // One with nobody on it isn't in any view, and says so only by the way.
         out.set(AssignmentField.isShownByTask, resource == nil ? kept?.flag(AssignmentField.isShownByTask) ?? true : !hidingTasks.contains(task.uid))
         out.set(AssignmentField.isShownByResource, resource == nil ? kept?.flag(AssignmentField.isShownByResource) ?? true : !isClosed(resource: resource?.uid ?? 0))
@@ -1158,19 +1098,24 @@ private struct Writing {
         var all = fileFields ?? CustomFieldSettings()
         let was = fileFields != nil && isSamePlan ? before?.fields : nil
         if let was {
-            for field in Set(fields.names.keys).union(was.names.keys).union(fields.lists.keys).union(was.lists.keys).sorted() {
+            for field in fields.used.union(was.used).sorted() {
                 let isRenamed = fields.names[field] != was.names[field], isMoved = fields.lists[field] != was.lists[field]
+                let calculation = fields.calculations[field], isRecalculated = calculation != was.calculations[field]
                 if isRenamed { all[field].name(field, fields.names[field]) }
-                if isMoved || isRenamed && fields.names[field] != nil { all.define(field, list: isMoved ? fields.lists[field] : all[field].lists[field]) }
+                if isRecalculated { all.calculations.set(field, calculation) }
+                if isMoved || (isRenamed || isRecalculated) && fields.defines(field) {
+                    all.define(field, list: isMoved ? fields.lists[field] : calculation?.formula == nil ? all[field].lists[field] : nil)
+                }
             }
         } else {
             // Another plan: nothing the file says of the fields it uses is about them.
             for field in fields.used.sorted() {
                 all[field].name(field, fields.names[field])
                 all.remove(field)
-                if fields.names[field] != nil || fields.lists[field] != nil { all.define(field, list: fields.lists[field]) }
+                if fields.defines(field) { all.define(field, list: fields.lists[field]) }
             }
-            if !all.withFormulas.isDisjoint(with: fields.used) { all.removeFormulas() }
+            all.calculations.remove(fields.used)
+            for (field, calculation) in fields.calculations { all.calculations.set(field, calculation) }
         }
         all.shapes.remove(goneLists)
         for (_, list) in fields.lists.sorted(by: { $0.key < $1.key }) where was?.levels[list] != fields.levels[list] { all.shapes.set(list, levels: fields.levels[list] ?? 1) }
@@ -1184,7 +1129,7 @@ private struct Writing {
         settings.set(CustomFieldSettings.companions, all.companions.bytes())
         settings.set(CustomFieldSettings.shapes, all.shapes.bytes())
         // The blank plan's formulas and indicators don't go into a new file.
-        settings.set(CustomFieldSettings.formulas, all.formulas)
+        settings.set(CustomFieldSettings.calculations, all.calculations.bytes())
     }
 
     // MARK: Project
@@ -1265,10 +1210,11 @@ private struct Writing {
         }
         // Counters that Project 2010 left, which make later versions renumber the tasks.
         settings.remove([ProjectKey.oldCounters])
+        if let pool = details.resourcePool { hasNewPool = ResourceSharing.use(pool, in: &settings) }
         // What the plan hasn't changed is as the file has it, but for when it was saved, what other settings and tables go by, and what is above.
         guard let before else { return }
         let new: Set = [ProjectKey.lastSaved, 0x240_13B1, ProjectKey.calendarName, ProjectKey.calendarGUID, ProjectKey.oldCounters,
-                        CustomFieldSettings.formulas, CustomFieldSettings.companions, CustomFieldSettings.shapes]
+                        CustomFieldSettings.calculations, CustomFieldSettings.companions, CustomFieldSettings.shapes]
         settings = settings.merged(into: file.settings, since: before.settings) { $0 >> 16 != ProjectKey.start >> 16 || new.contains($0) }
     }
 
@@ -1304,11 +1250,14 @@ private struct Writing {
             more.setCustom(details.customProperties, keepsOthers: isSavingOver)
             container.set([moreName], more.bytes())
         }
-        // The blank plan's own file name.
-        if !isSavingOver, let stream = container.stream("Props14") {
+        // The blank plan's own file name, and the pool again.
+        if !isSavingOver || hasNewPool, let stream = container.stream(MPPFile.front) {
             var file = PropertyStream(stream)
-            if file[ProjectKey.fileName] != nil { file.set(ProjectKey.fileName, .text("Project.mpp")) }
-            container.set(["Props14"], file.bytes())
+            if !isSavingOver, file[ProjectKey.fileName] != nil { file.set(ProjectKey.fileName, .text("Project.mpp")) }
+            if hasNewPool {
+                for item in settings.items where ResourceSharing.repeated.contains(item.key) { file.set(item.key, item.data, type: item.type) }
+            }
+            container.set([MPPFile.front], file.bytes())
         }
     }
 

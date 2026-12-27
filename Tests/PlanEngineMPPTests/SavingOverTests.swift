@@ -445,7 +445,7 @@ final class SavingOverTests: XCTestCase {
         }
         var sealed = file
         sealed.container.set(["EncryptedPackage"], [1])
-        XCTAssertThrowsError(try over(sealed, plan())) { XCTAssertEqual($0 as? MPPError, .passwordProtected) }
+        XCTAssertThrowsError(try over(sealed, plan())) { XCTAssertEqual($0 as? MPPError, .unknownProtection) }
     }
 
     /// A plan that takes its people from another one can say it has more rows than it has. The data of those that are gone comes first.

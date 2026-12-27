@@ -1101,6 +1101,117 @@ random ranges, nothing that was over before the range had moved, except what fol
 - A range that ends at midnight (8 of 26 moments right) or within a break. The dialog gives neither in a plan with ordinary hours.
 - Whether a stop that begins at the very end of the range goes when levelling is cleared for it, and what happens to tasks under way and to manually scheduled ones that start in it.
 
+### 3.30 Recurring tasks made in Project's dialog (26 December 2026)
+
+The Y cases (3.14) never gave a result. This time 19 series were made in Project's Recurring Task Information dialog, driven through its accessibility interface, and saved both as `.mpp` and as XML: every so many days, working
+days, weeks and months, by a day of the month and by a weekday, every year by a date and by a weekday, ending after some occurrences or on a date, on weekends, with a calendar of their own, with another duration and with a later
+first day. None of these plans is in the repository.
+
+- All 108 dates are the ones `RecurringPattern.days` gives (`testRecurrenceDatesAreAsInProject` has the rules).
+- **A day off:** Project doesn't ask, and doesn't change the date of the occurrence's constraint. Meetings for Saturday 9 and Sunday 10 January are not to start before those days and both start on Monday 11 January.
+- Project marks the occurrences as recurring too, not only the row above them.
+- The pattern of every series is read from the `.mpp` file, and written with the same values (MPP.md 4.10). In 33 other plans it says when the series was first planned, though the plan was moved since.
+
+Five more series on 27 December:
+
+- **Day 31, or 30, of every month** is the last day of a shorter one: Sunday 31 January, Sunday 28 February, 31 March and 30 April. The dialog refuses 29 February as the day of every year.
+- **Every working day, with a calendar of the series' own** that works all week: Friday 8 to Monday 11 January, the weekend included.
+- Files PlanEngine wrote show their patterns in the dialog as they were meant.
+
+### 3.31 Formulas and roll-ups (27 December 2026)
+
+The F cases (3.7) had one formula each. This time Project was given 1,246 formulas and 41 roll-ups, in 1,287 custom fields of tasks and resources, worked them out in three small plans and saved the values as XML: every operator, every function on
+Microsoft's page but `CDec` (which Project refuses) and others of Visual Basic's, named formats, every kind of field as the result, all eight roll-ups, and the value of nearly every field that a task, a resource and the plan have. The plans have summary tasks, a milestone, progress, a
+baseline, an inactive task, a manually scheduled one with its dates typed as texts, a deadline, overtime, a material, a cost resource, a calendar of a task's own and days off. `Conformance/formulas` has the plans, and `values.tsv` every value.
+
+`FormulaValuesTests` schedules each plan in PlanEngine, works the fields out and compares every row: 1,200 fields and 12,916 values.
+
+| | Values |
+|---|---|
+| The same as in Project | 12,563 |
+| No value in Project because of a number with a point, or too large for 32 bits, in the formula of a text or date field (SPEC 5.12) | 148 |
+| Dates and a duration typed as texts, which PlanEngine doesn't have | 117 |
+| Durations and dates past Project's limits, which it gets wrong | 59 |
+| Whole numbers of more than 15 digits, and the year 100, joined to a text | 20 |
+| `CCur(1)`, which Project shows as money | 8 |
+| The last digit of a sum: -960.000000000001 | 1 |
+
+The other 87 fields ask for the clock or the file's name, use a field or a function PlanEngine doesn't have (SPEC 5.12), are too long for the table, or give a text of two lines, which XML changes.
+
+**Other plans.** 7 of the 28 private plans (3.24) have formulas, 56 in all: every one of their 102,872 values is as Project saved it, with the day the plan was last saved as the current date. So are the 260 values in 5 plans that Microsoft Press published for its books.
+
+**Both ways.** PlanEngine wrote 13 formulas and 7 roll-ups into a new file, over another one and as XML. Project had them all, and worked out the values again as it opened the files. In a field whose formula isn't for summary tasks it left theirs alone.
+
+**Rules this round changed**
+
+- An inactive task's free slack is counted like any other's: 25.5 days where nothing follows it (it was 0 here; SPEC 6.8).
+- While nothing is performed, a task's and a resource's estimate at completion is what they cost now, and only an assignment's is its budget (SPEC 5.9).
+- A task with progress on the way to the midnight before the status date is on schedule (`[Status]` 1).
+- Resources' formulas had been worked out on tasks.
+- An assignment of a cost resource has a BCWS, BCWP and ACWP of 0, and so has the resource, although its task counts them. 12 of them in a plan with a baseline show it, at 0, 50 and 100 % (SPEC 5.9).
+
+**What a field can hold** (SPEC 5.12): Project was given ever longer texts, formulas and numbers, and ever later dates. A text field has room for 255 characters and a formula for 4,094.
+
+**Open:** outline codes in formulas; numbers between 10^35, which a number field holds, and 3.4 × 10^38, which it doesn't; and `And`, `Or` and `Imp` with nothing on one side, which follow Microsoft's description of Visual Basic.
+
+### 3.32 What follows inactive tasks and phases (27 December 2026)
+
+SPEC 6.12 came from the K cases (3.9), where one inactive task at a time stands between active ones. What a lag other than a percentage does beside one, and an inactive phase, was assumed. Eight more plans were made in Project:
+
+- Two with 30 and 47 tasks: lags of every kind onto and out of inactive tasks, two of them in a row, links onto and out of inactive phases and their subtasks, a phase in a phase, and an active phase with an inactive subtask that something follows.
+- Three pairs with 45, 65 and 47 tasks, one of each from the start and one from the finish: inactive phases inside active ones, active phases with nothing active in them, with links, constraints and deadlines, and inactive tasks with each kind of constraint, with deadlines, longer than the plan, and in inactive phases.
+
+| | Tasks with the same early and late dates and slack |
+|---|---|
+| The first two, before | 39 of 77 |
+| The first two, after | 77 of 77 |
+| The other six, before | 130 of 314 |
+| The other six, after | 313 of 314 |
+
+**Rules this round changed** (SPEC 6.12)
+
+- Out of an inactive task no lag counts. A number of days had counted.
+- An inactive phase is a zero-length task to what follows it, like any other inactive one. What followed one had waited for its subtasks.
+- The links of the phases above an inactive task are not its own.
+- An inactive task after another inactive one goes by that one's own dates.
+- Backwards, what follows the subtasks of an inactive phase doesn't hold what comes before the phase.
+- An active phase with nothing active in it is a zero-length task of its own. It had gone by its inactive subtasks.
+- The plan's finish doesn't hold inactive tasks, and in a plan scheduled from its finish they are placed as late as others, also before the plan's start.
+- In a plan scheduled from its finish, a phase that only an inactive task follows stays before that finish. When its subtasks were as late as possible it had moved a hundred years on.
+
+**Counts.** No plan of the answer key and none of the 28 private ones (3.24) has such links, so every number stays as it was: 12,956 unexplained values in the results, 5,733 in the files Project wrote, recalculated, and 1,700 in plans as Project opened them.
+
+**Open:** one free slack. An As Soon As Possible inactive task with an active follower, in a plan scheduled from its finish, has all of its total slack free in Project (20 days in the one such task); PlanEngine says none.
+
+### 3.33 Progress in Project XML (27 December 2026)
+
+PlanEngine's XML of a plan under way lost much of its progress when Project opened it. Ten made-up plans with 123 tasks under way showed it: 71 of these went back to 0 %, and 37 kept their % complete. In seven rounds Project then opened plans written in different ways, with its own XML of the same plans beside them, and saved them again. In the last round it opened all 1,063 results of this repository, as Project had written them and as PlanEngine writes them.
+
+| | Plans | Tasks | As they were, from Project's own XML | From PlanEngine's |
+|---|---|---|---|---|
+| Something has begun | 828 | 23,178 | 22,840 | 22,676 |
+| Nothing has | 235 | 4,120 | 4,062 | 4,060 |
+
+A task is as it was when its start, finish, duration, % complete, stop, resume, actual start and finish, work, cost, actual cost and fixed cost are. Project works a plan out again when it opens one, so its own files don't all come back the same either.
+
+**Rules this round changed** (SPEC 4.7)
+
+- Project takes what assignments have done only if `ProjectExternallyEdited` is 0. Without that it also adds overtime on top of the work, drops levelling delays, and can count a task's cost as a fixed cost once more, in plans in which nothing has begun too.
+- Each assignment has its own progress, and materials have theirs by the day.
+- A task nobody is on needs a row for nobody. Without one a short task that hasn't begun became a day long.
+- The work of the days has to add up exactly, or a finished task ends at 99 %.
+- A rest that goes on at a later date than its links ask for needs `ResumeValid`.
+- In a plan scheduled from its finish, links don't say when the rest of an elapsed task goes on. Two tasks had been given a wait that they don't have.
+
+**Money.** An amount takes a form of its own (SPEC 4.7), found by trying more than forty. PlanEngine had written no work for it, and Project made 80,000 out of 500. Now all 68 amounts on tasks under way come back right, and what is spent of 44 of them. The other 24 are alone on tasks whose first day is done, and all of them counts as spent: no form kept the amount, what is spent and the task's % complete together. Two forms, with a `Stop` and `Resume` of the money's own, made Project crash. Project's own XML keeps less: the amounts on tasks that haven't begun are lost there too, and of 500 spread over five days it keeps the first day's 100.
+
+**Counts.** Files Project wrote, recalculated: 5,733 before, 5,732 now. The wait in which the rest of a task stands begins right after what is done, over days off of the people on it too (H-082 Task 13). The others stay at 12,956 unexplained values in the results and 1,700 in plans as Project opened them.
+
+**Open**
+
+- PlanEngine holds one progress for a task. Where someone's own differs from it (99 of 12,069 people's assignments, 23 of 1,250 materials), they get the task's.
+- A task can have taken the wait of its rest into its duration, and not into the work of its row (31 tasks nobody is on). The plan doesn't say how long that wait is, so all of the duration is written as work, and Project adds the wait to some of them once more.
+
 ## 4. Fields compared and tolerances
 
 | Item | Fields | Tolerance |

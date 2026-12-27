@@ -184,6 +184,7 @@ public struct PlanTask: Identifiable, Hashable, Sendable {
     public var actualStart: WallTime?
     public var actualFinish: WallTime?
     public var notes: String
+    public var hyperlink: Hyperlink?
     public var predecessors: [Dependency]
     /// Baseline number (0 to 10) to baseline.
     public var baselines: [Int: Baseline]
@@ -208,8 +209,10 @@ public struct PlanTask: Identifiable, Hashable, Sendable {
     /// Values in custom fields by Project field number (SPEC 5.12); formula fields
     /// are recalculated with the schedule.
     public var customValues: [Int: CustomValue]
-    /// The summary row of a recurring task (SPEC 7, phase 6).
+    /// The summary row of a recurring task, or one of its occurrences (SPEC 7.6).
     public var isRecurring: Bool
+    /// What a recurring task's occurrences were made from, on its summary row. Project XML has no place for it.
+    public var recurrence: RecurringPattern?
     /// Where the work stops and for how long (SPEC 6.15). Not saved in Project XML
     /// yet: Project keeps splits in timephased data.
     public var splits: [TaskSplit]
@@ -262,6 +265,7 @@ public struct PlanTask: Identifiable, Hashable, Sendable {
         self.actualStart = nil
         self.actualFinish = nil
         self.notes = ""
+        self.hyperlink = nil
         self.predecessors = []
         self.baselines = [:]
         self.isManual = false
@@ -277,6 +281,7 @@ public struct PlanTask: Identifiable, Hashable, Sendable {
         self.splits = []
         self.customValues = [:]
         self.isRecurring = false
+        self.recurrence = nil
         self.passThrough = []
         self.start = start
         self.finish = start
@@ -327,6 +332,7 @@ public struct Resource: Identifiable, Hashable, Sendable {
     /// The resource's own calendar; its tasks are scheduled on it (SPEC 6.6).
     public var calendarUID: Int?
     public var notes: String
+    public var hyperlink: Hyperlink?
     /// Per hour for a work resource, per unit for a material resource (SPEC 4.7).
     public var standardRate: Double
     public var overtimeRate: Double
@@ -340,6 +346,9 @@ public struct Resource: Identifiable, Hashable, Sendable {
     public var rates: [RateEntry]
     /// Units available by date (SPEC 5.11); empty means `maxUnits` throughout.
     public var availability: [AvailabilityPeriod]
+    /// Values in custom fields by Project field number (SPEC 5.12); formula fields
+    /// are recalculated with the schedule.
+    public var customValues: [Int: CustomValue]
     public var passThrough: [PassThrough]
 
     // Calculated (SPEC 5.6, 5.7)
@@ -365,6 +374,7 @@ public struct Resource: Identifiable, Hashable, Sendable {
         self.maxUnits = 1
         self.calendarUID = nil
         self.notes = ""
+        self.hyperlink = nil
         self.standardRate = 0
         self.overtimeRate = 0
         self.costPerUse = 0
@@ -372,6 +382,7 @@ public struct Resource: Identifiable, Hashable, Sendable {
         self.accrual = .prorated
         self.rates = []
         self.availability = []
+        self.customValues = [:]
         self.passThrough = []
         self.cost = 0
         self.work = 0
@@ -598,6 +609,7 @@ public struct Assignment: Identifiable, Hashable, Sendable {
     public var levelingDelay: Int
     /// Baseline number (0 to 10) to the assignment's saved dates, work and cost (SPEC 4.7).
     public var baselines: [Int: Baseline]
+    public var hyperlink: Hyperlink?
     public var passThrough: [PassThrough]
 
     // Calculated
@@ -630,6 +642,7 @@ public struct Assignment: Identifiable, Hashable, Sendable {
         self.delay = 0
         self.levelingDelay = 0
         self.baselines = [:]
+        self.hyperlink = nil
         self.passThrough = []
         self.start = WallTime(minutes: 0)
         self.finish = WallTime(minutes: 0)
@@ -703,6 +716,9 @@ public struct Project: Hashable, Sendable {
     public var scheduleWarnings: [PlanWarning]
     /// Custom field definitions and their formulas (SPEC 5.12).
     public var customFields: [CustomField]
+    /// How formulas read and write dates and numbers. Project takes this from Windows and no file has it, so set it before the plan is
+    /// calculated. The day comes first unless it is set.
+    public var region: Region
 
     public init(name: String = "New Plan", startDate: WallTime) {
         self.name = name
@@ -732,6 +748,7 @@ public struct Project: Hashable, Sendable {
         self.finishDate = startDate
         self.scheduleWarnings = []
         self.customFields = []
+        self.region = .dayFirst
     }
 
     public var unitSizes: UnitSizes {

@@ -5,7 +5,7 @@ import PlanEngine
 import XCTest
 @testable import PlanEngineMPP
 
-/// Names, lists and formulas of custom fields, in new files and in files that are saved over (docs/MPP.md, 4.5 and 5).
+/// Names, lists, formulas and roll-ups of custom fields, in new files and in files that are saved over (docs/MPP.md, 4.5 and 5).
 final class CustomFieldTests: XCTestCase {
     private let text1 = CustomFieldID.tasks(.text)[0], text2 = CustomFieldID.tasks(.text)[1], number1 = CustomFieldID.tasks(.number)[0]
     private let code1 = CustomFieldID.tasks(.outlineCode)[0], personCode = CustomFieldID.resources(.outlineCode)[1]
@@ -40,8 +40,28 @@ final class CustomFieldTests: XCTestCase {
     private func fields(_ data: Data) throws -> CustomFieldSettings { try XCTUnwrap(CustomFieldSettings(MPPFile([UInt8](data)))) }
     private func names(_ block: CustomFieldBlock) -> [Int: String] { Dictionary(uniqueKeysWithValues: block.names.map { ($0.fieldID, $0.alias) }) }
 
-    /// Formulas as a file has them, though nothing that Project could work out.
-    private func formulas(_ ids: [Int]) -> [UInt8] { .joined(.le32(8 + 8 * ids.count + 4), .le32(ids.count), ids.flatMap { [UInt8].le32s($0, 8 + 8 * ids.count) }, .le32(0x1234_5678)) }
+    /// The setting with formulas, roll-ups and indicators, made by hand: each field's flags, its formula and the criteria of its indicators for tasks,
+    /// for summary tasks and for the project.
+    private func calculations(_ fields: [(field: Int, flags: Int, formula: String?, criteria: [[UInt8]])]) -> [UInt8] {
+        var index: [UInt8] = [], entries: [UInt8] = []
+        for (field, flags, formula, criteria) in fields {
+            // Project fills up the formula to eight bytes with whatever was there.
+            var text = formula.map { [UInt8].text($0) } ?? []
+            while text.count % 8 != 0 { text.append(0xCD) }
+            var ends = Array(repeating: 36 + text.count, count: 4)
+            for part in criteria { ends.append((ends.last ?? 0) + part.count) }
+            index += .le32s(field, 8 + 8 * fields.count + entries.count)
+            entries += .le32s(flags, 0xFFFF_FFFF)
+            for end in ends { entries += .le32(end) }
+            entries += text + criteria.flatMap { $0 }
+        }
+        return .joined(.le32(8 + index.count + entries.count), .le32(fields.count), index, entries)
+    }
+
+    /// An indicator for a value: which picture, and a test with one text.
+    private func indicator(_ picture: Int, _ text: String) -> [UInt8] { .joined(.le32s(picture, 1001, 1), .le16(8), .text(text)) }
+
+    private func calculations(_ data: Data) throws -> [Int: FieldCalculation] { try fields(data).calculations.calculations }
 
     // MARK: How they are kept
 
@@ -107,7 +127,7 @@ final class CustomFieldTests: XCTestCase {
         let flags = CustomFieldID.tasks(.flag), own = CustomFieldID.resources(.flag)
         var project = plan()
         for index in 0...1 { project.tasks[index].customValues[flags[index]] = CustomValue("1") }
-        project.resources[0].passThrough.set("ExtendedAttribute", [XMLItem("ExtendedAttribute", children: [.leaf("FieldID", own[0]), .leaf("Value", "1")])], in: .resource)
+        project.resources[0].customValues[own[0]] = CustomValue("1")
         func isOn(_ data: Data) throws -> [[Bool?]] {
             let tasks = try MadeUpFile.rows(data, .tasks), people = try MadeUpFile.rows(data, .resources)
             return [1, 2].map { uid in [72, 73, 659, 969].map { tasks[uid]?.flag($0) } } + [[127, 128, 507].map { people[1]?.flag($0) }]
@@ -117,22 +137,152 @@ final class CustomFieldTests: XCTestCase {
         XCTAssertEqual(try isOn(over(file, plan())), [[false, false, false, false], [false, false, false, false], [false, false, false]])
     }
 
+    // MARK: Formulas
+
+    func testFormulasRollUpsAndIndicatorsComeBackAsTheyWere() throws {
+        let person = CustomFieldID.resources(.number)[2]
+        // A formula with indicators, a list, a roll-up with indicators for the project alone, and a formula of a person's field for summary tasks too.
+        let made = calculations([
+            (text1, 0x1F, "[MSPJ188743694] & \"!\"", [indicator(3, "Dig!"), [], []]), (text2, 0x1_002D, nil, [[], [], []]),
+            (number1, 0x304D, nil, [[], [], indicator(12, "8")]), (person, 0x9D, "[MSPJ205520909]/60", [[], [], []]),
+        ])
+        let read = try XCTUnwrap(FieldCalculations(Bytes(made)))
+        XCTAssertEqual(read.bytes(), made)
+        XCTAssertEqual(read.calculations, [
+            text1: try XCTUnwrap(FieldCalculation(formula: "[MSPJ188743694] & \"!\"", summaries: .none)), number1: try XCTUnwrap(FieldCalculation(formula: nil, summaries: .rollUp(.sum))),
+            person: try XCTUnwrap(FieldCalculation(formula: "[MSPJ205520909]/60", summaries: .formula)),
+        ])
+        XCTAssertEqual(FieldCalculations(Bytes(FieldCalculations().bytes()))?.calculations, [:])
+        // Something is missing or somewhere else, so it can't be written again.
+        for cut in [1, 40, made.count - 20] { XCTAssertNil(FieldCalculations(Bytes(Array(made.dropLast(cut))))) }
+        var moved = made
+        moved[12] += 8
+        XCTAssertNil(FieldCalculations(Bytes(moved)))
+        XCTAssertNil(FieldCalculations(nil))
+    }
+
+    func testAChangedFormulaKeepsTheIndicators() throws {
+        let sign = indicator(3, "9")
+        var fields = try XCTUnwrap(FieldCalculations(Bytes(calculations([(text1, 0x1_002F, nil, [sign, sign, []]), (number1, 0x1F, "[MSPJ188743712]*2", [sign, [], []])]))))
+        fields.set(number1, FieldCalculation(formula: "[MSPJ188743712]*20", summaries: .rollUp(.averageOfFirstLevel)))
+        // Nobody chooses from a list where a formula says what the value is.
+        fields.set(text1, FieldCalculation(formula: "\"A\"", summaries: .formula))
+        fields.set(text2, FieldCalculation(formula: nil, summaries: .rollUp(.maximum)))
+        XCTAssertEqual(fields.bytes(), calculations([
+            (text1, 0x9F, "\"A\"", [sign, sign, []]), (text2, 0x4D, nil, [[], [], []]), (number1, 0x505F, "[MSPJ188743712]*20", [sign, [], []]),
+        ]).withoutRests)
+        for field in [text1, text2, number1] { fields.set(field, nil) }
+        XCTAssertEqual(fields.bytes(), calculations([(text1, 0x0F, nil, [sign, sign, []]), (number1, 0x0F, nil, [sign, [], []])]))
+    }
+
+    /// The names of the fields become their numbers, as Project saves them, also those that people gave to custom fields.
+    func testFormulasOfTasksAndPeopleInANewFile() throws {
+        let cost = CustomFieldID.resources(.cost)[0], duration = CustomFieldID.tasks(.duration)[2]
+        var project = plan([number1: "Pages"])
+        project.customFields[0].formula = "[Work]/[Minutes Per Day]"
+        project.customFields += [
+            CustomField(fieldID: text1, name: "Text1", formula: "[name] & \" [Pages] \" & [pages]", summaries: .formula),
+            CustomField(fieldID: duration, name: "Duration3", summaries: .rollUp(.sum)),
+            CustomField(fieldID: cost, name: "Cost1", alias: "Bonus", formula: "[Cost]*[Max Units] + [Nothing Like That]"),
+        ]
+        project.resources[0].customValues[cost] = CustomValue("1250")
+        let data = try MPPWriter.data(project, template: RoundTripTests.blank)
+        XCTAssertEqual(try calculations(data), [
+            number1: try XCTUnwrap(FieldCalculation(formula: "[MSPJ188743680]/[MSPJ37748765]", summaries: .none)),
+            text1: try XCTUnwrap(FieldCalculation(formula: "[MSPJ188743694] & \" [Pages] \" & [MSPJ188743767]", summaries: .formula)),
+            duration: try XCTUnwrap(FieldCalculation(formula: nil, summaries: .rollUp(.sum))),
+            cost: try XCTUnwrap(FieldCalculation(formula: "[MSPJ205520908]*[MSPJ205520900] + [Nothing Like That]", summaries: .none)),
+        ])
+        // Every one of them is defined, for assignments as well.
+        let now = try fields(data)
+        XCTAssertEqual(now.tasks.fields, [text1, number1, duration])
+        XCTAssertEqual(now.resources.fields, [cost])
+        XCTAssertEqual(now.assignments.fields.count, 4)
+
+        let after = try MPPReader.read(data).project
+        XCTAssertEqual(after.customFields.map(\.fieldID), [text1, number1, duration, cost])
+        XCTAssertEqual(after.customFields.map(\.alias), ["", "Pages", "", "Bonus"])
+        XCTAssertEqual(after.customFields.map(\.summaries), [.formula, .none, .rollUp(.sum), .none])
+        XCTAssertEqual(after.customFields.map { $0.formula.map { Formula.withNames($0) } }, [
+            "[Name] & \" [Pages] \" & [Number1]", "[Work]/[Minutes Per Day]", nil, "[Cost]*[Max Units] + [Nothing Like That]",
+        ])
+        XCTAssertEqual(after.resources[0].customValues, [cost: CustomValue("1250")])
+    }
+
+    /// An .mpp file has the month first wherever it was saved. In Project's XML they are as that computer shows dates.
+    func testDatesInFormulasHaveTheMonthFirst() throws {
+        // The thirteenth of January can only be read one way.
+        let formula = "IIf([MSPJ188744965]<#5/1/2026#, \"#5/1/2026#\", #1/13/2026#)"
+        var project = plan()
+        project.customFields = [CustomField(fieldID: text1, name: "Text1", formula: "IIf([Start]<#5/1/2026#, \"#5/1/2026#\", #13/1/2026#)")]
+        project.reschedule()
+        XCTAssertEqual(project.tasks[0].customValues[text1]?.value, "#5/1/2026#")
+        let data = try MPPWriter.data(project, template: RoundTripTests.blank)
+        XCTAssertEqual(try calculations(data)[text1]?.formula, formula)
+        let read = try MPPReader.read(data).project
+        XCTAssertEqual(read.customFields.map(\.formula), [formula])
+        let xml = MSPDIWriter.data(read)
+        XCTAssertTrue(String(decoding: xml, as: UTF8.self).contains("&lt;#2026-05-01#,"))
+        for region in [Region.dayFirst, .monthFirst] {
+            XCTAssertEqual(try MSPDIReader.read(xml, region: region).project.customFields.map(\.formula), [formula])
+        }
+    }
+
+    func testDurationsOfLessThanNothing() throws {
+        let fields = CustomFieldID.tasks(.duration), person = CustomFieldID.resources(.duration)[1]
+        var project = plan()
+        project.customFields = [CustomField(fieldID: fields[0], name: "Duration1", formula: "[Duration]-2*480")]
+        project.tasks[0].customValues[fields[1]] = CustomValue("PT-1H-30M0S", durationFormat: 7)
+        project.resources[0].customValues[person] = CustomValue("PT0H-6M0S", durationFormat: 7)
+        project.reschedule()
+        XCTAssertEqual(project.tasks[0].customValues[fields[0]]?.value, "PT-8H0M0S")
+        let data = try MPPWriter.data(project, template: RoundTripTests.blank)
+        for data in [data, try MPPWriter.data(project, over: data, template: RoundTripTests.blank)] {
+            let read = try MPPReader.read(data).project
+            XCTAssertEqual(read.tasks[0].customValues.mapValues(\.value), [fields[0]: "PT-8H0M0S", fields[1]: "PT-1H-30M0S"])
+            XCTAssertEqual(read.resources[0].customValues.mapValues(\.value), [person: "PT0H-6M0S"])
+        }
+    }
+
+    /// Formulas can use them, as [Created].
+    func testWhenPeopleAndTheirWorkWereAdded() throws {
+        var project = plan()
+        project.assignments = [Assignment(uid: 1, taskUID: 2, resourceUID: 1)]
+        project.reschedule()
+        project.tasks[0].passThrough.set("CreateDate", "2026-02-20T09:15:00", in: .task)
+        project.resources[0].passThrough.set("CreationDate", "2026-02-21T10:30:00", in: .resource)
+        project.assignments[0].passThrough.set("CreationDate", "2026-02-22T11:45:00", in: .assignment)
+        let data = try MPPWriter.data(project, template: RoundTripTests.blank), read = try MPPReader.read(data).project
+        XCTAssertEqual(read.tasks[0].passThrough.value("CreateDate"), "2026-02-20T09:15:00")
+        XCTAssertEqual(read.resources[0].passThrough.value("CreationDate"), "2026-02-21T10:30:00")
+        XCTAssertEqual(read.assignments[0].passThrough.value("CreationDate"), "2026-02-22T11:45:00")
+        let again = try MPPReader.read(MPPWriter.data(read, over: data, template: RoundTripTests.blank)).project
+        XCTAssertEqual(again.resources, read.resources)
+        XCTAssertEqual(again.assignments, read.assignments)
+    }
+
     // MARK: Saving over a file
 
     func testARenamedFieldKeepsItsListAndItsFormula() throws {
         var file = try MadeUpFile(plan([text1: "Region", number1: "Pages"], regions: ["North", "South"]))
         try file.addList(text1, regions, [(4, "North", guid(4)), (5, "South", guid(5))])
-        file.setSetting(CustomFieldSettings.formulas, formulas([number1]))
+        let formula = calculations([(number1, 0x1F, "[MSPJ188743712]*2", [indicator(3, "9"), [], []])])
+        file.setSetting(CustomFieldSettings.calculations, formula)
         var project = try MPPReader.read(file.data).project
-        XCTAssertEqual(try fields(over(file, project)).tasks.bytes(), try fields(file.data).tasks.bytes())
+        XCTAssertEqual(project.customFields.map(\.formula), [nil, "[MSPJ188743712]*2"])
+        let same = try fields(over(file, project))
+        XCTAssertEqual(same.tasks.bytes(), try fields(file.data).tasks.bytes())
+        XCTAssertEqual(same.calculations.bytes(), formula)
 
-        project.customFields = plan([text1: "Area", text2: "Paper"]).customFields
+        project.customFields[0].alias = "Area"
+        project.customFields[1].alias = "Sheets"
+        project.customFields.append(CustomField(fieldID: text2, name: "Text2", alias: "Paper"))
         let data = try over(file, project), now = try fields(data)
-        XCTAssertEqual(names(now.tasks), [text1: "Area", text2: "Paper"])
+        XCTAssertEqual(names(now.tasks), [text1: "Area", text2: "Paper", number1: "Sheets"])
         XCTAssertEqual(now.tasks.lists, [text1: regions])
-        XCTAssertEqual(now.formulas, formulas([number1]))
+        XCTAssertEqual(now.calculations.bytes(), formula)
         XCTAssertEqual(try MadeUpFile.rows(data, .outlineCodes).keys.sorted(), [0, 4, 5])
-        XCTAssertEqual(try MPPReader.read(data).project.customFields.map(\.alias), ["Area", "Paper"])
+        XCTAssertEqual(Set(try MPPReader.read(data).project.customFields.map(\.alias)), ["Area", "Paper", "Sheets"])
     }
 
     func testAValueOnTheFieldsListIsAChoice() throws {
@@ -182,7 +332,8 @@ final class CustomFieldTests: XCTestCase {
     func testAnotherPlanHasItsOwnFields() throws {
         var file = try MadeUpFile(plan([text1: "Region", text2: "Paper", number1: "Pages"], regions: ["North"]))
         try file.addList(text1, regions, [(4, "North", guid(4)), (5, "South", guid(5))])
-        file.setSetting(CustomFieldSettings.formulas, formulas([number1]))
+        let formula = calculations([(number1, 0x1D, "[MSPJ188743712]*2", [[], [], []])])
+        file.setSetting(CustomFieldSettings.calculations, formula)
         var other = plan([text1: "Client"], regions: ["North"])
         for index in other.tasks.indices { other.tasks[index].name += " something else" }
         var data = try over(file, other)
@@ -191,10 +342,15 @@ final class CustomFieldTests: XCTestCase {
         XCTAssertEqual(try MadeUpFile.rows(data, .outlineCodes).count, 1)
         XCTAssertEqual(try MadeUpFile.rows(data, .tasks)[1]?.own[text1 - CustomFieldID.taskBase]?.array, .text("North"))
         // Nobody would want its numbers worked out by a formula they never saw.
-        XCTAssertEqual(try fields(data).withFormulas, [number1])
+        XCTAssertEqual(try fields(data).calculations.bytes(), formula)
         other.tasks[0].customValues[number1] = CustomValue("5")
         data = try over(file, other)
-        XCTAssertEqual(try fields(data).withFormulas, [])
+        XCTAssertEqual(try calculations(data), [:])
         XCTAssertEqual(names(try fields(data).tasks), [text1: "Client", text2: "Paper"])
     }
+}
+
+private extension [UInt8] {
+    /// The same with zeros where Project leaves whatever was there, as PlanEngine writes a new formula.
+    var withoutRests: [UInt8] { map { $0 == 0xCD ? 0 : $0 } }
 }

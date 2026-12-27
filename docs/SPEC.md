@@ -22,7 +22,7 @@ what the same values mean here.
 | FS, SS, FF, SF links with working, elapsed or percentage lag (5.4) | Entered actual work and cost per assignment |
 | All eight constraint types, with or without honouring dates (6.4); deadlines | Outline codes and custom field editing (kept on save) |
 | Project, task and resource calendars: work week, exceptions (single and recurring), alternate work weeks (6.6) | Links to other projects (kept on save) |
-| Microsoft Project files, 2010 and later (MPP.md) | |
+| Microsoft Project files, 2010 and later, with a password to open them or without (MPP.md) | What is in a resource pool's own file: only which pool a plan uses is read and written (MPP.md 4.11) |
 | Critical path, multiple critical paths, total and free slack (6.7, 6.8) | |
 | % complete, actual start and finish; baselines 0 to 10; earned value (5.9) | |
 | Work, material and cost resources, rates by table and date, overtime, availability (5.6, 5.10, 5.11) | |
@@ -173,8 +173,8 @@ millions of years of days.
   `xsd:sequence`.
 - **Pass-through**: every child element the model does not own is kept as
   raw XML on its owner (project, calendar, task, resource, assignment) and
-  written back in its schema position. This keeps custom fields, costs,
-  hyperlinks, outline codes and so on through a round trip.
+  written back in its schema position. This keeps outline codes, WBS codes,
+  links to other projects and so on through a round trip.
 - **Dropped on save**: values Project calculates and that would be stale after
   an edit (listed in 4.7). Project recalculates them when it opens the file.
 
@@ -193,6 +193,7 @@ millions of years of days.
 | `HonorConstraints` | the opposite of `honorConstraints`: 1 is false (6.4); missing is true |
 | `CriticalSlackLimit` | `criticalSlackLimit` in days (default 0) |
 | `CurrencySymbol` | `currencySymbol`, spaces and all (`kr ` is not `kr`); empty when missing |
+| `ProjectExternallyEdited` | not read. Written as 0 (4.7) |
 | `SaveVersion` | written as 14. Microsoft documents 12 for Project 2007 and says later versions add values **[verify 14]** |
 
 ### 4.3 Calendars
@@ -240,10 +241,13 @@ dropped.
 | `PercentComplete` | `percentComplete` |
 | `ActualStart`, `ActualFinish` | `actualStart`, `actualFinish` |
 | `ActualDuration`, `RemainingDuration` | written, calculated |
+| `Stop`, `Resume` | written for a task that has begun: how far it has got, and where the rest goes on. Not read |
+| `ResumeValid` | written as 1 where the rest goes on later than anything in the plan asks for (4.7). Not read |
 | `ConstraintType`, `ConstraintDate` | `constraint` (see 6.4) |
 | `CalendarUID` | `calendarUID` (−1 or missing = none) |
 | `Deadline` | `deadline` |
 | `Notes` | `notes` (plain text) |
+| `Hyperlink`, `HyperlinkAddress`, `HyperlinkSubAddress` | `hyperlink`: its text, the address and the place in it. A link without a text is written with its address as the text, without `https://`, as Project does |
 | `Work` | written as the sum of the assignments' work |
 | `Active` | `isActive` (missing = active). Not on Microsoft's published schema pages; Project 16 writes `Name`, `Active`, `Manual` in that order (runs 1 and 2). PlanEngine writes `Active` only for an inactive task, as `0` |
 | `Manual` | `isManual`; for a manual task the reader keeps `ManualStart`, `ManualFinish` and `ManualDuration`, or `Start` and `Finish` without them, as what was entered. Written right after `Active`'s place, and only for manual tasks |
@@ -277,10 +281,11 @@ duration and work into baseline n, replacing what was there.
 Resource: `UID`, `ID`, `Name`, `Type` (0 material, 1 work), `IsCostResource`,
 `Initials`, `Group`,
 `EmailAddress`, `MaterialLabel`, `MaxUnits` (1.0 = 100%), `CalendarUID`,
-`Notes`, `StandardRate`, `StandardRateFormat`, `OvertimeRate`, `CostPerUse`.
+`Notes`, `StandardRate`, `StandardRateFormat`, `OvertimeRate`, `CostPerUse`,
+and a link as a task has it (4.4).
 A cost resource is written as `Type` 0 with `IsCostResource` 1 and no
 `MaxUnits`, rates or work, the way Project writes one (CONFORMANCE 3.13); its
-assignments have no `Units` or `Work`. `IsCostResource` 1 or `Type` 2 is read as
+assignments have no `Units`, and a `Work` that says how much money it is (below). `IsCostResource` 1 or `Type` 2 is read as
 a cost resource, and a cost assignment's `Work` (an internal value in Project's
 files) is ignored. Rates are read
 and written per hour for work resources (the format element only says how
@@ -301,11 +306,52 @@ read.
 Assignment: `UID`, `TaskUID`, `ResourceUID`, `Units` (1.0 = 100%), `Work`,
 `Start`, `Finish`, `ActualStart`, `ActualFinish`, `PercentWorkComplete`,
 `ActualWork`, `RemainingWork`, `Cost`, `ActualCost`, `RemainingCost`. For a
-cost resource, `Cost` is the amount entered on the assignment. Assignments whose task or resource is missing
+cost resource, `Cost` is the amount entered on the assignment. It can have a link, too (4.4). Assignments whose task or resource is missing
 are dropped with a warning; assignments to resource UID −65535 (Project's
 "unassigned") are skipped.
 
-Dropped on save (calculated by Project, stale after an edit):
+**What is done.** Opening XML, Project works out how far a task is from its
+assignments, and it takes them as they are only if `ProjectExternallyEdited` is
+0 ("Specifies whether the project XML data was externally edited"). Without the
+element, or with 1, it sets most tasks that have begun back to 0 %, adds
+overtime on top of the work and can count a task's cost twice (CONFORMANCE
+3.33). So the writer sets it to 0 in every plan, and writes, as Project does:
+
+- each assignment's own `PercentWorkComplete`, `ActualWork` and
+  `RemainingWork`; once it has begun, its `ActualStart`, and `Stop` and `Resume`
+  unless it is money; and its `ActualFinish` when it is done.
+- an assignment to resource −65535 for every task that isn't a summary and has
+  no assignment, milestones and inactive tasks too. Its work is the task's
+  duration. Without it Project makes a short task that hasn't begun a day long.
+- work by the day (`TimephasedData`) where the amounts don't say everything: with
+  a contour, a stop or a wait, for a material that has begun, and for a task
+  nobody is on that is partly done. Type 2 is what is done, overtime included, 3
+  the overtime in that, and 1 what is left, without its overtime. The days add up
+  to the amounts exactly, or Project ends at 99 %.
+- `ResumeValid` 1 on a task whose rest goes on later than its links ask for.
+  Without it Project lets the rest go on at once.
+
+**Money in XML.** Opening XML, Project works an amount out from its work by the
+day (CONFORMANCE 3.33):
+
+- The amount is the work of its first 24 hours, an hour for every 10,000. What is
+  spent is all the work that is done, and never more than the amount.
+- It begins with the first piece of work and ends with the last. Next to nothing
+  is enough for that, nothing is not.
+- What is left before a piece that is done is lost.
+- An amount of which nothing is spent is dropped, from Project's own files too.
+- Where money is all a task has, the time of what is done says how far the task is.
+
+So the writer puts all of it into the first day, what is spent in front, and a
+cent into each of the other days, to a ten-thousandth of a second. On a task that
+has begun a cent counts as spent where nothing is. An amount on a task that hasn't
+begun gets no days: Project drops it all the same. Money by itself is spent up to
+where the task has got to. Once the first day is done, Project therefore takes all
+of it as spent: that, or a task that isn't as far as it is. An `.mpp` file has
+none of these limits (docs/MPP.md 4.3).
+
+Dropped on save (calculated by Project, stale after an edit; `Stop`, `Resume`,
+`ResumeValid` and `TimephasedData` are written anew where a plan needs them):
 
 - Task: `WBS` when it is the outline number, `WBSLevel`, `Stop`, `Resume`, `ResumeValid`, `OverAllocated`,
   `StartVariance`, `FinishVariance`, `WorkVariance`, `OvertimeCost`,
@@ -368,7 +414,7 @@ project calendar), or on the 24 × 7 clock for elapsed formats. Negative lag
 share of the **predecessor's** duration, counted like any other lag (phase 2,
 Project run 2: K-004 SS+25% after a 3-day task is 6 hours, K-015 FS+50% is 12
 hours, K-003 FS−25% is a 6-hour lead, K-014 FF+100% is 3 days). After an
-inactive predecessor a percentage lag is none (6.12).
+inactive predecessor no lag counts (6.12).
 
 Encoding, from Project run 2: `LinkLag` holds the **percentage itself**, not
 tenths of a minute: FS+50% is `LinkLag` 50 with `LagFormat` 19, FS−25% is −25,
@@ -512,12 +558,14 @@ Project XML elements `BaselineForEarnedValue`, `DefaultTaskEVMethod`,
   finish, or the actual start plus % complete of the task's working span). A
   cost resource's actual cost is not in it: Project saved ACWP 0 for the
   assignment, and only the fixed cost in the task's, in run 2f's R-001, R-012
-  and R-015. Its BCWS and BCWP are taken like any assignment's **[verify]**: no
-  R case has a baseline.
+  and R-015. Its BCWS and BCWP count for the task like any other assignment's,
+  but the assignment and the resource themselves show 0 (CONFORMANCE.md 3.31).
 - SV = BCWP − BCWS; CV = BCWP − ACWP; SPI = BCWP ÷ BCWS; CPI = BCWP ÷ ACWP
   (0 when the divisor is 0); SV% and CV% likewise; EAC = ACWP + (BAC − BCWP)
-  ÷ CPI, with CPI taken as 1 while it is 0; VAC = BAC − EAC; TCPI = (BAC −
-  BCWP) ÷ (BAC − ACWP).
+  ÷ CPI; VAC = BAC − EAC; TCPI = (BAC − BCWP) ÷ (BAC − ACWP). While CPI is 0, an
+  assignment's EAC is its BAC (its VAC in Project's XML is 0), and a task's or a
+  resource's is what it costs now, as Project's formulas show it (`eac(costing:)`:
+  $6,610 for a task budgeted at $6,600).
 - Assignments use their own baselines the same way (per-use cost at the
   start); a resource adds up its assignments; a summary adds up its subtasks
   (its BAC is its own baseline cost); the plan adds up its top-level tasks.
@@ -850,8 +898,9 @@ LF = project finish. In reverse topological order:
   alone once a subtask has started, X-005 Task 8), its free slack from its own links, and
   it is critical by its own slack unless complete (K-014: 16 hours, not its critical
   subtask's 0).
-- Finished and inactive tasks are never critical; an inactive task's free
-  slack is 0.
+- Finished and inactive tasks are never critical. An inactive task's free slack is
+  counted like any other's (K-008: none before its successor; `Conformance/formulas`
+  plan 2, Dropped: with nothing after it, its total slack).
 - A summary's % complete is its leaf tasks' at every level, weighted by duration (X-016
   Task 6), and no more than 99% until all of them are finished (run 1: X-026 Task 15).
 
@@ -1046,26 +1095,50 @@ to record progress on it: setting % complete fails with "The argument value is
 not valid" (run 2, K-005, K-011, K-013). `setPercentComplete` returns false and
 changes nothing for an inactive task, as it does for a summary.
 
-Scheduling, implemented in phase 2 from run 2's K results:
+Scheduling, from run 2's K results and eight plans made in Project on 27 December 2026
+(CONFORMANCE.md 3.32):
 
-- The inactive task gets its own dates as usual: from its links, with
-  percentage lags, and its summary's constraints.
+- The inactive task gets its own dates as usual: from its links, with their
+  lags, and its summary's constraints. After another inactive task those are that
+  one's own dates.
 - Its successors see it as a **zero-length task placed by its links alone**
   (not by a summary's constraint): K-016 Done is at 12:00, where FS+50% puts
   it, not at 13:00; K-001 Done follows an FF+100% link to 9 March; K-010 Done
-  is at 4 March 10:00 although the summary starts no earlier than 5 March. A
-  percentage lag out of it is none (K-005). Links on the summaries above it count as its
-  own [verify].
+  is at 4 March 10:00 although the summary starts no earlier than 5 March.
+- **A lag out of it is none**, of whatever kind (K-005 for a percentage), also between
+  two inactive tasks. A lag onto it counts for what follows it (K-016).
+- **An inactive summary task is such a zero-length task too**, placed by its own links
+  alone: what follows it starts where its predecessors end, whatever its subtasks'
+  dates. Without a link it is at the plan's start.
+- The links on the summaries above a task, active or not, are not its own: what
+  follows an inactive subtask doesn't wait for what its summary follows.
 - Backwards, its own late dates come from its successors as usual, lags
-  included (K-002, K-005, K-013). Its predecessors see it as zero-length at
-  its late finish, a percentage lag onto it left out (K-016: A's late finish is B's;
-  K-010: −6 hours of slack); other lags count as usual [verify].
-- Summaries and the plan's finish leave it out (K-012, K-016).
-- It is never critical and its free slack is 0; its total slack is often
-  negative (K-002: −2 days).
-- **[verify]** Its work and cost are left out of summaries and of resource
-  totals (Microsoft documents that an inactive task does not affect resource
-  availability; run 3 checks the figures).
+  included (K-002, K-005, K-013). Its predecessors see it as zero-length, as late
+  as its successors allow, with no lag onto it (K-016: A's late finish is B's;
+  K-010: −6 hours of slack); the lag from it onto an active one counts. What follows
+  the subtasks of an inactive summary doesn't hold what comes before that summary.
+- Summaries and the plan's finish leave it out (K-012, K-016), an inactive summary
+  inside an active one too. An inactive summary goes by all of its subtasks.
+- **An active summary with only inactive subtasks is a zero-length task.** It stands at
+  the very time its own links, of any kind, and dates ask for (17:00 after a
+  predecessor, not 08:00 the next day), or at the plan's start without any. From the
+  start a No Later Than date is such a date too. From the finish it stands where what
+  follows it is scheduled. It is as late as its successors allow, and it counts in the
+  summary around it.
+- The plan's finish doesn't hold inactive tasks. From the start, one that nothing
+  follows has until the latest of that finish, its own early finish and the finish of
+  the inactive summaries it is in; from the finish until the plan's finish or its own later
+  deadline.
+- In a plan scheduled from its finish they are placed like others: As Late As Possible
+  at their late dates, As Soon As Possible at their early ones unless the late ones are
+  earlier. One whose late dates are before the plan's start starts then, with no slack,
+  unless it follows an active task.
+- It is never critical; its total slack is often negative (K-002: −2 days), and
+  then its free slack is 0.
+- Its work and cost are left out of the active summaries above it, of its
+  resources' totals and of the project's. It keeps them itself, and an inactive
+  summary adds up its own subtasks' (two plans made for this, one of them scheduled
+  from its finish: every total the same).
 
 ### 5.10 Cost rate tables, dated rates and overtime (phase 4)
 
@@ -1099,26 +1172,160 @@ scheduled work on a day with none available. They decide over-allocation (5.7).
 
 ### 5.12 Custom fields and formulas (phase 7)
 
-Custom field definitions (`ExtendedAttributes` under the project: `FieldID`,
-`FieldName`, `Alias`, `Formula`) are kept as they were in the file. A task's
-values (`ExtendedAttribute`: `FieldID`, `Value`, `DurationFormat`) are read and
-written by field number. After every reschedule each field with a formula is
-recalculated for every task that is not a summary (Project leaves summary rows
-out unless told otherwise). Formulas are VBA-style expressions: numbers, "text",
-`[Field]` or `[MSPJnnnnnnnnn]` (saved formulas name fields by number), `+ - * /
-\ ^ Mod & = <> < > <= >= And Or Not`, and the functions IIf, Switch, Choose,
-ProjDateAdd, ProjDateSub, ProjDateDiff (on the project calendar), DateDiff,
-DateAdd, Year, Month, Day, Weekday, Format, UCase, LCase, Trim, Len, Left,
-Right, Mid, InStr, CStr, CDbl, Val, Abs, Int, Fix, Sgn, Sqr, Round. Durations,
-slack and work are minutes; money is currency units; `,` or `;` separates
-arguments.
+Custom field definitions (`ExtendedAttributes` under the project) have a name
+(`Alias`), a `Formula`, and for summary rows a roll-up or the formula
+(`CalculationType` 1 or 2, `RollupType`). When one of these changes, the rest of
+the definition stays as it was in the file; a new field gets a definition of its
+own. The values of tasks and resources (`ExtendedAttribute`: `FieldID`, `Value`,
+`DurationFormat`) are read and written by field number.
 
-Values are saved the way Project saved them in the F family: numbers without
-trailing zeros (330, 2.5), costs in cents, flags as 1, durations as XML durations
-with format 21, dates as dates; a zero, empty or false value is left out. A
-formula PlanEngine can't calculate leaves its values as they were and gives a
-warning. Definitions made in PlanEngine are not saved yet (there is no editor
-for them).
+At the end of every reschedule the fields with a formula or a roll-up are worked
+out again, each after the ones it uses (`Project.calculateCustomFields()`). The rules
+below are what Project did with the 1,200 fields in `Conformance/formulas` (CONFORMANCE
+3.31).
+
+**Rows**
+
+- A formula is worked out for every resource and for every task that isn't a
+  summary task, also for inactive and manually scheduled ones. Summary tasks have
+  it only with `CalculationType` 2. Otherwise they keep the value they have.
+- A roll-up gives a summary task one value for the active tasks under it: the
+  largest or the smallest (of flags: any or all), the sum, the average of those
+  that aren't summary tasks, the average of the first level, or how many there
+  are: all of them, the first level, or those that aren't summary tasks. A missing
+  number counts as 0, and a missing date doesn't count.
+- Where a formula has no value, such as 1/0 (Project shows #ERROR), a formula that
+  uses its field has none either, also inside `IIf`, `IsNumeric` or `Format`. A flag
+  is No to it instead.
+
+**Fields**
+
+- `[Name]` is a field's name in Project, or one given to a custom field, in
+  capitals or not. Saved it is `[MSPJ` and a number: Microsoft's PjField number
+  plus 188743680 for a task's fields, 205520896 for a resource's, and 37748736 for
+  the plan's own, such as Minutes Per Day (29) or Status Date (69). Start, Finish,
+  Duration and the baselines' have two numbers; Project saves the higher one.
+- Work, durations and slack are in minutes, and money in units of currency.
+- A date field without a date is NA, which is later than every date and counts as
+  4294967295.
+- A cost resource has no work, units, rates or base calendar, and a material no
+  units, base calendar or overtime rate: these are empty texts, with which nothing
+  can be calculated.
+- `[Current Date]`, `Now()` and `Date()` are the plan's `CurrentDate`, which the app
+  sets, or without one its status date or start. The clock is never asked, so a
+  plan gives the same wherever it is calculated.
+
+**Expressions** are Visual Basic's: numbers, "texts", #dates#, fields, brackets,
+functions and operators.
+
+- From the closest binding on: a minus sign, `^`, `*` and `/`, `\`, `Mod`, `+` and
+  `-`, `&`, the comparisons, `Not`, `And`, `Or`, `Xor`, `Eqv`, `Imp`. Equal ones go
+  from left to right, `^` too: `-2^2` is 4 and `2^3^2` is 64.
+- `,` stands between arguments, or `;` where a comma is the decimal separator.
+- True, Yes and On are -1; False, No and Off are 0. Comparisons and logical
+  operators give -1 or 0: `1 And 2` is -1. Flags and functions such as `IsDate` give
+  yes or no, which is -1 or 0 to calculate with and `True` or `False` after `&`.
+- A condition is met by every number that isn't 0 once it is a whole one (0.4
+  isn't), and by every text but a number that is 0: "No" meets it.
+- `+` joins two texts and adds everything else. A text that isn't a number has no
+  value there. One that is can have the currency's symbol, stand between brackets for
+  less than nothing (`"(5)"` is -5) or be written as `&HFF` or `&O17`; `"50%"` is none.
+- With a text on one side, a comparison is one of texts, by the codes of their
+  letters. If the other side is a number written in the formula, it has no value:
+  `[Text1]=5`.
+- `\` and `Mod` make whole numbers of both sides first, and a half goes to the even
+  one.
+- A date is a number of days since 30 December 1899. A date and a number give a
+  date, two dates a number of days, and anything with NA a number.
+- `IIf` works out only the side it takes; `And` and `Or` stop at a side that decides.
+  `Switch` and `Choose` work out everything they are given.
+- When they have nothing to choose they give nothing, Visual Basic's Null, which
+  `IsNull` finds. What is calculated with it, or compared, is nothing as well, except
+  where the other side of `And`, `Or` or `Imp` decides; `&` takes it for an empty text;
+  it meets no condition; and no field holds it.
+
+**Functions.** All that
+[Microsoft lists](https://support.microsoft.com/en-us/project/project-functions-for-custom-fields-in-project-desktop)
+for custom fields, except `CDec`, which Project refuses, and `Rnd`, whose numbers are
+others with each calculation; and `Date`, `Time`, `Timer`, `IsEmpty`, `IsError`,
+`MonthName`, `WeekdayName`, `Replace`, `Round`, `FormatNumber`, `FormatCurrency`,
+`FormatPercent`, `FormatDateTime`, `InStrRev`, `StrReverse` and `Partition`, which
+Project takes too. It also takes `TypeName` and `VarType`, which tell kinds of number
+apart that are all one here. The constants on Microsoft's page (`pjDays`,
+`pjDate_mm_dd_yy`) stand for their numbers.
+
+- `ProjDateAdd`, `ProjDateSub` and `ProjDateDiff` count working time in the calendar
+  they name, a base calendar or a resource's own by the resource's name. Without
+  one it is the task's own calendar or else the project's, and for a resource its
+  base calendar, without its days off.
+- A length of time is a number of minutes or a text such as "2d".
+- Weeks begin on Sunday, and the first is the one with 1 January, unless arguments
+  say otherwise. `WeekdayName(1)` is the first day of the week in the region.
+- `DateAdd` makes a whole number of its number, without rounding up, and so does
+  `Choose`: `Choose(5/2,…)` is the second. Months keep the day or take their last one.
+- A year of two digits is one from 1950 to 2049.
+- Project's calendar has the days from 1984 to 2149. `ProjDateValue` has no value for
+  another, and to `ProjDateConv` it is NA.
+- Texts are searched without regard to capitals, by `Replace` too, unless the last
+  argument of `InStr`, `InStrRev`, `StrComp` or `Replace` is 0.
+- A function given what it can't use has no value: `Sqr(-1)`, `CDate("abc")`.
+
+**Regions.** `Project.region` says how texts show and read dates and numbers: `&`
+writes a date as the region's short date and long time. It isn't saved in the plan;
+the app sets it, and otherwise the day comes first. Dates between two # don't go by
+it. In `CustomField.formula` they have the month first, as in an `.mpp` file, whatever
+the region. `Formula.withNames(_:region:)` and `withNumbers(_:of:aliases:region:)` show
+them and read them as a region writes dates. Project's XML has them as the computer
+that saved it writes dates, without saying which way that is, so
+`MSPDIReader.read(_:region:)` is told; PlanEngine writes them there as `#2027-05-01#`,
+which Project reads right. In other dates written in digits it takes the month to come
+first, also in its own files: 1 May from a computer that writes the day first comes back
+as 5 January.
+
+**Results** are made to fit the field:
+
+| Field | What it has of the formula's value |
+|---|---|
+| Text | Up to 255 characters, and none for a longer text; a number with at most two decimals, a date as Project shows dates (Mon 4/01/27), Yes or No |
+| Number, Cost | A number, also from a text; a date's number of days; -1 for yes; none from 10^38 on |
+| Duration | Whole minutes, also from a text such as "2d"; none for a date and for more than 214,748,364 minutes |
+| Flag | Yes for a number that isn't 0 and for the text "Yes" |
+| Date, Start, Finish | A date from 1984 to 2149, also from a text, which without a time begins at the default start time, or ends at the default finish time in a Finish field; none for a number |
+
+A text is a number here only as digits with the region's separators, and in a cost field with the
+currency's symbol as well.
+
+They are saved the way Project saves them: numbers without trailing zeros (330, 2.5),
+costs in cents, flags as 1, durations as XML durations with format 21, less than nothing
+as `PT-1H-30M0S`, dates with their seconds. A zero, empty or false value is left out.
+
+**What isn't calculated.** A formula that can't be read, that depends on itself, or that
+uses a field PlanEngine has no value for, leaves its field's values as they were and gives
+a warning. Those fields are, of tasks: Marked, Objects, Linked Fields, Overallocated, Peak,
+Placeholder, Warning, Ignore Warnings, GUID, Preleveled Start and Finish, Subproject Read
+Only, outline codes, budgets, deliverables, what is about one assignment (such as
+Assignment Units, Work Contour and Cost Rate Table) and what belongs to Project Server. Of
+resources they are the same, as far as resources have them, and also WBS, Cost Center, User
+Logon Account and Default Assignment Owner. A formula can have 32,000 characters, and a text
+it makes 100,000. Project keeps formulas of up to 4,094 characters (`Formula.longestInProject`), with
+the names of fields and also with their numbers, and drops a longer one without a word.
+
+**Other than Project, on purpose**
+
+- A number written with a point (`1.5*2`), or too large for a whole number of 32 bits,
+  gives a text or date field no value in Project, though a number field and `CDbl(1.5)*2`
+  have one. Here it has. `CCur(1)` in a text field is 1, not $0.01.
+- A whole number of more than 15 digits shows them all in Project when `&` joins it to a
+  text. Here it has an exponent, like other large numbers.
+- Where Project counts past its limits it gives a wrong value: 50,000 days after January
+  2027 is a day in 2039, and a duration of 214,748,365 minutes is less than nothing. Here
+  the date is right and the duration has no value.
+- Project has no value for a sum of more than about 100 parts, and refuses 15 `IIf` in one
+  another.
+- A start, finish or duration that is typed as a text in a manually scheduled task
+  ("soon") is the date or duration the task has.
+- `[Author]`, `[Company]`, `[Subject]` and the other document properties are the ones the
+  plan has. Project looks in a place that files made now leave empty.
 
 ### 6.13 Fixed-duration work on people's calendars (phase 5)
 
@@ -1207,7 +1414,8 @@ keeps its duration; its finish (and each assignment's) moves by the stop
 are spread over the working time outside the stop. Project's files
 have no element for a split. It is read from the timephased data as the working time in
 which every assignment that spans it does nothing (all 16 split plans in the answer key), until the work goes on:
-over days off of the only person at work then as well (H-405 Task 6). It is written the same way; a task nobody is on has it on the assignment without a resource
+over days off of the only person at work then as well (H-405 Task 6). The one that what is left of a task waits in begins right after what is done,
+over days off too (H-082 Task 13). It is written the same way; a task nobody is on has it on the assignment without a resource
 (`ResourceUID` −65535) that Project keeps for such tasks.
 
 A stop also keeps how much of it levelling made, which is the last of it (`levelingLength`), so that clearing levelling can take just
@@ -1465,14 +1673,22 @@ With a range that ends at midnight, or within a break, Project does something el
 
 ### 7.6 Recurring tasks (phase 6)
 
-`insertRecurringTask` adds, at the end of the plan, a summary row marked
-`Recurring` with one subtask per occurrence named "Name 1", "Name 2" and so on,
-each Start No Earlier Than its date at the default start time, with the given
-duration. Rules, as in Project's dialog: every n days; every n weeks on chosen
-days; day d of every n months (the last day in a shorter month); the first to
-fourth or last weekday of every n months; ending after n occurrences or on a
-date. An occurrence on a non-working day moves to the next working day
-**[verify]** (Y-006, run 2f: the Y family has no Project results yet).
+`insertRecurringTask` adds, at the end of the plan, a summary row with one
+subtask per occurrence named "Name 1", "Name 2" and so on, all marked
+`Recurring`, each Start No Earlier Than its date at the default start time, with
+the given duration. Rules, as in Project's dialog: every n days, or working days
+of the project calendar, the first of which is the first on or after the first
+day; every n weeks on chosen days; day d of every n months; the first to fourth
+or last weekday of every n months; a date, or such a weekday of a month, every
+year; ending after n occurrences or on a date. A month without day d has it on
+its last day. Working days are those of the series' own calendar, if it has one.
+An occurrence on a non-working day keeps its date in the constraint and is
+scheduled on the next working day (CONFORMANCE.md 3.30).
+
+The summary row's `recurrence` has the rule, the duration, the first day and the
+end. Nothing is calculated from it again: changing it, or moving the plan, leaves
+the occurrences as they are. Project XML has no place for it, so only `.mpp` files
+keep it (MPP.md 4.10).
 
 ### 7.7 Inserted projects (phase 8)
 

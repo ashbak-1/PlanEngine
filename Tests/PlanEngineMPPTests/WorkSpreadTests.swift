@@ -299,7 +299,7 @@ final class WorkSpreadTests: XCTestCase {
         }
         plan.resources[3].accrual = .prorated
         // Project has a mark for what somebody typed as spent, as it never is by itself beside others.
-        XCTAssertEqual(try ["Ann", "Fees"].map { rows[$0]?.int(AssignmentField.marks) }, [0, 0])
+        XCTAssertEqual(["Ann", "Fees"].map { rows[$0]?.int(AssignmentField.marks) }, [0, 0])
         plan.assignments[3].actualCost = 200
         let spent = try byName(job, of: plan, in: MPPFile(Array(MPPWriter.data(plan, template: RoundTripTests.blank))))
         XCTAssertEqual(["Ann", "Fees", "Travel"].map { spent[$0]?.int(AssignmentField.marks) }, [0, 0x4000, 0])

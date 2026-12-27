@@ -8,7 +8,13 @@ public enum MPPError: Error, Equatable, CustomStringConvertible, LocalizedError 
     case notAProjectFile
     /// Saved by Project 2007 or earlier, whose files are laid out differently.
     case olderVersion
+    /// It takes a password to open, and none was given.
     case passwordProtected
+    case wrongPassword
+    /// A new password has more characters than Project takes (`MPPWriter.longestPassword`).
+    case passwordTooLong
+    /// Protected in a way PlanEngine doesn't know.
+    case unknownProtection
     case damaged
     /// The blank plan a new file is built from isn't one.
     case unusableTemplate
@@ -21,7 +27,10 @@ public enum MPPError: Error, Equatable, CustomStringConvertible, LocalizedError 
         switch self {
         case .notAProjectFile: return "This is not a Microsoft Project file."
         case .olderVersion: return "This file was saved by Microsoft Project 2007 or earlier. Save it with Project 2010 or later, then open it again."
-        case .passwordProtected: return "This file is protected with a password. Remove the password in Microsoft Project, then open it again."
+        case .passwordProtected: return "This file takes a password to open."
+        case .wrongPassword: return "The password isn't the one this file was saved with. Upper and lower case matter."
+        case .passwordTooLong: return "The password is too long. Microsoft Project takes up to \(MPPWriter.longestPassword) characters."
+        case .unknownProtection: return "This file is protected in a way PlanEngine doesn't know. Remove the protection in Microsoft Project, then open it again."
         case .damaged: return "This Microsoft Project file is damaged and can't be read."
         case .unusableTemplate: return "The blank plan that new Microsoft Project files are made from can't be used."
         case .unknownLayout: return "This file was saved by a version of Microsoft Project that PlanEngine doesn't know, so it can't be saved over."
@@ -70,6 +79,12 @@ public struct MPPDetails: Hashable, Sendable {
     public var customProperties: [String: String] = [:]
     /// When each baseline (0 to 10) was last saved.
     public var baselineDates: [Int: WallTime] = [:]
+    /// The resource pool the plan uses, by where it is; its resources aren't read. Saving over a file keeps that file's when this is nil.
+    public var resourcePool: LinkedPlan?
+    /// The plans that use this one as their resource pool. New files don't have them.
+    public var poolSharers: [LinkedPlan] = []
+    /// Whether the file takes a password to open, and another one before Project saves over it. The writer goes by the password it is given, not by these.
+    public var hasPassword = false, hasPasswordToChange = false
     /// Whether the file is marked as Microsoft Project's own.
     public var hasProjectIdentity = true
 
@@ -86,15 +101,22 @@ public enum MPPReader {
         public var warnings: [PlanWarning]
     }
 
-    public static func read(_ data: Data) throws -> Result { try read(MPPFile([UInt8](data))) }
+    /// Reads a file. One that takes a password to open needs it: without it this throws `passwordProtected`.
+    public static func read(_ data: Data, password: String? = nil) throws -> Result { try read(MPPFile([UInt8](data), password: password)) }
 
     static func read(_ file: MPPFile) -> Result {
         var building = Building(file)
         let root = building.root()
-        var result = MSPDIReader.read(root)
+        // The dates in an .mpp file's formulas have their month first everywhere.
+        var result = MSPDIReader.read(root, region: .monthFirst)
         if !building.spreads.isEmpty || !building.unassigned.isEmpty {
             WorkSpread.apply(building.spreads, unassigned: building.unassigned, to: &result.project)
         }
+        // Project's XML says which tasks are recurring, and not how.
+        for index in result.project.tasks.indices where result.project.tasks[index].isRecurring {
+            result.project.tasks[index].recurrence = building.recurrences[result.project.tasks[index].uid]
+        }
+        building.screenTips.add(to: &result.project)
         // Project seldom keeps what a resource costs; it is what its assignments do.
         let inactive = Set(result.project.tasks.filter { !$0.isActive }.map(\.uid))
         let costs = Dictionary(result.project.assignments.filter { !inactive.contains($0.taskUID) }.map { ($0.resourceUID, $0.cost) }, uniquingKeysWith: +)
@@ -113,22 +135,31 @@ struct MPPFile {
     static let project = "   114", views = "   214"
     static let classID: [UInt8] = [0x3A, 0x8F, 0xB7, 0x74, 0xC8, 0xC8, 0xD1, 0x11, 0xBE, 0x11, 0x00, 0xC0, 0x4F, 0xB6, 0xFA, 0xF1]
 
+    static let front = "Props14"
+
+    /// All of the file, no longer protected if it was, but for the tables that stay `closed`.
     var container: CompoundFile
     var settings: PropertyStream
+    /// What the file is protected with, and its tables that can only stay as they are, with the same key.
+    private(set) var protection: Protection?, closed: Set<String> = []
 
-    init(_ bytes: [UInt8]) throws {
+    init(_ bytes: [UInt8], password: String? = nil) throws {
         do { container = try CompoundFile(bytes) } catch CompoundFile.Failure.notCompoundFile { throw MPPError.notAProjectFile } catch { throw MPPError.damaged }
-        if container.root.child("EncryptedPackage") != nil || container.root.child("EncryptionInfo") != nil { throw MPPError.passwordProtected }
+        if container.root.child("EncryptedPackage") != nil || container.root.child("EncryptionInfo") != nil { throw MPPError.unknownProtection }
+        if let information = Protection.information(container) {
+            guard let password else { throw MPPError.passwordProtected }
+            do {
+                protection = try Protection(information, password: password)
+                closed = try protection?.open(&container) ?? []
+            } catch Protection.Failure.wrongPassword { throw MPPError.wrongPassword } catch Protection.Failure.damaged { throw MPPError.damaged } catch { throw MPPError.unknownProtection }
+        }
         guard let props = container.stream(MPPFile.project, "Props") else {
             let names = container.root.children.map { $0.name.trimmingCharacters(in: .whitespaces) }
             if names.contains("19") || names.contains("112") || names.contains("19") || names.contains("Props9") || names.contains("Props12") { throw MPPError.olderVersion }
             throw MPPError.notAProjectFile
         }
         settings = PropertyStream(props)
-        guard settings[ProjectKey.taskMap] != nil, container.root.child(MPPFile.project)?.child(PlanTable.tasks.name) != nil else {
-            // A protected plan keeps its container but its streams are enciphered.
-            throw settings.items.isEmpty ? MPPError.passwordProtected : MPPError.damaged
-        }
+        guard settings[ProjectKey.taskMap] != nil, container.root.child(MPPFile.project)?.child(PlanTable.tasks.name) != nil else { throw MPPError.damaged }
     }
 
     func table(_ table: PlanTable) -> RecordTable {
@@ -152,6 +183,9 @@ private struct Building {
     var spreads: [Int: WorkSpread] = [:]
     /// The same for tasks nobody is assigned to, by task.
     var unassigned: [Int: WorkSpread] = [:]
+    /// What the recurring tasks were made from, by task.
+    var recurrences: [Int: RecurringPattern] = [:]
+    var screenTips = ScreenTips()
     private var taskUIDs: Set<Int> = []
     /// Tasks under way of which levelling moved what is left.
     private var leveledRests: Set<Int> = []
@@ -175,13 +209,12 @@ private struct Building {
         codes = OutlineCodeTables(file)
         let names = CustomFieldBlock(file, .tasks).names + CustomFieldBlock(file, .resources).names
         var items = projectSettings(calendars: calendars)
-        items += codes.definitions(names: Dictionary(names.map { ($0.fieldID, $0.alias) }, uniquingKeysWith: { first, _ in first }))
-        if !names.isEmpty {
-            items.append(XMLItem("ExtendedAttributes", children: names.filter { !codes.fields.contains($0.fieldID) }.map { name in
-                XMLItem("ExtendedAttribute", children: [
-                    .leaf("FieldID", name.fieldID), .leaf("FieldName", CustomFieldID.name(name.fieldID) ?? ""), .leaf("Alias", name.alias),
-                ])
-            }))
+        let aliases = Dictionary(names.map { ($0.fieldID, $0.alias) }, uniquingKeysWith: { first, _ in first })
+        items += codes.definitions(names: aliases)
+        let calculations = FieldCalculations(settings[CustomFieldSettings.calculations])?.calculations ?? [:]
+        let defined = Set(aliases.keys).union(calculations.keys).subtracting(codes.fields).sorted()
+        if !defined.isEmpty {
+            items.append(XMLItem("ExtendedAttributes", children: defined.map { MSPDIWriter.definition($0, alias: aliases[$0] ?? "", formula: calculations[$0]?.formula, calculations[$0]?.summaries ?? .none) }))
         }
         items.append(XMLItem("Calendars", children: calendars.map(\.element)))
         items.append(XMLItem("Tasks", children: taskElements()))
@@ -301,6 +334,7 @@ private struct Building {
             let row = tasks.row(short, uid: uid)
             taskUIDs.insert(uid)
             if row.flag(TaskField.isRestLeveled) == true { leveledRests.insert(uid) }
+            if row.flag(TaskField.recurring) == true { recurrences[uid] = row.own[TaskField.recurrence].flatMap(RecurrenceBytes.read) }
             let level = max(uid == 0 ? 0 : 1, row.u16(TaskField.outlineLevel) ?? 1)
             place = Array(place.prefix(level)) + [Int](repeating: 0, count: max(0, level - place.count))
             if level > 0 { place[level - 1] += 1 }
@@ -341,7 +375,7 @@ private struct Building {
         return out
     }
 
-    private func task(_ row: RecordTable.Row, uid: Int, id: Int, number: String, isManual: Bool, links: [XMLItem]) -> XMLItem {
+    private mutating func task(_ row: RecordTable.Row, uid: Int, id: Int, number: String, isManual: Bool, links: [XMLItem]) -> XMLItem {
         var out = ElementList()
         out.add("UID", uid)
         out.add("GUID", row.guid(TaskField.guid).map(GUIDText.text))
@@ -413,6 +447,7 @@ private struct Building {
         }
         if row.flag(TaskField.ignoresResourceCalendar) == true { out.add("IgnoreResourceCalendar", true) }
         out.add("Notes", row.own[TaskField.notes].map { RichText.plain($0) })
+        out.items += hyperlink(row, TaskField.hyperlink, \.tasks, uid: uid)
         if row.flag(TaskField.hideBar) == true { out.add("HideBar", true) }
         if row.flag(TaskField.rollup) == true { out.add("Rollup", true) }
         out.add("PhysicalPercentComplete", row.u16(TaskField.physicalPercentComplete))
@@ -438,6 +473,13 @@ private struct Building {
         return XMLItem("Task", children: out.items)
     }
 
+    /// The link of a task, a resource or an assignment.
+    private mutating func hyperlink(_ row: RecordTable.Row, _ field: Int, _ tips: WritableKeyPath<ScreenTips, [Int: String]>, uid: Int) -> [XMLItem] {
+        guard let link = row.own[field].flatMap(HyperlinkBytes.read) else { return [] }
+        if !link.screenTip.isEmpty { screenTips[keyPath: tips][uid] = link.screenTip }
+        return link.elements
+    }
+
     private func customValues(_ row: RecordTable.Row, base: Int, texts: [Int], numbers: [Int], dates: [Int], flags: [Int], costs: [Int],
                               durations: [Int] = [], moments: [Int] = []) -> [XMLItem] {
         var out: [XMLItem] = []
@@ -452,7 +494,7 @@ private struct Building {
         for id in costs { if let cost = chosen(id)?.double(0) ?? row.double(id), cost != 0 { add(id, XMLItem.numberText(cost)) } }
         for id in dates + moments { if let date = chosen(id).flatMap({ MPPDate.read($0) }) ?? row.date(id) { add(id, date.iso8601) } }
         for id in flags where row.flag(id) == true { add(id, "1") }
-        for id in durations { if let tenths = row.int(id), tenths > 0, let text = DurationText.tenths(tenths) { add(id, text, format: 7) } }
+        for id in durations { if let tenths = row.int(id), tenths != 0 { add(id, DurationText.signed(tenths), format: 7) } }
         return out
     }
 
@@ -471,13 +513,13 @@ private struct Building {
 
     // MARK: Resources
 
-    private func resourceElements() -> [XMLItem] {
+    private mutating func resourceElements() -> [XMLItem] {
         // The file has them in the order they were made; the Resource Sheet goes by their ID numbers.
         let rows = resources.rows.filter { $0.fixed.0.count > 16 && $0.int(ResourceField.uid) ?? 0 > 0 }.map { (row: $0, uid: $0.int(ResourceField.uid) ?? 0, id: $0.int(ResourceField.id) ?? 0) }
         return rows.sorted { ($0.id, $0.uid) < ($1.id, $1.uid) }.map { resource(resources.row($0.row, uid: $0.uid), uid: $0.uid) }
     }
 
-    private func resource(_ row: RecordTable.Row, uid: Int) -> XMLItem {
+    private mutating func resource(_ row: RecordTable.Row, uid: Int) -> XMLItem {
         let isWork = row.flag(ResourceField.isWork) ?? true
         let isCost = !isWork && row.flag(ResourceField.isCost) == true
         // Rate table A when its rates never change: what the resource's own rate is.
@@ -494,6 +536,7 @@ private struct Building {
         out.add("Code", row.text(ResourceField.code))
         out.add("Group", row.text(ResourceField.group))
         out.add("EmailAddress", row.text(ResourceField.email))
+        out.add("CreationDate", row.date(ResourceField.created))
         out.add("MaxUnits", row.double(ResourceField.maxUnits).map { $0 / 10_000 })
         out.add("CanLevel", row.flag(ResourceField.canLevel))
         out.add("AccrueAt", row.u16(ResourceField.accrueAt))
@@ -510,6 +553,7 @@ private struct Building {
         out.add("ActualCost", row.double(ResourceField.actualCost))
         if isWork { out.add("CalendarUID", ownCalendars[uid] ?? row.int(ResourceField.calendar).flatMap { $0 > 0 ? $0 : nil }) }
         out.add("Notes", row.own[ResourceField.notes].map { RichText.plain($0) })
+        out.items += hyperlink(row, ResourceField.hyperlink, \.resources, uid: uid)
         out.add("BookingType", row.u16(ResourceField.bookingType) ?? row.own[ResourceField.bookingType]?.u16(0))
         out.items += customValues(row, base: CustomFieldID.resourceBase, texts: ResourceField.texts, numbers: ResourceField.numbers,
                                   dates: ResourceField.dates, flags: ResourceField.flags, costs: ResourceField.costs,
@@ -520,7 +564,7 @@ private struct Building {
             var baseline = ElementList()
             baseline.add("Number", number)
             baseline.add("Work", DurationText.work(work))
-            baseline.add("Cost", cost)
+            baseline.add("Cost", cost.map(\.withoutNoise))
             out.items.append(XMLItem("Baseline", children: baseline.items))
         }
         out.items += codes.values(row, fields: ResourceField.outlineCodes, base: CustomFieldID.resourceBase)
@@ -556,6 +600,7 @@ private struct Building {
             item.add("ResourceUID", resource)
             item.add("ActualCost", row.double(AssignmentField.actualCost))
             item.add("Cost", row.double(AssignmentField.cost))
+            item.add("CreationDate", row.date(AssignmentField.created))
             // Files from older versions hold numbers past E; those are table A.
             item.add("CostRateTable", row.u16(AssignmentField.rateTable).map { $0 > 4 ? 0 : $0 })
             item.add("Delay", row.int(AssignmentField.delay).flatMap { $0 > 0 ? $0 : nil })
@@ -570,6 +615,7 @@ private struct Building {
             item.add("Units", row.double(AssignmentField.units).map { $0 / 10_000 })
             item.add("Work", DurationText.work(row.double(AssignmentField.work)))
             item.add("WorkContour", contour)
+            item.items += hyperlink(row, AssignmentField.hyperlink, \.assignments, uid: uid)
             for (number, fields) in AssignmentField.baselines.enumerated() {
                 let work = row.double(fields.work).flatMap { $0 >= 0 ? $0 : nil }, cost = row.double(fields.cost).flatMap { $0 >= 0 ? $0 : nil }
                 guard row.date(fields.start) != nil || work ?? 0 > 0 || cost ?? 0 > 0 else { continue }
@@ -599,6 +645,9 @@ private struct Building {
         details.tables = views.tables
         details.timelineTasks = views.timelineTasks.intersection(taskUIDs)
         details.hasTimeline = !views.timelines.isEmpty
+        (details.resourcePool, details.poolSharers) = ResourceSharing.read(settings)
+        details.hasPassword = file.protection != nil
+        details.hasPasswordToChange = PropertyStream(file.container.stream(MPPFile.front) ?? [])[ProjectKey.protection]?.bit(1) ?? false
         return details
     }
 }
@@ -616,9 +665,11 @@ struct ElementList {
 
 enum DurationText {
     /// Tenths of a minute, as durations are held.
-    static func tenths(_ value: Int?) -> String? {
-        guard let value else { return nil }
-        let seconds = max(0, value) * 6
+    static func tenths(_ value: Int?) -> String? { value.map { signed(max(0, $0)) } }
+
+    /// The same for less than nothing, which a formula can give a custom field.
+    static func signed(_ tenths: Int) -> String {
+        let seconds = tenths * 6
         return "PT\(seconds / 3600)H\(seconds / 60 % 60)M\(seconds % 60)S"
     }
 

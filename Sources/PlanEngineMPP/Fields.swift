@@ -38,6 +38,10 @@ enum TaskField {
     static let copiesOfFlag1 = [659, 969]
     /// Only in Project 2010, where it is the same as `resume`.
     static let resumesNoEarlierThan = 101
+    /// The number a recurring task's series has in the file, on its summary task and on each occurrence, and on the summary task
+    /// what they are made from. The flags are on there and nowhere else.
+    static let series = 202, recurrence = 203, isSeries = [204, 455]
+    static let hyperlink = 215, hasHyperlink = 231
 
     private static func custom(_ kind: CustomFieldKind) -> [Int] { CustomFieldID.tasks(kind).map { $0 - CustomFieldID.taskBase } }
     static let texts = custom(.text), numbers = custom(.number), dates = custom(.date), flags = custom(.flag), costs = custom(.cost)
@@ -60,6 +64,7 @@ enum ResourceField {
     static let guid = 728, calendarGUID = 729, position = 730, created = 726, bookingType = 699, isCost = 735
     /// Whether *Resource Usage* hides its assignments.
     static let isClosed = 93
+    static let hyperlink = 136, hasHyperlink = 149
     /// On in the blank plan. Most resources typed into Project have the first and most of those from XML the second; what they say isn't known.
     static let alwaysOn = [316, 736]
     /// On where Flag1 is, in every file.
@@ -80,6 +85,7 @@ enum AssignmentField {
     static let cost = 26, actualCost = 28, remainingCost = 29, contour = 39, percentWorkComplete = 43, remainingSpread = 49
     static let actualSpread = 50, actualOvertimeSpread = 51, workingWindows = 87, rateTable = 80, levelingDelay = 145, stop = 264, notes = 71
     static let created = 634, guid = 636, taskGUID = 637, resourceGUID = 638
+    static let hyperlink = 150, hasHyperlink = 157
     /// Both say whether levelling stops it.
     static let levelingStops = [258, 265]
     /// Whether its task's row, and its resource's, are open so that *Task Usage* and *Resource Usage* show it.

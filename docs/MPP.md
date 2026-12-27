@@ -8,8 +8,10 @@ design input for `PlanEngineMPP`. Sources are listed in
 bytes, from 0.
 
 The reader turns a file into the elements Project's own XML has and reads those, so a
-value means the same whichever way a plan was saved. What XML has no place for
-(tables, the Timeline, the user's document properties) is in `MPPDetails`.
+value means the same whichever way a plan was saved. What XML has no place for is on the
+plan if it belongs to a row (how a task recurs, the screen tip of a link), and in `MPPDetails`
+otherwise (tables, the Timeline, the user's document properties, the resource pool, whether
+the file has a password).
 
 The writer needs a **blank plan** saved by a current version of Project, with a summary
 task and two tasks under it, the second linked to the first. It replaces every row and
@@ -26,10 +28,49 @@ An `.mpp` file is an OLE compound file ([MS-CFB]). The root's class is
 | `   114` (three spaces) | The plan. Project 2007 and earlier use other numbers (`   112`, `    19`); they are refused |
 | `   214` | The views, tables, filters and their state |
 | `\x05SummaryInformation`, `\x05DocumentSummaryInformation` | Document properties ([MS-OLEPS]); the user's own are in the second one's second section |
-| `Props14` | The file's own name (`0x35400008`) and window positions |
+| `Props14` | The file's own name (`0x35400008`), window positions, how the file is protected (1.1) and which resource pool the plan uses (4.11) |
 | `MsoDataStore` | Custom XML other programs put there; not looked at |
 
-A plan with a password has its streams enciphered (or an `EncryptedPackage`); it is refused.
+### 1.1 Files with a password
+
+The container of a protected file stays as it is, and so does `Props14`, which says how it is protected:
+
+| Number | What it is |
+|---|---|
+| `0x35400000` (a byte) | 1: the file takes a password to open. 2: Project asks for another one before it saves over the file. 4: Project suggests opening it read-only |
+| `0x35400004` | With 1: the cipher, and the key as the password opens it. This is the `EncryptionInfo` of [MS-OFFCRYPTO] 2.3.4.10: 4, 4 (u16 each), `0x40` (u32) and XML |
+| `0x35400005` | With 2: what Project checks the other password by, 40 bytes. How isn't known |
+
+The password is checked and gives the key as in 2.3.4.11 and 2.3.4.13. Project takes AES with a
+key of 256 bits, SHA-512 and 100,000 rounds. It takes passwords of up to 31 characters and can't
+open a file with a longer one, so the writer refuses those (`passwordTooLong`); it counts them in
+UTF-16. An Office package is then enciphered as a whole (`EncryptedPackage`), but Project does it
+for each table of `   114` and `   214`:
+
+- **`FixedData`, `Fixed2Data` and `Var2Data`** begin with their length (u64). Then come pieces of
+  4,096 bytes, each enciphered by itself. The last one is filled up to a whole block of 16, with
+  anything. In `FixedData` and `Fixed2Data` every byte is XORed with `0xFE` first.
+- **The start value** of a piece (2.3.4.12) is the hash of `keyData`'s salt, the number of the
+  piece from 0 (u32), the number of the table (u16) and that of the stream (u16): 1 `FixedData`,
+  3 `Var2Data`, 4 `Fixed2Data`.
+- **`Props`**, the plan's, the views' and each table's, isn't enciphered, but every byte is XORed
+  with `0xFE`.
+- **All the rest** can be read without the password: `FixedMeta`, `Fixed2Meta`, `VarMeta`, macros
+  (`CVba`), what is embedded in a chart (`CEdl/2640003a_…`), and the document's properties with its
+  title and author. An empty stream stays empty. No protected plan with an `MsoDataStore` was seen;
+  the writer leaves that readable, too.
+
+The tables' numbers: `TBkndTask` `0x14`, `TBkndRsc` `0x15`, `TBkndCal` `0x16`, `TBkndAssn` `0x17`,
+as well as a resource pool's `TBkndAssn2`, `TBkndAssn3` and so on, `TBkndCons` `0x18`,
+`TBkndOutlCode` `0x19`, `TBkndBoardColumn` `0xD9`, `TBkndSprint` `0xDB`, `CV_iew` `0x23`, `CTable`
+`0x24`, `CFilter` `0x26`, `CReport` `0x2A`, `CEdl` `0x40`, `CMap` `0x6B`, `CGrouping` `0xA2` and
+`CDrawing` `0xD0`. The other tables (`TBkndLabel`, `TBkndLabelAssociation`, `TBkndChecklistItem`,
+`TBkndConversation` and `TBkndAttachment`) are empty in every plan seen, so theirs aren't known. If
+one isn't empty it isn't opened. It stays in a file that is saved over with the same password and so
+the same key; any other file with one can't be protected.
+
+Every file the writer protects gets a key of its own. A password typed with accents apart from
+their letters is put together first (NFC); the reader then tries it as it was typed, too.
 
 ## 2. `Props`: numbered values
 
@@ -227,6 +268,8 @@ people on manually scheduled tasks under way:
 - **A longer duration** under way that took in a wait (SPEC 6.5): its people stop there. The
   row of a material, or the one for nobody, has only the time done and the time after the
   wait, and its Resume says when it goes on (H-604 Task 10, H-1500 Task 17, H-1560 Task 9).
+  In a plan scheduled from its finish an elapsed task's links don't say so (H-096 Task 3,
+  H-545 Task 10).
 - **A task without people** has a row for nobody (resource −65535) with the task's time as its
   work. One that was put on a day off begins on the next working day (H-309 Task 4).
 - **Someone with no work**, or a material without units, on a task that lasts has an empty
@@ -328,13 +371,42 @@ The `Props` of the tasks, the resources and the assignments each have a block `0
   and that of the value it starts with at 52. An outline code says 0 for its own list, and 1
   in the assignments' block.
 
+A field of tasks with a name, a formula or a roll-up has an entry among the tasks and one
+among the assignments, for the field that goes with it there, and a pair in `0x24013C5`. Some
+of Project's own files leave out the last two where a field has only a formula. A resource's
+field with a formula or a roll-up has an entry among the resources and one among the
+assignments, but no pair; one with only a name has no entry at all. The assignments' fields
+for the resources' come in the same order as the resources' own: Text1 to Text5 go with
+`0x58` to `0x5C`, those from 97 on with the number four lower, and those from 166 on with the
+one seven lower.
+
 Three settings of the plan go with them:
 
 | Setting | What it has |
 |---|---|
 | `0x24013C5` | Two lists of pairs: a field and the one that goes with it in assignments. The first has fields of Project Server, the second those of tasks |
 | `0x240138C` | For each lookup list: its GUID, how many levels it has, and 12 bytes for each: what may stand there (0 numbers, 1 capital letters, 3 anything, 7 a list of numbers), how much of it, and what separates it from the next. After the levels: whether other values can be typed in (4) or not (5), and in which order they are shown (u16) |
-| `0x2401390` | The formulas and graphical indicators, which PlanEngine doesn't read |
+| `0x2401390` | The formulas, the roll-ups and the graphical indicators |
+
+The last one has its own length (u32), a count, and for each field, in the order of their
+numbers, the field and where its entry begins. An entry has:
+
+- **At 0,** bits (u32): 1 the values are shown as tooltips, 2 as indicators, 4 summary tasks
+  go by the other tasks' indicators and 8 the project by the summary tasks', `10` the field
+  has a formula, `20` and `10000` it has a list, `40` summary tasks roll up the values under
+  them, `80` they use the formula. The four bits from `1000` on are the kind of roll-up,
+  numbered as `RollupType` in XML.
+- **At 4,** all ones.
+- **At 8,** seven places in the entry: four times the end of the formula's part, where the
+  indicators for tasks begin, then where those for summary tasks and for the project begin,
+  and the end of the entry.
+- **At 36,** the formula as text, with a NUL, filled up to eight bytes. Fields are named by
+  their number, as in XML: `[MSPJ188743694]`. A date between two # has the month first,
+  `#5/1/2027#`, also where Project shows the day first; in XML it is as that computer shows
+  dates (SPEC 5.12). Without a formula there is nothing.
+- **The indicators,** row after row: the picture (u32), the test (u32, 1000 more than
+  `CustomFieldIndicatorAdd` has), how many values it takes (u32), and for each its type (u16)
+  and the value. A row for "is any value" ends after a zero in place of the test.
 
 The lists' values are rows of `TBkndOutlCode`: their number (1), level (11) and parent (13),
 their GUID (19) and their list's (25), of what type they are (21: 21 text, 15 a number), the
@@ -345,6 +417,9 @@ list's GUID is the same in every file, and its number usually 0.
 A task keeps its choice of an outline code in the field after the code's own, and that from
 the list of a text or number field in the field itself: `01 07`, the value's number, its
 GUID and 4 bytes; or `01 04`, all ones and the GUID.
+
+A duration that a formula makes can be less than nothing. It is a number like any other here,
+and `PT-8H0M0S` in XML.
 
 Where Flag1 of a task is on, so are flags 659 and 969, which are Project Server's by their
 names; for a resource it is 507. That is so in every file, and for no other flag.
@@ -416,6 +491,105 @@ work and cost as text. Among the user's own are seven more of Project's, such as
 to, which is its own name. Project makes both again whenever it saves. One of the user's own
 that is linked to a cell has a twin with another name.
 
+### 4.10 Recurring tasks
+
+A recurring task is a summary task with an occurrence under it for each date. All have flag
+129 (`Recurring` in XML) and in value 202 (u16) the number of their series in the file. Only
+the summary task has flags 204 and 455 and, in value 203, what the dates were made from, which
+XML has no place for. It is what Project's Recurring Task Information dialog shows, in 76
+bytes, each a u16 unless it says otherwise:
+
+| At | What it is |
+|---|---|
+| 0 | The number of the series |
+| 4 | The first day, a date with the default start time |
+| 8 | The last day, a date with the default finish time. With a number of occurrences the time is 65535, and the day is one Project worked out, which can be later than the last occurrence |
+| 12, 16 | How long each takes (u32), and its unit |
+| 18 | How many there are, also where the last day was given |
+| 20 | 1 daily, 4 weekly, 8 monthly, 16 yearly |
+| 24 | 1 where the last day was given |
+| 26 | 1 for working days only (daily) |
+| 28 to 40 | 1 for each day of the week that counts, from Sunday (weekly) |
+| 42 | 1 for a weekday of the month, 0 for a day of the month (monthly) |
+| 44 | 1 for a date, 0 for a weekday of a month (yearly) |
+| 46, 48 | Every so many days, and weeks |
+| 50, 52, 54 | Which weekday of the month: the first to the fourth or the last (5), the day from Sunday (0), and every so many months |
+| 56, 58 | The day of the month, and every so many months |
+| 60, 62, 64 | Which weekday of which month, every year |
+| 68 | A date, of which the day and the month count, every year |
+| 72 | 1 |
+
+The bytes at 2, 66 and 74 can be anything. What the kind of rule doesn't use has what the
+dialog begins with: 1, a Monday, and the day the plan starts. The pattern stays as it was made
+when the occurrences are moved, or the whole plan is.
+
+Project names the occurrences after the series, with a number, and gives each a constraint not
+to start before the start of its day, also when that is a day off. It is then scheduled on the
+next working day (CONFORMANCE.md 3.30).
+
+### 4.11 The resource pool
+
+A plan can use the resources of another one, its pool. Six settings (section 2) say so in both files:
+
+| Number | What it is |
+|---|---|
+| `0x240000F` (u16) | 1 in a pool, 2 in a plan that uses one, 4 in one that was saved while its pool wasn't open, and 3 in all others |
+| `0x240000B` | The pool's path, in a plan that uses one; others don't have it |
+| `0x24000A2` | The files it is linked with, below |
+| `0x2400024` (u16) | 1 in a plan that uses a pool, if that was open when it was saved |
+| `0x24000A5` (u32) | 1 in a pool |
+| `0x24000AF` (u32) | 1 in a pool and in a plan that uses one |
+
+`Props14` has `0x240000F` and `0x240000B` as well. XML has no place for any of them.
+
+A path is a file moniker: its class, `00000303-0000-0000-C000-000000000046`, then what
+[MS-OSHARED] 2.3.7.8 describes. That is the number of steps up it starts with (u16), the length
+of its short form with a NUL (u32) and that form in the computer's code page, the length of the
+server's part (u16, `0xFFFF` if there is none), `0xDEAD` and 20 bytes of zeros. Then comes the
+length of what follows (u32), which is nothing, or the length of the whole path (u32), 3 (u16)
+and that path in UTF-16.
+
+The list, `0x24000A2`, starts with its length, the number of its parts and where the first is
+(u32 each). For each other part it has where that is and a number that doesn't matter here (u16
+each). With one link there are four parts:
+
+| At | What it is |
+|---|---|
+| 24 | How many links there are (u32) |
+| 28 | The GUID of the other plan (`0x2400029` there), zeros if it wasn't open; and what that plan is to this one, twice (u16 each): 4 the pool, 2 a plan that uses this one |
+| 48 | Its path |
+| After that | The way to it from this plan's file. The first step up is from the file to its folder |
+
+A pool has a link for every plan that uses it. How a list of several is laid out hasn't been
+seen, so the reader only looks for the paths. In a pool's file, `TBkndAssn2` has the work its
+resources do in those plans. A resource that both plans had before they were linked has
+`0x800000` + its number in the pool in value 152, and its calendar the same in value 19.
+Project's dialog also asks which of the two decides where they differ. That isn't in the file.
+
+A new file gets the link as a plan has it whose pool wasn't open. It doesn't become anybody's
+pool. The other plan is never read.
+
+### 4.12 Hyperlinks
+
+A task, a resource and an assignment can each have one. It is in one value, and a flag says so:
+
+| | Value | Flag |
+|---|---|---|
+| Task | 215 | 231 |
+| Resource | 136 | 149 |
+| Assignment | 150 | 157 |
+
+The value starts with its length (u32), a u16 that says nothing, 1 (u16, or `0x8001` where the
+link was made in Project's dialog), the number of its parts (u16) and another u16 that says
+nothing. Every part has the length of its text with a NUL (u32), its kind (u32), 12 (u32, the
+length of the part's header) and the text in UTF-16. The kinds are 0 for the text that is shown,
+1 for the address, 2 for the place in it and 3 for the screen tip. All four are there, also when
+they are empty, or only those the link has, where it was made in the dialog.
+
+Where the text is empty Project shows the address without its `https://` (or `http://`, `ftp://`,
+`file:///`) and without a slash at its end, and its XML has that as the text. XML has no place for
+the screen tip.
+
 ## 5. Saving over a file
 
 A new file is the blank plan with other rows. When a file is saved over, that file takes the
@@ -462,20 +636,26 @@ one of that version.
   if what they belong to does. So does a resource without assignments that isn't in `readAs:`,
   such as one without a name, with its calendar and where it was in the sheet. If its unique
   number is a new resource's now, it gets another.
+- **A recurring task** keeps the number of its series, and its pattern as long as the plan has the
+  same one, or none because it couldn't be read. New series get the numbers after the highest.
+- **The resource pool** stays, with what the rows say of it, unless `MPPDetails` names another. A
+  file that is a pool stays one.
 - **Custom fields** keep their definitions, formulas and indicators. A new name leaves a
-  field its list. If the file had another plan, with none of the new one's tasks, the fields
-  the plan uses lose all of that; and where one of them has a formula, all formulas go.
+  field its list, and another formula its indicators. If the file had another plan, with none
+  of the new one's tasks, the fields the plan uses are defined anew.
 - **Views** stay as they are, except for what names rows and dates. Entries of rows that are
   gone go too, and the Network Diagram's ranks close up. The Timeline keeps what was done to
   its tasks; one the plan adds goes to Project's own timeline. A file without a Timeline gets
   none, so it doesn't say which tasks are on it. A sheet loses the rows it drew last, for
   Project to work out again. A chart stays where it was scrolled to unless that is more than
   60 days before the plan or after its end; then it opens three days before it.
+- **The password** to open the file is the one the writer is given, or none, whatever the file
+  had (1.1). The one to change it stays.
 - **Settings and document properties** the plan hasn't changed, or says nothing about, stay.
   An empty text clears one. Project's own dates and costs among them go. Another plan's
   baselines don't get the dates on which those in the file were saved.
 - Everything else stays as it is: tables, filters, groups, maps, reports, macros, pictures,
-  the link to a resource pool, and the settings and tables PlanEngine doesn't know.
+  and the settings and tables PlanEngine doesn't know.
 - A map with a kind of value that isn't among those in section 3, or with a gap, isn't
   known. Saving over such a file is refused rather than guessed. A row that is shorter than
   its map, as some that other programs wrote are, is written anew.
@@ -485,8 +665,8 @@ rows' looks or dates are given to the plan.
 
 ## 6. What is not read or written
 
-- Formulas and graphical indicators of custom fields; the values they gave are read.
-- Hyperlinks, the pattern of a recurring task, and the names given to baselines.
+- Graphical indicators of custom fields.
+- The names given to baselines.
 - Fields of Project Server, sprints and boards.
 - The dates a task had before levelling. A plan's levelling delays are kept, and which
   stops levelling made.
@@ -494,10 +674,11 @@ rows' looks or dates are given to the plan.
 - Which value of a list was chosen for a text or number field: only the value is read.
 - Blank lines between tasks and between resources.
 - Whether the project summary task is shown: the blank plan decides, or the file saved over.
+- The resources and assignments a resource pool or a plan that uses it has in its own file.
 - Views, tables, filters and groups: read as far as `MPPDetails` goes.
-- Passwords.
+- The password to change a file: that it has one is read, not whether one is right (1.1).
 
-A file that is saved over keeps all of these but its password, for the tasks, resources and
+A file that is saved over keeps all of these for the tasks, resources and
 assignments that are still there. The value of a field that has a formula is written as the
 plan has it.
 

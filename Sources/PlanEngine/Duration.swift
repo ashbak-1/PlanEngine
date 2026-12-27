@@ -69,7 +69,7 @@ public struct PlanDuration: Hashable, Sendable {
     /// "5 days", "1 day?", "2.5 hrs", "3 edays".
     public func formatted(_ sizes: UnitSizes) -> String {
         let amount = self.value(sizes)
-        let singular = abs(amount - 1) < 0.000_001
+        let singular = abs(abs(amount) - 1) < 0.000_001
         let label: String
         switch unit {
         case .minutes: label = singular ? "min" : "mins"
@@ -203,7 +203,7 @@ public struct DurationFormatCode: Hashable, Sendable {
 
 /// XML Schema `xsd:duration` values, as Project XML stores durations and work.
 public enum XSDDuration {
-    /// Reads `PT40H0M0S`, `P1DT2H`, `-PT8H` and similar, to whole minutes.
+    /// Reads `PT40H0M0S`, `P1DT2H`, `-PT8H` and similar, to whole minutes. Project writes less than nothing as `PT-8H0M0S`.
     /// Days count as 24 hours; years and months as 365 and 30 days.
     public static func minutes(_ text: String) -> Int? {
         exactMinutes(text).map { Int(rounding: $0) }
@@ -213,14 +213,15 @@ public enum XSDDuration {
     public static func exactMinutes(_ text: String) -> Double? {
         var negative = false, begun = false, inTime = false, sawComponent = false
         var total = 0.0
-        /// The number being read, and the value of its next decimal place once past the point.
-        var number = 0.0, digits = 0, place = 0.0
+        /// The number being read, its sign, and the value of its next decimal place once past the point.
+        var number = 0.0, sign = 1.0, digits = 0, place = 0.0
         for byte in text.utf8 {
             switch byte {
             case 32, 9, 10, 13: continue
             case UInt8(ascii: "-") where !begun && !negative: negative = true
             case UInt8(ascii: "P") where !begun: begun = true
             case _ where !begun: return nil
+            case UInt8(ascii: "-") where digits == 0 && sign == 1: sign = -1
             case UInt8(ascii: "T"):
                 guard digits == 0, !inTime else { return nil }
                 inTime = true
@@ -238,6 +239,7 @@ public enum XSDDuration {
                 place = 0.1
             default:
                 guard digits > 0 else { return nil }
+                number *= sign
                 switch (byte, inTime) {
                 case (UInt8(ascii: "Y"), false): total += number * 525_600
                 case (UInt8(ascii: "M"), false): total += number * 43_200
@@ -248,16 +250,19 @@ public enum XSDDuration {
                 case (UInt8(ascii: "S"), true): total += number / 60
                 default: return nil
                 }
-                (number, digits, place, sawComponent) = (0, 0, 0, true)
+                (number, sign, digits, place, sawComponent) = (0, 1, 0, 0, true)
             }
         }
         guard digits == 0, sawComponent else { return nil }
         return negative ? -total : total
     }
 
-    /// `PT{h}H{m}M0S`.
-    public static func text(minutes: Int) -> String {
-        let magnitude = abs(minutes)
-        return "\(minutes < 0 ? "-" : "")PT\(magnitude / 60)H\(magnitude % 60)M0S"
+    /// `PT{h}H{m}M0S`, and less than nothing as Project writes it: `PT-1H-30M0S`.
+    public static func text(minutes: Int) -> String { "PT\(minutes / 60)H\(minutes % 60)M0S" }
+
+    /// The same with parts of a minute, to a hundredth of a second as Project writes them: `PT0H0M17.28S`. `parts` is how many a second has.
+    static func text(exactMinutes minutes: Double, parts: Int = 100) -> String {
+        let all = Int(rounding: minutes * Double(60 * parts)), minute = all / (60 * parts), rest = all % (60 * parts)
+        return "PT\(minute / 60)H\(minute % 60)M\(XMLItem.numberText(Double(rest) / Double(parts)))S"
     }
 }
