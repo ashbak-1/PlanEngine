@@ -1,5 +1,5 @@
 // PlanEngine: Microsoft Project XML plans in Swift
-// Copyright (c) 2026 Ashley Baksa. MIT licence; see LICENSE.
+// Copyright (c) 2026 A. Baksa. MIT licence; see LICENSE.
 
 /// Taking levelling out of a plan, and levelling on from it (SPEC 7.1): a stop knows how much of it levelling made
 /// (`TaskSplit.levelingLength`), so what was there before can come back.

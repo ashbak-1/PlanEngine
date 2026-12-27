@@ -1,5 +1,5 @@
 // PlanEngine: Microsoft Project XML plans in Swift
-// Copyright (c) 2026 Ashley Baksa. MIT licence; see LICENSE.
+// Copyright (c) 2026 A. Baksa. MIT licence; see LICENSE.
 
 /// How an assignment's work is spread, in steps of working time: how `.mpp` files hold
 /// splits and work spread by hand (SPEC 6.14, 6.15).

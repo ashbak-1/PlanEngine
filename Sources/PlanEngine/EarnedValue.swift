@@ -1,5 +1,5 @@
 // PlanEngine: Microsoft Project XML plans in Swift
-// Copyright (c) 2026 Ashley Baksa. MIT licence; see LICENSE.
+// Copyright (c) 2026 A. Baksa. MIT licence; see LICENSE.
 
 /// How a task's earned value is measured (Project XML `EarnedValueMethod`, SPEC 5.9).
 public enum EarnedValueMethod: Int, CaseIterable, Sendable, Hashable {

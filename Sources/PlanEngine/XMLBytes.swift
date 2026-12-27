@@ -1,5 +1,5 @@
 // PlanEngine: Microsoft Project XML plans in Swift
-// Copyright (c) 2026 Ashley Baksa. MIT licence; see LICENSE.
+// Copyright (c) 2026 A. Baksa. MIT licence; see LICENSE.
 
 /// Reads a UTF-8 XML document straight from its bytes. It gives up (`nil`) on
 /// anything out of the ordinary, such as another encoding, a document type or
