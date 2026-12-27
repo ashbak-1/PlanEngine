@@ -489,10 +489,10 @@ resource	Text5	none	[Remaining Overtime Work]		1=0	2=240	3=0	4=0
 resource	Text6	none	[Overtime Cost]		1=0	2=0
 resource	Text7	none	[Actual Overtime Cost]		1=0	2=0
 resource	Text8	none	[Remaining Overtime Cost]		1=0	2=0
-resource	Text9	none	[BCWS]	a cost resource's planned value	1=3360	2=1080	3=4000	4≠0
+resource	Text9	none	[BCWS]		1=3360	2=1080	3=4000	4=0
 resource	Text10	none	[BCWP]		1=2400	2=540	3=2000	4=0
 resource	Text11	none	[ACWP]		1=2410	2=540	3=2000	4=0
-resource	Text12	none	[SV]	a cost resource's planned value	1=-960	2=-540	3=-2000	4≠0
+resource	Text12	none	[SV]		1=-960	2=-540	3=-2000	4=0
 resource	Text13	none	[Available From]		1=NA	2=NA	3=NA	4=NA
 resource	Text14	none	[Available To]		1=Sun 3/01/27	2=NA	3=NA	4=NA
 resource	Text16	none	[Hyperlink]	
@@ -782,7 +782,7 @@ resource	Flag1	typed			1=1
 resource	Date1	typed			1=2027-01-08T17:00:00
 resource	Text30	typed			1=Blue
 task	Text1	none	ProjDateAdd([Start],-480) & ""	a start and a duration typed as a text	2=1/01/2027 8:00:00 AM	3=8/01/2027 8:00:00 AM	4=14/01/2027 8:00:00 AM	6=20/01/2027 8:00:00 AM	7=4/02/2027 8:00:00 AM	8=10/02/2027 1:00:00 PM	9=5/01/2027 8:00:00 AM	10=7/01/2027 9:00:00 AM	11≠	12=1/01/2027 8:00:00 AM
-task	Text2	none	ProjDateAdd([Start],"2d") & ""	a start and a duration typed as a text	2=5/01/2027 5:00:00 PM	3=12/01/2027 5:00:00 PM	4=18/01/2027 5:00:00 PM	6=22/01/2027 5:00:00 PM	7=8/02/2027 5:00:00 PM	8=15/02/2027 12:00:00 PM	9=7/01/2027 5:00:00 PM	10=8/01/2027 9:00:00 AM	11≠	12=5/01/2027 5:00:00 PM
+task	Text2	none	ProjDateAdd([Start],"2d") & ""	more time than Project can count	2=5/01/2027 5:00:00 PM	3=12/01/2027 5:00:00 PM	4=18/01/2027 5:00:00 PM	6=22/01/2027 5:00:00 PM	7=8/02/2027 5:00:00 PM	8=15/02/2027 12:00:00 PM	9=7/01/2027 5:00:00 PM	10=8/01/2027 9:00:00 AM	11≠	12=5/01/2027 5:00:00 PM
 task	Text3	none	ProjDateAdd([Start],480,"Round") & ""	a start and a duration typed as a text	2=4/01/2027 4:00:00 PM	3=11/01/2027 4:00:00 PM	4=15/01/2027 4:00:00 PM	6=21/01/2027 4:00:00 PM	7=5/02/2027 4:00:00 PM	8=11/02/2027 8:00:00 PM	9=6/01/2027 4:00:00 PM	10=8/01/2027 1:00:00 AM	11≠	12=4/01/2027 4:00:00 PM
 task	Text4	none	ProjDateAdd([Start],480,"Nope") & ""	
 task	Text5	none	ProjDateAdd([Finish],480) & ""		2=11/01/2027 5:00:00 PM	3=14/01/2027 5:00:00 PM	4=21/01/2027 5:00:00 PM	6=4/02/2027 5:00:00 PM	7=12/02/2027 12:00:00 PM	8=12/02/2027 12:00:00 PM	9=8/01/2027 5:00:00 PM	10=8/01/2027 9:00:00 AM	11=5/01/2027 5:00:00 PM	12=7/01/2027 5:00:00 PM
@@ -1349,6 +1349,459 @@ task	Duration4	average			1=PT5H50M0S	2=PT16H0M0S	3=PT1H30M0S	5=PT2H40M0S	6=PT8H0
 task	Number6	averageOfFirstLevel			1=0.83	2=4.5	3=-2	5=3.33	6=10	11=7	12=100
 task	Number7	countOfFirstLevel			1=3	2=4.5	3=-2	5=3	6=10	11=7	12=100
 task	Number8	countOfTasks			1=3	2=4.5	3=-2	5=3	6=10	11=7	12=100
+fields
+task	Start1	typed			2=2027-01-05T08:00:00
+task	Finish1	typed			2=2027-01-06T17:00:00
+task	Flag1	typed			2=1
+task	Number1	typed			2=4.5	3=-2
+task	Duration1	typed			2=PT16H0M0S	3=PT1H30M0S
+task	Cost1	typed			2=9995	3=123450
+task	Date1	typed			2=2027-01-08T17:00:00
+task	Flag20	typed			2=1
+resource	Number1	typed			1=3	2=2.5
+resource	Duration1	typed			1=PT16H0M0S
+resource	Cost1	typed			1=9995
+resource	Flag1	typed			1=1
+resource	Date1	typed			1=2027-01-08T17:00:00
+resource	Text30	typed			1=Blue
+task	Text1	none	CDbl("0.5") & ""		2=0.5	3=0.5	4=0.5	6=0.5	7=0.5	8=0.5	9=0.5	10=0.5	11=0.5	12=0.5
+task	Text2	none	(1/30) & ""		2=3.33333333333333E-02	3=3.33333333333333E-02	4=3.33333333333333E-02	6=3.33333333333333E-02	7=3.33333333333333E-02	8=3.33333333333333E-02	9=3.33333333333333E-02	10=3.33333333333333E-02	11=3.33333333333333E-02	12=3.33333333333333E-02
+task	Text3	none	(1/8192) & ""		2=0.0001220703125	3=0.0001220703125	4=0.0001220703125	6=0.0001220703125	7=0.0001220703125	8=0.0001220703125	9=0.0001220703125	10=0.0001220703125	11=0.0001220703125	12=0.0001220703125
+task	Text4	none	CDbl("0.00001") & ""		2=0.00001	3=0.00001	4=0.00001	6=0.00001	7=0.00001	8=0.00001	9=0.00001	10=0.00001	11=0.00001	12=0.00001
+task	Text5	none	CDbl("1E-10") & ""		2=0.0000000001	3=0.0000000001	4=0.0000000001	6=0.0000000001	7=0.0000000001	8=0.0000000001	9=0.0000000001	10=0.0000000001	11=0.0000000001	12=0.0000000001
+task	Text6	none	10^15 & ""		2=1E+15	3=1E+15	4=1E+15	6=1E+15	7=1E+15	8=1E+15	9=1E+15	10=1E+15	11=1E+15	12=1E+15
+task	Text7	none	(10^14*3/2) & ""		2=150000000000000	3=150000000000000	4=150000000000000	6=150000000000000	7=150000000000000	8=150000000000000	9=150000000000000	10=150000000000000	11=150000000000000	12=150000000000000
+task	Text8	none	10^20 & ""		2=1E+20	3=1E+20	4=1E+20	6=1E+20	7=1E+20	8=1E+20	9=1E+20	10=1E+20	11=1E+20	12=1E+20
+task	Text9	none	123456789012345678 & ""	a whole number of more than 15 digits	2≠123456789012345678	3≠123456789012345678	4≠123456789012345678	6≠123456789012345678	7≠123456789012345678	8≠123456789012345678	9≠123456789012345678	10≠123456789012345678	11≠123456789012345678	12≠123456789012345678
+task	Text10	none	(1/3) & ""		2=0.333333333333333	3=0.333333333333333	4=0.333333333333333	6=0.333333333333333	7=0.333333333333333	8=0.333333333333333	9=0.333333333333333	10=0.333333333333333	11=0.333333333333333	12=0.333333333333333
+task	Text11	none	(100/3) & ""		2=33.3333333333333	3=33.3333333333333	4=33.3333333333333	6=33.3333333333333	7=33.3333333333333	8=33.3333333333333	9=33.3333333333333	10=33.3333333333333	11=33.3333333333333	12=33.3333333333333
+task	Text12	none	(CDbl("0.1")+CDbl("0.2")) & ""		2=0.3	3=0.3	4=0.3	6=0.3	7=0.3	8=0.3	9=0.3	10=0.3	11=0.3	12=0.3
+task	Text13	none	Str(1/2)		2= .5	3= .5	4= .5	6= .5	7= .5	8= .5	9= .5	10= .5	11= .5	12= .5
+task	Text14	none	Str(-1/2)		2=-.5	3=-.5	4=-.5	6=-.5	7=-.5	8=-.5	9=-.5	10=-.5	11=-.5	12=-.5
+task	Text15	none	Str(1/3)		2= .333333333333333	3= .333333333333333	4= .333333333333333	6= .333333333333333	7= .333333333333333	8= .333333333333333	9= .333333333333333	10= .333333333333333	11= .333333333333333	12= .333333333333333
+task	Text16	none	Str(10^20)		2= 1E+20	3= 1E+20	4= 1E+20	6= 1E+20	7= 1E+20	8= 1E+20	9= 1E+20	10= 1E+20	11= 1E+20	12= 1E+20
+task	Text17	none	IIf(3/5,"yes","no")		2=yes	3=yes	4=yes	6=yes	7=yes	8=yes	9=yes	10=yes	11=yes	12=yes
+task	Text18	none	IIf((2/5) And 1,"yes","no")		2=no	3=no	4=no	6=no	7=no	8=no	9=no	10=no	11=no	12=no
+task	Text19	none	((2/5) And 1) & ""		2=0	3=0	4=0	6=0	7=0	8=0	9=0	10=0	11=0	12=0
+task	Text20	none	((5/2) Or 0) & ""		2=-1	3=-1	4=-1	6=-1	7=-1	8=-1	9=-1	10=-1	11=-1	12=-1
+task	Text21	none	(Not (2/5)) & ""		2=-1	3=-1	4=-1	6=-1	7=-1	8=-1	9=-1	10=-1	11=-1	12=-1
+task	Text22	none	Hex(-1)		2=FFFFFFFF	3=FFFFFFFF	4=FFFFFFFF	6=FFFFFFFF	7=FFFFFFFF	8=FFFFFFFF	9=FFFFFFFF	10=FFFFFFFF	11=FFFFFFFF	12=FFFFFFFF
+task	Text23	none	Oct(-1)		2=37777777777	3=37777777777	4=37777777777	6=37777777777	7=37777777777	8=37777777777	9=37777777777	10=37777777777	11=37777777777	12=37777777777
+task	Text24	none	Round(CDbl("2.5")) & ""		2=2	3=2	4=2	6=2	7=2	8=2	9=2	10=2	11=2	12=2
+task	Text25	none	Round(CDbl("3.5")) & ""		2=4	3=4	4=4	6=4	7=4	8=4	9=4	10=4	11=4	12=4
+task	Text26	none	Round(CDbl("2.345"),2) & ""		2=2.35	3=2.35	4=2.35	6=2.35	7=2.35	8=2.35	9=2.35	10=2.35	11=2.35	12=2.35
+task	Text27	none	Round(CDbl("-2.5")) & ""		2=-2	3=-2	4=-2	6=-2	7=-2	8=-2	9=-2	10=-2	11=-2	12=-2
+task	Text28	none	Format(CDbl("-0.001"),"0.00")		2=0.00	3=0.00	4=0.00	6=0.00	7=0.00	8=0.00	9=0.00	10=0.00	11=0.00	12=0.00
+task	Text29	none	Format(CDbl("0.5"),"0") & Format(CDbl("1.5"),"0") & Format(CDbl("2.5"),"0")		2=123	3=123	4=123	6=123	7=123	8=123	9=123	10=123	11=123	12=123
+task	Text30	none	10^400 & ""	
+fields
+task	Start1	typed			2=2027-01-05T08:00:00
+task	Finish1	typed			2=2027-01-06T17:00:00
+task	Flag1	typed			2=1
+task	Number1	typed			2=4.5	3=-2
+task	Duration1	typed			2=PT16H0M0S	3=PT1H30M0S
+task	Cost1	typed			2=9995	3=123450
+task	Date1	typed			2=2027-01-08T17:00:00
+task	Flag20	typed			2=1
+resource	Number1	typed			1=3	2=2.5
+resource	Duration1	typed			1=PT16H0M0S
+resource	Cost1	typed			1=9995
+resource	Flag1	typed			1=1
+resource	Date1	typed			1=2027-01-08T17:00:00
+resource	Text30	typed			1=Blue
+task	Text1	none	IIf(Len("abc")="3","yes","no")		2=yes	3=yes	4=yes	6=yes	7=yes	8=yes	9=yes	10=yes	11=yes	12=yes
+task	Text2	none	IIf(([Number1]+1)="5.5","yes","no")		2=yes	3=no	4=no	6=no	7=no	8=no	9=no	10=no	11=no	12=no
+task	Text3	none	IIf((1+2)="3","yes","no")		2=yes	3=yes	4=yes	6=yes	7=yes	8=yes	9=yes	10=yes	11=yes	12=yes
+task	Text4	none	IIf(CDbl(3)="3","yes","no")		2=yes	3=yes	4=yes	6=yes	7=yes	8=yes	9=yes	10=yes	11=yes	12=yes
+task	Text5	none	IIf([Work]="2400","yes","no")		2=yes	3=no	4=no	6=no	7=yes	8=no	9=no	10=no	11=no	12=no
+task	Text6	none	IIf(True="-1","yes","no")	
+task	Text7	none	IIf((1=1)="-1","yes","no")		2=yes	3=yes	4=yes	6=yes	7=yes	8=yes	9=yes	10=yes	11=yes	12=yes
+task	Text8	none	IIf("5"=5,"yes","no")	
+task	Text9	none	IIf("abc"<5,"yes","no")	
+task	Text10	none	IIf([Start]="4/01/2027 8:00:00 AM","yes","no")	a start and a duration typed as a text	2=yes	3=no	4=no	6=no	7=no	8=no	9=no	10=no	11≠no	12=yes
+task	Text11	none	IIf([Start]>"1","yes","no")		2=yes	3=yes	4=yes	6=yes	7=yes	8=yes	9=yes	10=yes	11=yes	12=yes
+task	Text12	none	CBool("Yes") & ""	
+task	Text13	none	CBool("True") & ""		2=True	3=True	4=True	6=True	7=True	8=True	9=True	10=True	11=True	12=True
+task	Text14	none	CBool("a") & ""	
+task	Text15	none	CBool(2/5) & ""		2=True	3=True	4=True	6=True	7=True	8=True	9=True	10=True	11=True	12=True
+task	Text16	none	CBool("0") & ""		2=False	3=False	4=False	6=False	7=False	8=False	9=False	10=False	11=False	12=False
+task	Text17	none	IsNumeric("$5") & ""		2=True	3=True	4=True	6=True	7=True	8=True	9=True	10=True	11=True	12=True
+task	Text18	none	IsNumeric("50%") & ""		2=False	3=False	4=False	6=False	7=False	8=False	9=False	10=False	11=False	12=False
+task	Text19	none	IsNumeric([Critical]) & ""		2=True	3=True	4=True	6=True	7=True	8=True	9=True	10=True	11=True	12=True
+task	Text20	none	IsNumeric([Start]) & ""		2=False	3=False	4=False	6=False	7=False	8=False	9=False	10=False	11=False	12=False
+task	Text21	none	IsDate(46391) & ""		2=False	3=False	4=False	6=False	7=False	8=False	9=False	10=False	11=False	12=False
+task	Text22	none	IsDate([Start]) & ""	a start and a duration typed as a text	2=True	3=True	4=True	6=True	7=True	8=True	9=True	10=True	11≠False	12=True
+task	Text23	none	CDbl("$5") & ""		2=5	3=5	4=5	6=5	7=5	8=5	9=5	10=5	11=5	12=5
+task	Text24	none	CDbl("50%") & ""	
+task	Text25	none	CDbl("(5)") & ""		2=-5	3=-5	4=-5	6=-5	7=-5	8=-5	9=-5	10=-5	11=-5	12=-5
+task	Text26	none	CDbl("1e3") & ""		2=1000	3=1000	4=1000	6=1000	7=1000	8=1000	9=1000	10=1000	11=1000	12=1000
+task	Text27	none	CDbl(" 5 ") & ""		2=5	3=5	4=5	6=5	7=5	8=5	9=5	10=5	11=5	12=5
+task	Text28	none	CDbl("5-") & ""		2=-5	3=-5	4=-5	6=-5	7=-5	8=-5	9=-5	10=-5	11=-5	12=-5
+task	Text29	none	CDbl("&HFF") & ""		2=255	3=255	4=255	6=255	7=255	8=255	9=255	10=255	11=255	12=255
+task	Text30	none	("$5"+1) & ""		2=6	3=6	4=6	6=6	7=6	8=6	9=6	10=6	11=6	12=6
+fields
+task	Start1	typed			2=2027-01-05T08:00:00
+task	Finish1	typed			2=2027-01-06T17:00:00
+task	Flag1	typed			2=1
+task	Number1	typed			2=4.5	3=-2
+task	Duration1	typed			2=PT16H0M0S	3=PT1H30M0S
+task	Cost1	typed			2=9995	3=123450
+task	Date1	typed			2=2027-01-08T17:00:00
+task	Flag20	typed			2=1
+resource	Number1	typed			1=3	2=2.5
+resource	Duration1	typed			1=PT16H0M0S
+resource	Cost1	typed			1=9995
+resource	Flag1	typed			1=1
+resource	Date1	typed			1=2027-01-08T17:00:00
+resource	Text30	typed			1=Blue
+task	Text1	none	InStrRev("abcabc","b") & ""		2=5	3=5	4=5	6=5	7=5	8=5	9=5	10=5	11=5	12=5
+task	Text2	none	StrReverse("abc")		2=cba	3=cba	4=cba	6=cba	7=cba	8=cba	9=cba	10=cba	11=cba	12=cba
+task	Text3	none	FormatNumber(1234,1)		2=1,234.0	3=1,234.0	4=1,234.0	6=1,234.0	7=1,234.0	8=1,234.0	9=1,234.0	10=1,234.0	11=1,234.0	12=1,234.0
+task	Text4	none	FormatCurrency(1234)		2=$1,234.00	3=$1,234.00	4=$1,234.00	6=$1,234.00	7=$1,234.00	8=$1,234.00	9=$1,234.00	10=$1,234.00	11=$1,234.00	12=$1,234.00
+task	Text5	none	FormatPercent(1)		2=100.00%	3=100.00%	4=100.00%	6=100.00%	7=100.00%	8=100.00%	9=100.00%	10=100.00%	11=100.00%	12=100.00%
+task	Text6	none	FormatDateTime([Start],2)	a start and a duration typed as a text	2=4/01/2027	3=11/01/2027	4=15/01/2027	6=21/01/2027	7=5/02/2027	8=11/02/2027	9=6/01/2027	10=7/01/2027	11≠	12=4/01/2027
+task	Text9	none	Partition(5,0,10,5)		2= 5: 9	3= 5: 9	4= 5: 9	6= 5: 9	7= 5: 9	8= 5: 9	9= 5: 9	10= 5: 9	11= 5: 9	12= 5: 9
+task	Text10	none	Replace("aAa","a","x")		2=xxx	3=xxx	4=xxx	6=xxx	7=xxx	8=xxx	9=xxx	10=xxx	11=xxx	12=xxx
+task	Text11	none	Replace("abcabc","b","x",3)		2=caxc	3=caxc	4=caxc	6=caxc	7=caxc	8=caxc	9=caxc	10=caxc	11=caxc	12=caxc
+task	Text12	none	Replace("abcabcabc","b","x",1,2)		2=axcaxcabc	3=axcaxcabc	4=axcaxcabc	6=axcaxcabc	7=axcaxcabc	8=axcaxcabc	9=axcaxcabc	10=axcaxcabc	11=axcaxcabc	12=axcaxcabc
+task	Text13	none	Replace("aAa","a","x",1,-1,1)		2=xxx	3=xxx	4=xxx	6=xxx	7=xxx	8=xxx	9=xxx	10=xxx	11=xxx	12=xxx
+task	Text14	none	Year(CDate("1/1/29")) & "|" & Year(CDate("1/1/30")) & "|" & Year(CDate("1/1/49")) & "|" & Year(CDate("1/1/50"))		2=2029|2030|2049|1950	3=2029|2030|2049|1950	4=2029|2030|2049|1950	6=2029|2030|2049|1950	7=2029|2030|2049|1950	8=2029|2030|2049|1950	9=2029|2030|2049|1950	10=2029|2030|2049|1950	11=2029|2030|2049|1950	12=2029|2030|2049|1950
+task	Text15	none	Year(DateSerial(29,1,1)) & "|" & Year(DateSerial(30,1,1)) & "|" & Year(DateSerial(49,1,1)) & "|" & Year(DateSerial(50,1,1))		2=2029|2030|2049|1950	3=2029|2030|2049|1950	4=2029|2030|2049|1950	6=2029|2030|2049|1950	7=2029|2030|2049|1950	8=2029|2030|2049|1950	9=2029|2030|2049|1950	10=2029|2030|2049|1950	11=2029|2030|2049|1950	12=2029|2030|2049|1950
+task	Text16	none	Len(String(300,"x")) & ""		2=300	3=300	4=300	6=300	7=300	8=300	9=300	10=300	11=300	12=300
+task	Text17	none	String(300,"x")	
+task	Text18	none	Len([Text17]) & ""	
+task	Text19	none	ProjDateConv([Actual Start],11)		2=Mon 8:00 AM	3=Mon 8:00 AM	4=NA	6=NA	7=NA	8=NA	9=NA	10=NA	11=NA	12=NA
+task	Text20	none	ProjDurConv([Duration1],pjDays)		2=2 days	3=0.19 days	4=0 days	6=0 days	7=0 days	8=0 days	9=0 days	10=0 days	11=0 days	12=0 days
+task	Text21	none	Val("1e3") & "|" & Val("&HFF") & "|" & Val("1 2 3") & "|" & Val("-.5")		2=1000|255|123|-0.5	3=1000|255|123|-0.5	4=1000|255|123|-0.5	6=1000|255|123|-0.5	7=1000|255|123|-0.5	8=1000|255|123|-0.5	9=1000|255|123|-0.5	10=1000|255|123|-0.5	11=1000|255|123|-0.5	12=1000|255|123|-0.5
+task	Text22	none	Chr(128) & Chr(150) & Chr(233)		2=€–é	3=€–é	4=€–é	6=€–é	7=€–é	8=€–é	9=€–é	10=€–é	11=€–é	12=€–é
+task	Text23	none	Format([Start],"ww") & "|" & Format([Start],"q") & "|" & Format([Start],"ddd ddddd")	a start and a duration typed as a text	2=2|1|Mon 4/01/2027	3=3|1|Mon 11/01/2027	4=3|1|Fri 15/01/2027	6=4|1|Thu 21/01/2027	7=6|1|Fri 5/02/2027	8=7|1|Thu 11/02/2027	9=2|1|Wed 6/01/2027	10=2|1|Thu 7/01/2027	11≠soon|soon|soon	12=2|1|Mon 4/01/2027
+task	Text24	none	Mid("abc",0) & ""	
+task	Text25	none	Left("abc",-1) & ""	
+task	Text26	none	Choose(4,"a","b") & "|"		2=|	3=|	4=|	6=|	7=|	8=|	9=|	10=|	11=|	12=|
+task	Text27	none	Switch(1=2,"a") & "|"		2=|	3=|	4=|	6=|	7=|	8=|	9=|	10=|	11=|	12=|
+task	Text28	none	DateDiff("ww",[Start],[Finish]) & "|" & DateDiff("w",[Start],[Finish])	a start and a duration typed as a text	2=0|0	3=0|0	4=1|0	6=2|1	7=1|0	8=0|0	9=0|0	10=0|0	11≠	12=0|0
+task	Text29	none	IsNull([Actual Start]) & ""		2=False	3=False	4=False	6=False	7=False	8=False	9=False	10=False	11=False	12=False
+task	Text30	none	[Actual Start] & "|" & [Deadline]	
+fields
+task	Start1	typed			2=2027-01-05T08:00:00
+task	Finish1	typed			2=2027-01-06T17:00:00
+task	Flag1	typed			2=1
+task	Number1	typed			2=4.5	3=-2
+task	Duration1	typed			2=PT16H0M0S	3=PT1H30M0S
+task	Cost1	typed			2=9995	3=123450
+task	Date1	typed			2=2027-01-08T17:00:00
+task	Flag20	typed			2=1
+task	Text30	typed			2=North
+resource	Number1	typed			1=3	2=2.5
+resource	Duration1	typed			1=PT16H0M0S
+resource	Cost1	typed			1=9995
+resource	Flag1	typed			1=1
+resource	Date1	typed			1=2027-01-08T17:00:00
+resource	Text30	typed			1=Blue
+task	Text1	none	1		2=1	3=1	4=1	6=1	7=1	8=1	9=1	10=1	11=1	12=1
+task	Text2	none	1		2=1	3=1	4=1	6=1	7=1	8=1	9=1	10=1	11=1	12=1
+task	Text3	none	1		2=1	3=1	4=1	6=1	7=1	8=1	9=1	10=1	11=1	12=1
+task	Text4	none	1		2=1	3=1	4=1	6=1	7=1	8=1	9=1	10=1	11=1	12=1
+task	Text5	none	1/0	
+task	Start5	none	1/0	
+task	Finish5	none	1/0	
+task	Text6	none	[Number5] & "|"	
+task	Text7	none	([Number5]+1) & "|"	
+task	Text8	none	[Cost5] & "|"	
+task	Text9	none	[Duration5] & "|"	
+task	Text10	none	[Date5] & "|"	
+task	Flag5	none	1/0	
+task	Number5	none	1/0	
+task	Cost5	none	1/0	
+task	Date5	none	1/0	
+task	Duration5	none	1/0	
+task	Text11	none	[Start5] & "|"	
+task	Text12	none	[Finish5] & "|"	
+task	Text13	none	[Text5] & "|"	
+task	Text14	none	[Flag5] & "|"		2=False|	3=False|	4=False|	6=False|	7=False|	8=False|	9=False|	10=False|	11=False|	12=False|
+task	Text15	none	IIf([Date5]=ProjDateValue("NA"),"none","date")	
+task	Text16	none	IIf([Number5]=0,"zero","other")	
+task	Text17	none	IIf([Text5]="","empty","other")	
+task	Text19	none	[Date10] & "|"	
+task	Text20	none	IsNumeric([Number5]) & "|"	
+task	Text21	none	IsDate([Date5]) & "|"	
+task	Text22	none	([Date5]+1) & "|"	
+task	Text23	none	ProjDurConv([Duration5]) & "|"	
+task	Text24	none	Format([Date5],"yyyy-mm-dd") & "|"	
+task	Text25	none	DateDiff("d",[Date5],[Start]) & "|"	
+fields
+task	Start1	typed			2=2027-01-05T08:00:00
+task	Finish1	typed			2=2027-01-06T17:00:00
+task	Flag1	typed			2=1
+task	Flag20	typed			2=1
+task	Text30	typed			2=North
+resource	Number1	typed			1=3	2=2.5
+resource	Duration1	typed			1=PT16H0M0S
+resource	Cost1	typed			1=9995
+resource	Flag1	typed			1=1
+resource	Date1	typed			1=2027-01-08T17:00:00
+resource	Text30	typed			1=Blue
+task	Text1	none	ProjDateAdd([Start],"50000d") & ""	more time than Project can count	2≠25/03/2039 5:00:00 PM	3≠1/04/2039 5:00:00 PM	4≠7/04/2039 5:00:00 PM	6≠13/04/2039 5:00:00 PM	7≠28/04/2039 5:00:00 PM	8≠5/05/2039 12:00:00 PM	9≠29/03/2039 5:00:00 PM	10=25/08/2072 9:00:00 AM	11≠	12≠25/03/2039 5:00:00 PM
+task	Text2	none	ProjDateValue("1/1/2200") & ""	
+task	Text3	none	DateSerial(2200,1,1) & ""		2=1/01/2200	3=1/01/2200	4=1/01/2200	6=1/01/2200	7=1/01/2200	8=1/01/2200	9=1/01/2200	10=1/01/2200	11=1/01/2200	12=1/01/2200
+task	Text4	none	ProjDateConv(DateSerial(2200,1,1),11)		2=NA	3=NA	4=NA	6=NA	7=NA	8=NA	9=NA	10=NA	11=NA	12=NA
+task	Text5	none	ProjDateAdd([Start],"20000d") & ""	more time than Project can count	2=31/08/2103 5:00:00 PM	3=7/09/2103 5:00:00 PM	4=13/09/2103 5:00:00 PM	6=19/09/2103 5:00:00 PM	7=4/10/2103 5:00:00 PM	8=11/10/2103 12:00:00 PM	9=4/09/2103 5:00:00 PM	10=9/04/2045 9:00:00 AM	11≠	12=31/08/2103 5:00:00 PM
+task	Text6	none	DateSerial(99,1,1) & "|" & DateSerial(100,1,1)	the year 100, which has 3 digits in Project	2≠1/01/1999|1/01/100	3≠1/01/1999|1/01/100	4≠1/01/1999|1/01/100	6≠1/01/1999|1/01/100	7≠1/01/1999|1/01/100	8≠1/01/1999|1/01/100	9≠1/01/1999|1/01/100	10≠1/01/1999|1/01/100	11≠1/01/1999|1/01/100	12≠1/01/1999|1/01/100
+task	Number1	none	ProjDateDiff([Start],DateSerial(2200,1,1))	
+task	Number2	none	10^300	
+task	Number3	none	10^12		2=1000000000000	3=1000000000000	4=1000000000000	6=1000000000000	7=1000000000000	8=1000000000000	9=1000000000000	10=1000000000000	11=1000000000000	12=1000000000000
+task	Number4	none	1/3		2=0.33	3=0.33	4=0.33	6=0.33	7=0.33	8=0.33	9=0.33	10=0.33	11=0.33	12=0.33
+task	Number5	none	-10^15		2=-1000000000000000	3=-1000000000000000	4=-1000000000000000	6=-1000000000000000	7=-1000000000000000	8=-1000000000000000	9=-1000000000000000	10=-1000000000000000	11=-1000000000000000	12=-1000000000000000
+task	Duration1	none	10^12	
+task	Duration2	none	10^9	a duration too long for Project	2≠PT2350109H0M48S	3≠PT2350109H0M48S	4≠PT2350109H0M48S	6≠PT2350109H0M48S	7≠PT2350109H0M48S	8≠PT2350109H0M48S	9≠PT2350109H0M48S	10≠PT2350109H0M48S	11≠PT2350109H0M48S	12≠PT2350109H0M48S
+task	Duration3	none	1/3	
+task	Cost1	none	10^16		2=1000000000000000000	3=1000000000000000000	4=1000000000000000000	6=1000000000000000000	7=1000000000000000000	8=1000000000000000000	9=1000000000000000000	10=1000000000000000000	11=1000000000000000000	12=1000000000000000000
+task	Cost2	none	10^12		2=100000000000000	3=100000000000000	4=100000000000000	6=100000000000000	7=100000000000000	8=100000000000000	9=100000000000000	10=100000000000000	11=100000000000000	12=100000000000000
+task	Cost3	none	-1/3		2=-33.33	3=-33.33	4=-33.33	6=-33.33	7=-33.33	8=-33.33	9=-33.33	10=-33.33	11=-33.33	12=-33.33
+task	Date1	none	DateSerial(2200,1,1)	
+task	Date2	none	CDate("1/1/1950")	
+task	Date3	none	ProjDateAdd([Start],"50000d")	more time than Project can count	2≠2039-03-25T17:00:00	3≠2039-04-01T17:00:00	4≠2039-04-07T17:00:00	6≠2039-04-13T17:00:00	7≠2039-04-28T17:00:00	8≠2039-05-05T12:00:00	9≠2039-03-29T17:00:00	10=2072-08-25T09:00:00	12≠2039-03-25T17:00:00
+task	Date4	none	DateSerial(1984,1,1)		2=1984-01-01T00:00:00	3=1984-01-01T00:00:00	4=1984-01-01T00:00:00	6=1984-01-01T00:00:00	7=1984-01-01T00:00:00	8=1984-01-01T00:00:00	9=1984-01-01T00:00:00	10=1984-01-01T00:00:00	11=1984-01-01T00:00:00	12=1984-01-01T00:00:00
+task	Date5	none	DateSerial(2149,12,31)		2=2149-12-31T00:00:00	3=2149-12-31T00:00:00	4=2149-12-31T00:00:00	6=2149-12-31T00:00:00	7=2149-12-31T00:00:00	8=2149-12-31T00:00:00	9=2149-12-31T00:00:00	10=2149-12-31T00:00:00	11=2149-12-31T00:00:00	12=2149-12-31T00:00:00
+task	Date6	none	DateSerial(1983,12,31)	
+task	Date7	none	DateSerial(2050,1,1)		2=2050-01-01T00:00:00	3=2050-01-01T00:00:00	4=2050-01-01T00:00:00	6=2050-01-01T00:00:00	7=2050-01-01T00:00:00	8=2050-01-01T00:00:00	9=2050-01-01T00:00:00	10=2050-01-01T00:00:00	11=2050-01-01T00:00:00	12=2050-01-01T00:00:00
+task	Duration4	none	"abc"	
+task	Duration5	none	"2 emons"		2=PT1440H0M0S	3=PT1440H0M0S	4=PT1440H0M0S	6=PT1440H0M0S	7=PT1440H0M0S	8=PT1440H0M0S	9=PT1440H0M0S	10=PT1440H0M0S	11=PT1440H0M0S	12=PT1440H0M0S
+fields
+task	Start1	typed			2=2027-01-05T08:00:00
+task	Finish1	typed			2=2027-01-06T17:00:00
+task	Flag1	typed			2=1
+task	Number1	typed			2=4.5	3=-2
+task	Duration1	typed			2=PT16H0M0S	3=PT1H30M0S
+task	Cost1	typed			2=9995	3=123450
+task	Date1	typed			2=2027-01-08T17:00:00
+task	Flag20	typed			2=1
+task	Text30	typed			2=North
+resource	Number1	typed			1=3	2=2.5
+resource	Duration1	typed			1=PT16H0M0S
+resource	Cost1	typed			1=9995
+resource	Flag1	typed			1=1
+resource	Date1	typed			1=2027-01-08T17:00:00
+resource	Text30	typed			1=Blue
+task	Text1	none	FormatNumber(2469/2)		2=1,234.50	3=1,234.50	4=1,234.50	6=1,234.50	7=1,234.50	8=1,234.50	9=1,234.50	10=1,234.50	11=1,234.50	12=1,234.50
+task	Text2	none	FormatNumber(-1234,1)		2=-1,234.0	3=-1,234.0	4=-1,234.0	6=-1,234.0	7=-1,234.0	8=-1,234.0	9=-1,234.0	10=-1,234.0	11=-1,234.0	12=-1,234.0
+task	Text3	none	FormatNumber(-1234,1,0,-1)		2=(1,234.0)	3=(1,234.0)	4=(1,234.0)	6=(1,234.0)	7=(1,234.0)	8=(1,234.0)	9=(1,234.0)	10=(1,234.0)	11=(1,234.0)	12=(1,234.0)
+task	Text4	none	FormatNumber(1/3)		2=0.33	3=0.33	4=0.33	6=0.33	7=0.33	8=0.33	9=0.33	10=0.33	11=0.33	12=0.33
+task	Text5	none	FormatNumber(1/3,2,0)		2=.33	3=.33	4=.33	6=.33	7=.33	8=.33	9=.33	10=.33	11=.33	12=.33
+task	Text6	none	FormatNumber(1/3,3,-1)		2=0.333	3=0.333	4=0.333	6=0.333	7=0.333	8=0.333	9=0.333	10=0.333	11=0.333	12=0.333
+task	Text7	none	FormatNumber(1234567,0,-1,0,0)		2=1234567	3=1234567	4=1234567	6=1234567	7=1234567	8=1234567	9=1234567	10=1234567	11=1234567	12=1234567
+task	Text8	none	FormatNumber("12",0)		2=12	3=12	4=12	6=12	7=12	8=12	9=12	10=12	11=12	12=12
+task	Text9	none	FormatNumber(5/2,0) & "|" & FormatNumber(7/2,0) & "|" & FormatNumber(-5/2,0)		2=3|4|-3	3=3|4|-3	4=3|4|-3	6=3|4|-3	7=3|4|-3	8=3|4|-3	9=3|4|-3	10=3|4|-3	11=3|4|-3	12=3|4|-3
+task	Text10	none	FormatNumber("abc")	
+task	Text11	none	FormatCurrency(-1234)		2=-$1,234.00	3=-$1,234.00	4=-$1,234.00	6=-$1,234.00	7=-$1,234.00	8=-$1,234.00	9=-$1,234.00	10=-$1,234.00	11=-$1,234.00	12=-$1,234.00
+task	Text12	none	FormatCurrency(1/3,1)		2=$0.3	3=$0.3	4=$0.3	6=$0.3	7=$0.3	8=$0.3	9=$0.3	10=$0.3	11=$0.3	12=$0.3
+task	Text13	none	FormatCurrency(-5,0)		2=-$5	3=-$5	4=-$5	6=-$5	7=-$5	8=-$5	9=-$5	10=-$5	11=-$5	12=-$5
+task	Text14	none	FormatCurrency(-5,0,-1,0)		2=-$5	3=-$5	4=-$5	6=-$5	7=-$5	8=-$5	9=-$5	10=-$5	11=-$5	12=-$5
+task	Text15	none	FormatPercent(1/3)		2=33.33%	3=33.33%	4=33.33%	6=33.33%	7=33.33%	8=33.33%	9=33.33%	10=33.33%	11=33.33%	12=33.33%
+task	Text16	none	FormatPercent(-1/3,1)		2=-33.3%	3=-33.3%	4=-33.3%	6=-33.3%	7=-33.3%	8=-33.3%	9=-33.3%	10=-33.3%	11=-33.3%	12=-33.3%
+task	Text17	none	FormatPercent(12)		2=1,200.00%	3=1,200.00%	4=1,200.00%	6=1,200.00%	7=1,200.00%	8=1,200.00%	9=1,200.00%	10=1,200.00%	11=1,200.00%	12=1,200.00%
+task	Text18	none	FormatPercent(1/300,0) & "|" & FormatPercent(1/300)		2=0%|0.33%	3=0%|0.33%	4=0%|0.33%	6=0%|0.33%	7=0%|0.33%	8=0%|0.33%	9=0%|0.33%	10=0%|0.33%	11=0%|0.33%	12=0%|0.33%
+task	Text19	none	FormatDateTime([Start])	a start and a duration typed as a text	2=4/01/2027 8:00:00 AM	3=11/01/2027 8:00:00 AM	4=15/01/2027 8:00:00 AM	6=21/01/2027 8:00:00 AM	7=5/02/2027 8:00:00 AM	8=11/02/2027 12:00:00 PM	9=6/01/2027 8:00:00 AM	10=7/01/2027 5:00:00 PM	11≠	12=4/01/2027 8:00:00 AM
+task	Text20	none	FormatDateTime([Start],1)	a start and a duration typed as a text	2=Monday, 4 January 2027	3=Monday, 11 January 2027	4=Friday, 15 January 2027	6=Thursday, 21 January 2027	7=Friday, 5 February 2027	8=Thursday, 11 February 2027	9=Wednesday, 6 January 2027	10=Thursday, 7 January 2027	11≠	12=Monday, 4 January 2027
+task	Text21	none	FormatDateTime([Start],2)	a start and a duration typed as a text	2=4/01/2027	3=11/01/2027	4=15/01/2027	6=21/01/2027	7=5/02/2027	8=11/02/2027	9=6/01/2027	10=7/01/2027	11≠	12=4/01/2027
+task	Text22	none	FormatDateTime([Start],3)	a start and a duration typed as a text	2=8:00:00 AM	3=8:00:00 AM	4=8:00:00 AM	6=8:00:00 AM	7=8:00:00 AM	8=12:00:00 PM	9=8:00:00 AM	10=5:00:00 PM	11≠	12=8:00:00 AM
+task	Text23	none	FormatDateTime([Start],4)	a start and a duration typed as a text	2=08:00	3=08:00	4=08:00	6=08:00	7=08:00	8=12:00	9=08:00	10=17:00	11≠	12=08:00
+task	Text24	none	FormatDateTime(46391)		2=4/01/2027	3=4/01/2027	4=4/01/2027	6=4/01/2027	7=4/01/2027	8=4/01/2027	9=4/01/2027	10=4/01/2027	11=4/01/2027	12=4/01/2027
+task	Text25	none	FormatDateTime([Deadline]) & "|"		6=1/02/2027 5:00:00 PM|
+task	Text26	none	FormatDateTime("5 Jan 2027",1)		2=Tuesday, 5 January 2027	3=Tuesday, 5 January 2027	4=Tuesday, 5 January 2027	6=Tuesday, 5 January 2027	7=Tuesday, 5 January 2027	8=Tuesday, 5 January 2027	9=Tuesday, 5 January 2027	10=Tuesday, 5 January 2027	11=Tuesday, 5 January 2027	12=Tuesday, 5 January 2027
+task	Text27	none	FormatDateTime(CDate("5 Jan 2027"))		2=5/01/2027	3=5/01/2027	4=5/01/2027	6=5/01/2027	7=5/01/2027	8=5/01/2027	9=5/01/2027	10=5/01/2027	11=5/01/2027	12=5/01/2027
+task	Text28	none	FormatDateTime([Start],5)	
+fields
+task	Start1	typed			2=2027-01-05T08:00:00
+task	Finish1	typed			2=2027-01-06T17:00:00
+task	Flag1	typed			2=1
+task	Number1	typed			2=4.5	3=-2
+task	Duration1	typed			2=PT16H0M0S	3=PT1H30M0S
+task	Cost1	typed			2=9995	3=123450
+task	Date1	typed			2=2027-01-08T17:00:00
+task	Flag20	typed			2=1
+resource	Number1	typed			1=3	2=2.5
+resource	Duration1	typed			1=PT16H0M0S
+resource	Cost1	typed			1=9995
+resource	Flag1	typed			1=1
+resource	Date1	typed			1=2027-01-08T17:00:00
+resource	Text30	typed			1=Blue
+task	Text1	none	Partition(15,0,10,5)		2=11:  	3=11:  	4=11:  	6=11:  	7=11:  	8=11:  	9=11:  	10=11:  	11=11:  	12=11:  
+task	Text2	none	Partition(-1,0,10,5)		2=  :-1	3=  :-1	4=  :-1	6=  :-1	7=  :-1	8=  :-1	9=  :-1	10=  :-1	11=  :-1	12=  :-1
+task	Text3	none	Partition(0,0,10,5)		2= 0: 4	3= 0: 4	4= 0: 4	6= 0: 4	7= 0: 4	8= 0: 4	9= 0: 4	10= 0: 4	11= 0: 4	12= 0: 4
+task	Text4	none	Partition(10,0,10,5)		2=10:10	3=10:10	4=10:10	6=10:10	7=10:10	8=10:10	9=10:10	10=10:10	11=10:10	12=10:10
+task	Text5	none	Partition(11,0,10,5)		2=11:  	3=11:  	4=11:  	6=11:  	7=11:  	8=11:  	9=11:  	10=11:  	11=11:  	12=11:  
+task	Text6	none	Partition(5,0,100,10)		2=  0:  9	3=  0:  9	4=  0:  9	6=  0:  9	7=  0:  9	8=  0:  9	9=  0:  9	10=  0:  9	11=  0:  9	12=  0:  9
+task	Text7	none	Partition(55,10,99,20)		2= 50: 69	3= 50: 69	4= 50: 69	6= 50: 69	7= 50: 69	8= 50: 69	9= 50: 69	10= 50: 69	11= 50: 69	12= 50: 69
+task	Text8	none	Partition(5/2,0,10,5)		2= 0: 4	3= 0: 4	4= 0: 4	6= 0: 4	7= 0: 4	8= 0: 4	9= 0: 4	10= 0: 4	11= 0: 4	12= 0: 4
+task	Text9	none	Partition(5,3,10,5)		2= 3: 7	3= 3: 7	4= 3: 7	6= 3: 7	7= 3: 7	8= 3: 7	9= 3: 7	10= 3: 7	11= 3: 7	12= 3: 7
+task	Text10	none	Partition(5,0,10,0) & "|"	
+task	Text11	none	InStrRev("abcabc","b",4) & ""		2=2	3=2	4=2	6=2	7=2	8=2	9=2	10=2	11=2	12=2
+task	Text12	none	InStrRev("abcabc","B") & ""		2=5	3=5	4=5	6=5	7=5	8=5	9=5	10=5	11=5	12=5
+task	Text13	none	InStrRev("abcabc","B",-1,1) & ""		2=5	3=5	4=5	6=5	7=5	8=5	9=5	10=5	11=5	12=5
+task	Text14	none	InStrRev("abc","x") & ""		2=0	3=0	4=0	6=0	7=0	8=0	9=0	10=0	11=0	12=0
+task	Text15	none	InStrRev("abc","") & ""		2=3	3=3	4=3	6=3	7=3	8=3	9=3	10=3	11=3	12=3
+task	Text16	none	InStrRev("","a") & ""		2=0	3=0	4=0	6=0	7=0	8=0	9=0	10=0	11=0	12=0
+task	Text17	none	InStrRev("abcabc","bc",2) & ""		2=0	3=0	4=0	6=0	7=0	8=0	9=0	10=0	11=0	12=0
+task	Text18	none	InStrRev("abcabc","b",0) & "|"	
+task	Text19	none	InStrRev("abcabc","b",99) & "|"		2=0|	3=0|	4=0|	6=0|	7=0|	8=0|	9=0|	10=0|	11=0|	12=0|
+task	Text20	none	StrReverse("") & "|"		2=|	3=|	4=|	6=|	7=|	8=|	9=|	10=|	11=|	12=|
+task	Text21	none	StrReverse(123)		2=321	3=321	4=321	6=321	7=321	8=321	9=321	10=321	11=321	12=321
+task	Text22	none	StrReverse([Start])	a start and a duration typed as a text	2=MA 00:00:8 7202/10/4	3=MA 00:00:8 7202/10/11	4=MA 00:00:8 7202/10/51	6=MA 00:00:8 7202/10/12	7=MA 00:00:8 7202/20/5	8=MP 00:00:21 7202/20/11	9=MA 00:00:8 7202/10/6	10=MP 00:00:5 7202/10/7	11≠noos	12=MA 00:00:8 7202/10/4
+task	Text23	none	Replace("abc","","x")		2=abc	3=abc	4=abc	6=abc	7=abc	8=abc	9=abc	10=abc	11=abc	12=abc
+task	Text24	none	Replace("abc","b","") & "|"		2=ac|	3=ac|	4=ac|	6=ac|	7=ac|	8=ac|	9=ac|	10=ac|	11=ac|	12=ac|
+task	Text25	none	Replace("abc","B","x",1,-1,0)		2=abc	3=abc	4=abc	6=abc	7=abc	8=abc	9=abc	10=abc	11=abc	12=abc
+task	Text26	none	Replace("","a","b") & "|"		2=|	3=|	4=|	6=|	7=|	8=|	9=|	10=|	11=|	12=|
+task	Text27	none	InStr("aBc","b") & "|" & InStr(1,"aBc","b") & "|" & InStr(1,"aBc","b",0)		2=2|2|0	3=2|2|0	4=2|2|0	6=2|2|0	7=2|2|0	8=2|2|0	9=2|2|0	10=2|2|0	11=2|2|0	12=2|2|0
+task	Text28	none	IIf("a"="A","same","other")		2=other	3=other	4=other	6=other	7=other	8=other	9=other	10=other	11=other	12=other
+task	Text29	none	StrComp("a","A") & ""		2=0	3=0	4=0	6=0	7=0	8=0	9=0	10=0	11=0	12=0
+task	Text30	none	Weekday(#5/1/2027#) & "|" & WeekdayName(1) & "|" & MonthName(1)		2=7|Monday|January	3=7|Monday|January	4=7|Monday|January	6=7|Monday|January	7=7|Monday|January	8=7|Monday|January	9=7|Monday|January	10=7|Monday|January	11=7|Monday|January	12=7|Monday|January
+fields
+task	Start1	typed			2=2027-01-05T08:00:00
+task	Finish1	typed			2=2027-01-06T17:00:00
+task	Flag1	typed			2=1
+task	Number1	typed			2=4.5	3=-2
+task	Duration1	typed			2=PT16H0M0S	3=PT1H30M0S
+task	Cost1	typed			2=9995	3=123450
+task	Date1	typed			2=2027-01-08T17:00:00
+task	Flag20	typed			2=1
+task	Text30	typed			2=North
+resource	Number1	typed			1=3	2=2.5
+resource	Duration1	typed			1=PT16H0M0S
+resource	Cost1	typed			1=9995
+resource	Flag1	typed			1=1
+resource	Date1	typed			1=2027-01-08T17:00:00
+resource	Text30	typed			1=Blue
+task	Text1	none	IsNull(Choose(4,"a")) & ""		2=True	3=True	4=True	6=True	7=True	8=True	9=True	10=True	11=True	12=True
+task	Text2	none	(Choose(4,1)+1) & "|"		2=|	3=|	4=|	6=|	7=|	8=|	9=|	10=|	11=|	12=|
+task	Text3	none	Choose(4,"a")	
+task	Text5	none	IIf(Choose(4,1)=0,"zero","other")		2=other	3=other	4=other	6=other	7=other	8=other	9=other	10=other	11=other	12=other
+task	Text6	none	IIf(Choose(4,"a")="","empty","other")		2=other	3=other	4=other	6=other	7=other	8=other	9=other	10=other	11=other	12=other
+task	Text7	none	Len(Choose(4,"a")) & "|"		2=|	3=|	4=|	6=|	7=|	8=|	9=|	10=|	11=|	12=|
+task	Text8	none	(Switch(1=2,1)+1) & "|"		2=|	3=|	4=|	6=|	7=|	8=|	9=|	10=|	11=|	12=|
+task	Text9	none	Choose(0,"a","b") & "|"		2=|	3=|	4=|	6=|	7=|	8=|	9=|	10=|	11=|	12=|
+task	Text10	none	Choose(3/2,"a","b") & Choose(5/2,"a","b","c")		2=ab	3=ab	4=ab	6=ab	7=ab	8=ab	9=ab	10=ab	11=ab	12=ab
+task	Flag6	none	Choose(4,1)	
+task	Cost6	none	Choose(4,1)	
+task	Date6	none	Choose(4,[Start])	
+task	Date7	none	Choose(4,"a")	
+task	Duration6	none	Choose(4,1)	
+task	Start6	none	Choose(4,[Start])	
+task	Number6	none	Choose(4,1)	
+task	Number7	none	Choose(4,"a")	
+task	Text11	none	IIf(Choose(4,1),"yes","no")		2=no	3=no	4=no	6=no	7=no	8=no	9=no	10=no	11=no	12=no
+task	Text12	none	UCase(Choose(4,"a")) & "|"		2=|	3=|	4=|	6=|	7=|	8=|	9=|	10=|	11=|	12=|
+task	Text13	none	IsNumeric(Choose(4,1)) & ""		2=False	3=False	4=False	6=False	7=False	8=False	9=False	10=False	11=False	12=False
+task	Text14	none	IsDate(Choose(4,1)) & ""		2=False	3=False	4=False	6=False	7=False	8=False	9=False	10=False	11=False	12=False
+task	Text15	none	(1 & Choose(4,1)) & "|"		2=1|	3=1|	4=1|	6=1|	7=1|	8=1|	9=1|	10=1|	11=1|	12=1|
+task	Text16	none	(1+Choose(4,1)) & "|"		2=|	3=|	4=|	6=|	7=|	8=|	9=|	10=|	11=|	12=|
+task	Text17	none	Not Choose(4,1)	
+task	Text18	none	(Choose(4,1)=Choose(5,1)) & "|"		2=|	3=|	4=|	6=|	7=|	8=|	9=|	10=|	11=|	12=|
+task	Text19	none	Format(Choose(4,1),"0.00") & "|"		2=|	3=|	4=|	6=|	7=|	8=|	9=|	10=|	11=|	12=|
+task	Text20	none	CStr(Choose(4,1)) & "|"	
+fields
+task	Start1	typed			2=2027-01-05T08:00:00
+task	Finish1	typed			2=2027-01-06T17:00:00
+task	Flag1	typed			2=1
+task	Date1	typed			2=2027-01-08T17:00:00
+task	Flag20	typed			2=1
+task	Text30	typed			2=North
+resource	Number1	typed			1=3	2=2.5
+resource	Duration1	typed			1=PT16H0M0S
+resource	Cost1	typed			1=9995
+resource	Flag1	typed			1=1
+resource	Date1	typed			1=2027-01-08T17:00:00
+resource	Text30	typed			1=Blue
+task	Text1	none	String(254,"x")		2=xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx	3=xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx	4=xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx	6=xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx	7=xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx	8=xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx	9=xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx	10=xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx	11=xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx	12=xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+task	Text2	none	String(255,"x")		2=xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx	3=xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx	4=xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx	6=xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx	7=xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx	8=xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx	9=xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx	10=xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx	11=xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx	12=xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+task	Text3	none	String(256,"x")	
+task	Text4	none	Len([Text1]) & "|" & Len([Text2])		2=254|255	3=254|255	4=254|255	6=254|255	7=254|255	8=254|255	9=254|255	10=254|255	11=254|255	12=254|255
+task	Text5	none	Len([Text3]) & "|"	
+task	Text6	none	Left(String(300,"x"),255)		2=xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx	3=xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx	4=xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx	6=xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx	7=xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx	8=xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx	9=xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx	10=xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx	11=xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx	12=xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+task	Text7	none	String(200,"x") & String(56,"y")	
+task	Number1	none	10^15		2=1000000000000000	3=1000000000000000	4=1000000000000000	6=1000000000000000	7=1000000000000000	8=1000000000000000	9=1000000000000000	10=1000000000000000	11=1000000000000000	12=1000000000000000
+task	Number2	none	10^20		2=100000000000000000000	3=100000000000000000000	4=100000000000000000000	6=100000000000000000000	7=100000000000000000000	8=100000000000000000000	9=100000000000000000000	10=100000000000000000000	11=100000000000000000000	12=100000000000000000000
+task	Number3	none	10^25		2=10000000000000000905969664	3=10000000000000000905969664	4=10000000000000000905969664	6=10000000000000000905969664	7=10000000000000000905969664	8=10000000000000000905969664	9=10000000000000000905969664	10=10000000000000000905969664	11=10000000000000000905969664	12=10000000000000000905969664
+task	Number4	none	10^30		2=1000000000000000019884624838656	3=1000000000000000019884624838656	4=1000000000000000019884624838656	6=1000000000000000019884624838656	7=1000000000000000019884624838656	8=1000000000000000019884624838656	9=1000000000000000019884624838656	10=1000000000000000019884624838656	11=1000000000000000019884624838656	12=1000000000000000019884624838656
+task	Number5	none	10^40	
+task	Duration1	none	2147483647	a duration too long for Project	2≠PT0H-1M0S	3≠PT0H-1M0S	4≠PT0H-1M0S	6≠PT0H-1M0S	7≠PT0H-1M0S	8≠PT0H-1M0S	9≠PT0H-1M0S	10≠PT0H-1M0S	11≠PT0H-1M0S	12≠PT0H-1M0S
+task	Duration2	none	300000000	a duration too long for Project	2≠PT-2158278H-49M-36S	3≠PT-2158278H-49M-36S	4≠PT-2158278H-49M-36S	6≠PT-2158278H-49M-36S	7≠PT-2158278H-49M-36S	8≠PT-2158278H-49M-36S	9≠PT-2158278H-49M-36S	10≠PT-2158278H-49M-36S	11≠PT-2158278H-49M-36S	12≠PT-2158278H-49M-36S
+task	Duration3	none	10^8		2=PT1666666H40M0S	3=PT1666666H40M0S	4=PT1666666H40M0S	6=PT1666666H40M0S	7=PT1666666H40M0S	8=PT1666666H40M0S	9=PT1666666H40M0S	10=PT1666666H40M0S	11=PT1666666H40M0S	12=PT1666666H40M0S
+task	Cost1	none	10^17		2=10000000000000000000	3=10000000000000000000	4=10000000000000000000	6=10000000000000000000	7=10000000000000000000	8=10000000000000000000	9=10000000000000000000	10=10000000000000000000	11=10000000000000000000	12=10000000000000000000
+task	Cost2	none	10^20		2=10000000000000000000000	3=10000000000000000000000	4=10000000000000000000000	6=10000000000000000000000	7=10000000000000000000000	8=10000000000000000000000	9=10000000000000000000000	10=10000000000000000000000	11=10000000000000000000000	12=10000000000000000000000
+task	Cost3	none	10^30		2=100000000000000005366162204393472	3=100000000000000005366162204393472	4=100000000000000005366162204393472	6=100000000000000005366162204393472	7=100000000000000005366162204393472	8=100000000000000005366162204393472	9=100000000000000005366162204393472	10=100000000000000005366162204393472	11=100000000000000005366162204393472	12=100000000000000005366162204393472
+task	Cost4	none	10^100	
+task	Duration4	none	-10^8		2=PT1666666H40M0S	3=PT1666666H40M0S	4=PT1666666H40M0S	6=PT1666666H40M0S	7=PT1666666H40M0S	8=PT1666666H40M0S	9=PT1666666H40M0S	10=PT1666666H40M0S	11=PT1666666H40M0S	12=PT1666666H40M0S
+task	Number6	none	10^60	
+task	Number7	none	10^100	
+task	Number8	none	10^200	
+task	Number9	none	-10^100	
+task	Number10	none	10^299	
+task	Number11	none	1/10^20		2=0	3=0	4=0	6=0	7=0	8=0	9=0	10=0	11=0	12=0
+task	Text11	none	1+1+1+1+1+1+1+1+1+1		2=10	3=10	4=10	6=10	7=10	8=10	9=10	10=10	11=10	12=10
+task	Text12	none	1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1		2=30	3=30	4=30	6=30	7=30	8=30	9=30	10=30	11=30	12=30
+task	Text13	none	1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1		2=60	3=60	4=60	6=60	7=60	8=60	9=60	10=60	11=60	12=60
+task	Text14	none	1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1		2=100	3=100	4=100	6=100	7=100	8=100	9=100	10=100	11=100	12=100
+task	Text15	none	1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1	a decimal number in the formula	2≠	3≠	4≠	6≠	7≠	8≠	9≠	10≠	11≠	12≠
+task	Text18	none	IIf([ID]=1,"a1",IIf([ID]=2,"a2",IIf([ID]=3,"a3",IIf([ID]=4,"a4",IIf([ID]=5,"a5","other")))))		2=a2	3=a3	4=a4	6=other	7=other	8=other	9=other	10=other	11=other	12=other
+fields
+task	Start1	typed			2=2027-01-05T08:00:00
+task	Finish1	typed			2=2027-01-06T17:00:00
+task	Flag1	typed			2=1
+task	Number1	typed			2=4.5	3=-2
+task	Duration1	typed			2=PT16H0M0S	3=PT1H30M0S
+task	Cost1	typed			2=9995	3=123450
+task	Date1	typed			2=2027-01-08T17:00:00
+task	Flag20	typed			2=1
+task	Text30	typed			2=North
+resource	Number1	typed			1=3	2=2.5
+resource	Duration1	typed			1=PT16H0M0S
+resource	Cost1	typed			1=9995
+resource	Flag1	typed			1=1
+resource	Date1	typed			1=2027-01-08T17:00:00
+resource	Text30	typed			1=Blue
+resource	Text1	none	[BCWS] & "|"		1=3360|	2=1080|	3=4000|	4=0|
+resource	Text2	none	[BCWP] & "|"		1=2400|	2=540|	3=2000|	4=0|
+resource	Text3	none	[ACWP] & "|"		1=2410|	2=540|	3=2000|	4=0|
+resource	Text4	none	[SV] & "|"	the last digit of a sum	1≠-960.000000000001|	2=-540|	3=-2000|	4=0|
+resource	Text5	none	[CV] & "|"		1=-10|	2=0|	3=0|	4=0|
+resource	Text6	none	[VAC] & "|"		1=-34|	2=0|	3=0|	4=0|
+resource	Text8	none	[Cost Variance] & "|"		1=30|	2=-180|	3=0|	4=0|
+resource	Text9	none	[Work Variance] & "|"		1=0|	2=0|	3=0|	4=0|
+resource	Text11	none	[Type] & "|"		1=0|	2=0|	3=1|	4=2|
+resource	Text12	none	[Peak] & "|"		1=2|	2=1|	3=0|	4=0|
+resource	Text13	none	[Available From] & "|"	
+resource	Text15	none	[Base Calendar] & "|"		1=Standard|	2=Standard|	3=|	4=|
+resource	Text16	none	[Overallocated] & "|"		1=False|	2=False|	3=False|	4=False|
+resource	Text17	none	[% Work Complete] & "|"		1=29|	2=12|	3=50|	4=0|
+resource	Text18	none	[Start] & "|"		1=4/01/2027 8:00:00 AM|	2=11/01/2027 8:00:00 AM|	3=11/01/2027 8:00:00 AM|	4=6/01/2027 8:00:00 AM|
+resource	Text19	none	[Finish] & "|"		1=3/02/2027 5:00:00 PM|	2=11/02/2027 12:00:00 PM|	3=13/01/2027 5:00:00 PM|	4=7/01/2027 5:00:00 PM|
+resource	Text20	none	[Material Label] & "|"		1=|	2=|	3=m3|	4=|
+fields
+task	Start1	typed			2=2027-01-05T08:00:00
+task	Finish1	typed			2=2027-01-06T17:00:00
+task	Flag1	typed			2=1
+task	Date1	typed			2=2027-01-08T17:00:00
+task	Flag20	typed			2=1
+task	Text30	typed			2=North
+resource	Number1	typed			1=3	2=2.5
+resource	Duration1	typed			1=PT16H0M0S
+resource	Cost1	typed			1=9995
+resource	Flag1	typed			1=1
+resource	Date1	typed			1=2027-01-08T17:00:00
+resource	Text30	typed			1=Blue
+task	Number1	none	3.4*10^38	
+task	Number2	none	3.5*10^38	
+task	Number3	none	10^35		2=99999999999999996863366107917975552	3=99999999999999996863366107917975552	4=99999999999999996863366107917975552	6=99999999999999996863366107917975552	7=99999999999999996863366107917975552	8=99999999999999996863366107917975552	9=99999999999999996863366107917975552	10=99999999999999996863366107917975552	11=99999999999999996863366107917975552	12=99999999999999996863366107917975552
+task	Number4	none	10^39	
+task	Number5	none	-3.4*10^38	
+task	Duration1	none	214748364		2=PT3579139H24M0S	3=PT3579139H24M0S	4=PT3579139H24M0S	6=PT3579139H24M0S	7=PT3579139H24M0S	8=PT3579139H24M0S	9=PT3579139H24M0S	10=PT3579139H24M0S	11=PT3579139H24M0S	12=PT3579139H24M0S
+task	Duration2	none	214748365	a duration too long for Project	2≠PT-3579139H-24M-36S	3≠PT-3579139H-24M-36S	4≠PT-3579139H-24M-36S	6≠PT-3579139H-24M-36S	7≠PT-3579139H-24M-36S	8≠PT-3579139H-24M-36S	9≠PT-3579139H-24M-36S	10≠PT-3579139H-24M-36S	11≠PT-3579139H-24M-36S	12≠PT-3579139H-24M-36S
+task	Duration3	none	-214748364		2=PT-3579139H-24M0S	3=PT-3579139H-24M0S	4=PT-3579139H-24M0S	6=PT-3579139H-24M0S	7=PT-3579139H-24M0S	8=PT-3579139H-24M0S	9=PT-3579139H-24M0S	10=PT-3579139H-24M0S	11=PT-3579139H-24M0S	12=PT-3579139H-24M0S
+task	Cost1	none	10^38	
+task	Cost2	none	10^45	
+task	Cost3	none	10^60	
+task	Number6	none	-10^39	
 plan	plan-3.xml	2026-12-27T08:00:00
 fields
 task	Start1	typed			2=2027-01-05T08:00:00

@@ -49,7 +49,7 @@ public enum Scheduler {
     private static func apply(_ run: inout SchedulingRun, to project: inout Project) {
         run.apply(to: &project)
         EarnedValueCalculator.apply(to: &project, clocks: run.clocks)
-        FormulaCalculator.apply(to: &project)
+        project.scheduleWarnings += project.calculateCustomFields()
     }
 }
 

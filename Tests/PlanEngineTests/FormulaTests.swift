@@ -4,7 +4,7 @@
 import XCTest
 @testable import PlanEngine
 
-/// The language of custom fields' formulas (SPEC 5.12). What Microsoft Project itself gives for about 400 formulas is compared in
+/// The language of custom fields' formulas (SPEC 5.12). What Microsoft Project itself gives for more than a thousand formulas is compared in
 /// FormulaValuesTests; here is what those can't tell: other regions, mistakes, limits, and how the fields of a plan are worked out together.
 final class FormulaTests: XCTestCase {
     /// Monday 4 January 2027 at 8:00.
@@ -58,6 +58,52 @@ final class FormulaTests: XCTestCase {
             "IIf([Duration]>0;[Cost]/([Duration]/480);0)": "100",
             "Round(1,25*[Cost];1)": "375",
         ], fields)
+    }
+
+    /// Choose and Switch give nothing when nothing is chosen. It goes on through a calculation, unless the other side of And or Or decides by itself, and no
+    /// field holds it.
+    func testNothingChosenIsNothing() throws {
+        check([
+            "Choose(3,1,2)": nil,
+            "Switch(1=2,1)": nil,
+            #"IsNull(1-Choose(3,1)) & """#: "True",
+            #"IsNull(-Choose(3,1)) & """#: "True",
+            #"IsNull(Left(Choose(3,1),1)) & """#: "True",
+            #"IsNull(Choose(1,1)) & """#: "False",
+            #"Choose(3,1) & Choose(3,1)"#: nil,
+            #"IsNull(Choose(3,1) And True) & """#: "True",
+            #"(Choose(3,1) And False) & """#: "0",
+            #"(True And Choose(3,1)) & "|""#: "|",
+            #"(Choose(3,1) Or True) & """#: "-1",
+            #"IsNull(False Or Choose(3,1)) & """#: "True",
+            #"(Choose(3,1) Imp True) & (False Imp Choose(3,1))"#: "-1-1",
+            #"IsNull(Choose(3,1) Imp False) & """#: "True",
+            #"IIf(Choose(3,True),"met","not met")"#: "not met",
+            // These need something.
+            "CDbl(Choose(3,1))": nil,
+            #"IIf(IsNull(Sqr(Choose(3,1))),"nothing","something")"#: nil,
+        ])
+        for kind in [CustomFieldKind.number, .cost, .duration, .flag, .date, .start, .finish] { XCTAssertNil(try value("Choose(3,1)", in: kind), "\(kind)") }
+    }
+
+    /// A text is read more freely where a formula calculates with it than where a field takes it.
+    func testReadsNumbersInTexts() throws {
+        check([
+            #""$5"+1"#: "6",
+            #""(5)"+0"#: "-5",
+            #""($1,234.5)"+0"#: "-1234.5",
+            #""&HFF"+0"#: "255",
+            #""&o17"+0"#: "15",
+            #""(-5)"+0"#: nil,
+            #""()"+0"#: nil,
+            #""&HFG"+0"#: nil,
+            #""&H"+0"#: nil,
+            #""&H-1"+0"#: nil,
+            #""50%"+0"#: nil,
+            #"IIf("$0","met","not met")"#: "not met",
+        ])
+        XCTAssertNil(try value(#""(5)""#, in: .number))
+        XCTAssertNil(try value(#""&HFF""#, in: .number))
     }
 
     func testSaysWhyAFormulaCantBeRead() {
@@ -153,7 +199,13 @@ final class FormulaTests: XCTestCase {
             #"Val("1.5")"#: "1,5",
             #"CDate("13.1.2027")"#: "Mi 13.01.27",
             "MonthName(3)": "März",
+            // The symbol stands after the amount.
+            #"Format(1234.5,"Currency")"#: "1.234,50 €",
+            "FormatCurrency(-1234.5;1)": "-1.234,5 €",
+            "FormatCurrency(-1234.5;1;-1;-1)": "(1.234,5 €)",
+            "FormatPercent(1/3)": "33,33%",
         ], region: german)
+        XCTAssertEqual([german, Region(Locale(identifier: "en_AU")), Region(Locale(identifier: "de_CH"))].map(\.currencySymbolPosition), [3, 0, 2])
         XCTAssertEqual(Region(Locale(identifier: "en_US")).order, [.month, .day, .year])
         XCTAssertEqual(Region(Locale(identifier: "en_AU")).order, [.day, .month, .year])
         XCTAssertEqual(Region(Locale(identifier: "sv_SE")).order, [.year, .month, .day])
@@ -200,6 +252,19 @@ final class FormulaTests: XCTestCase {
         XCTAssertEqual(try value(#""4/1/2027 9:15""#, in: .finish)?.time, WallTime(year: 2027, month: 1, day: 4, hour: 9, minute: 15))
         XCTAssertEqual(try value(#"CDate("4/1/2027")"#, in: .finish)?.time, WallTime(year: 2027, month: 1, day: 4))
         XCTAssertEqual(try value(#""NA""#, in: .date), .noDate)
+        // The calendar has the days from 1984 to 2149.
+        XCTAssertNil(try value("DateSerial(1983,12,31)", in: .date))
+        XCTAssertEqual(try value("DateSerial(1984,1,1)", in: .date)?.time, WallTime(year: 1984, month: 1, day: 1))
+        XCTAssertEqual(try value("DateSerial(2149,12,31)", in: .finish)?.time, WallTime(year: 2149, month: 12, day: 31))
+        XCTAssertNil(try value(#""1/1/2150""#, in: .start))
+        // What a field has no room for.
+        XCTAssertEqual(try value(#"String(255,"x")"#), .text(String(repeating: "x", count: 255)))
+        XCTAssertNil(try value(#"String(256,"x")"#))
+        XCTAssertEqual(try number("10^35", .number), 1e35)
+        XCTAssertNil(try number("10^38", .number))
+        XCTAssertNil(try number("-10^38", .cost))
+        XCTAssertEqual(try number("214748364", .duration), 214_748_364)
+        XCTAssertNil(try number("214748365", .duration))
         XCTAssertNil(try value("1", in: .outlineCode))
     }
 
@@ -319,6 +384,21 @@ final class FormulaTests: XCTestCase {
         p.reschedule()
         XCTAssertEqual(p.resources.map { $0.customValues[text1]?.value }, ["Ann 3", "Bob 1"])
         XCTAssertEqual(p.scheduleWarnings.map(\.message), ["The formula in the resource field Text1 can't be calculated: there is no field [% Complete]. Its values were left as they were."])
+    }
+
+    /// The fields can be worked out without scheduling, and the plan then stays as it is.
+    func testWorksOutThePlanAsItStands() {
+        var p = phases()
+        p.edit(4) { $0.duration = .days(9) }
+        p.customFields = [
+            CustomField(fieldID: number1, name: "Number1", formula: "[Duration]/480"),
+            CustomField(fieldID: number2, name: "Number2", formula: "Rnd()"),
+        ]
+        let before = p
+        XCTAssertEqual(p.calculateCustomFields().map(\.message), ["The formula in Number2 can't be calculated: PlanEngine has no function Rnd. Its values were left as they were."])
+        XCTAssertEqual(values(p, number1), [nil, "3", "2", "9"])
+        XCTAssertEqual(p.tasks.map(\.finish), before.tasks.map(\.finish))
+        XCTAssertEqual(p.scheduleWarnings, before.scheduleWarnings)
     }
 
     /// The current date is the plan's own, or else the status date, and never the computer's.

@@ -101,7 +101,7 @@ extension Formula.Working {
         case "medium time": return try date(value, "hh:nn AM/PM") ?? text(value)
         case "short time": return try date(value, "hh:nn") ?? text(value)
         case "general number": return try numeric(value).map { Formula.text($0, region) } ?? text(value)
-        case "currency": return try numeric(value).map { NumberPattern(NumberPattern.literal(region.currencySymbol) + "#,##0.00").text($0, region) } ?? text(value)
+        case "currency": return try numeric(value).map { NumberPattern(region.pattern(ofMoney: "#,##0.00")).text($0, region) } ?? text(value)
         case "fixed": return try numeric(value).map { NumberPattern("0.00").text($0, region) } ?? text(value)
         case "standard": return try numeric(value).map { NumberPattern("#,##0.00").text($0, region) } ?? text(value)
         case "percent": return try numeric(value).map { NumberPattern("0.00%").text($0, region) } ?? text(value)
@@ -126,9 +126,27 @@ extension Formula.Working {
 
     /// A value as the number a pattern shows, or nil for a text that is none.
     private func numeric(_ value: Formula.Value) throws -> Double? {
-        if case .text(let text) = value { return at.region.number(in: text) }
+        if case .text(let text) = value { return at.region.amount(in: text) }
         if case .date(let days) = value { return try known(days) }
         return try number(value)
+    }
+
+    /// `FormatNumber`, `FormatCurrency` and `FormatPercent`. After the number come how many places it shows, and three choices: a 0 before the point, brackets for less than
+    /// nothing, and thousands apart. -1 is yes and 0 is no; -2 leaves it to the region, and -1 places do.
+    func formatted(_ function: Formula.Function, _ given: [Formula.Value]) throws -> String {
+        let own = try number(given[0]) * (function == .formatpercent ? 100 : 1), places = given.count > 1 ? Int(try number(given[1]).rounded(.toNearestOrEven)) : -1
+        guard (-1...99).contains(places) else { throw Formula.NoValue() }
+        func choice(_ index: Int, or other: Bool) throws -> Bool {
+            guard index < given.count else { return other }
+            let choice = try number(given[index]).rounded(.toNearestOrEven)
+            return choice == -2 ? other : choice != 0
+        }
+        let hasZero = try choice(2, or: true), hasBrackets = try choice(3, or: false), isApart = try choice(4, or: true)
+        let shown = places < 0 ? 2 : places, isNegative = DecimalDigits(own).rounded(places: shown).isNegative
+        var pattern = (isApart ? "#,##" : "") + (hasZero || shown == 0 ? "0" : "#") + (shown > 0 ? "." + String(repeating: "0", count: shown) : "")
+        if function == .formatcurrency { pattern = at.region.pattern(ofMoney: pattern) }
+        let text = NumberPattern(pattern).text(abs(own), at.region) + (function == .formatpercent ? "%" : "")
+        return !isNegative ? text : hasBrackets ? "(\(text))" : "-" + text
     }
 
     /// A value as a date by a pattern, or nil for a text that is none.

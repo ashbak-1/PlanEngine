@@ -19,6 +19,8 @@ public struct Region: Hashable, Sendable {
     public var decimalSeparator = "."
     public var groupingSeparator = ","
     public var currencySymbol = "$"
+    /// Where that stands, as in Project's files: 0 before the amount and 1 after it, 2 and 3 the same with a space between them.
+    public var currencySymbolPosition = 0
     public var firstDayOfWeek = Weekday.monday
     /// How a date is written in a text field, as one of Project's numbered formats (`PjDateFormat`): 9 is Mon 4/01/27.
     public var dateFormat = 9
@@ -70,6 +72,12 @@ public struct Region: Hashable, Sendable {
         decimalSeparator = locale.decimalSeparator ?? "."
         groupingSeparator = locale.groupingSeparator ?? ","
         currencySymbol = locale.currencySymbol ?? "$"
+        let money = NumberFormatter()
+        money.locale = locale
+        money.numberStyle = .currency
+        // Such as ¤#,##0.00 and #,##0.00 ¤.
+        let format = money.positiveFormat ?? "", symbol = format.firstIndex(of: "¤") ?? format.startIndex
+        currencySymbolPosition = (symbol < format.firstIndex { "#0".contains($0) } ?? format.endIndex ? 0 : 1) + (format.contains(where: \.isWhitespace) ? 2 : 0)
         firstDayOfWeek = Weekday(rawValue: locale.calendar.firstWeekday) ?? .monday
     }
 
@@ -126,6 +134,12 @@ public struct Region: Hashable, Sendable {
     /// The short date without its year.
     private var dayAndMonth: String {
         String(shortDate.filter { $0 != "y" }).trimmingCharacters(in: CharacterSet.letters.inverted)
+    }
+
+    /// A pattern for an amount as one for a sum of money.
+    func pattern(ofMoney amount: String) -> String {
+        let symbol = NumberPattern.literal(currencySymbol), space = currencySymbolPosition > 1 ? " " : ""
+        return currencySymbolPosition % 2 == 0 ? symbol + space + amount : amount + space + symbol
     }
 
     // MARK: Dates as text
@@ -281,6 +295,20 @@ public struct Region: Hashable, Sendable {
 
     // MARK: Reading
 
+    /// The number a text is where a formula calculates with it, or nil. It can be a sum of money, stand between brackets for less than nothing, and be written with
+    /// &H or &O, which a field doesn't take.
+    func amount(in text: String) -> Double? {
+        let text = text.trimmingCharacters(in: .whitespaces)
+        if text.hasPrefix("("), text.hasSuffix(")") {
+            return number(in: String(text.dropFirst().dropLast()), isMoney: true).flatMap { $0 < 0 ? nil : -$0 }
+        }
+        if let radix = ["&h": 16, "&o": 8][text.prefix(2).lowercased()] {
+            let digits = text.dropFirst(2)
+            return digits.first?.isHexDigit == true ? Int(digits, radix: radix).map(Double.init) : nil
+        }
+        return number(in: text, isMoney: true)
+    }
+
     /// The number a text is, or nil. Its sign can stand behind it. A sum of money can have the currency's symbol.
     func number(in text: String, isMoney: Bool = false) -> Double? {
         var rest = text.trimmingCharacters(in: .whitespaces), isNegative = false
@@ -414,8 +442,8 @@ public struct Region: Hashable, Sendable {
         return Region.day(year, monthNumber, day).map { (Double($0) + Double(second ?? 0) / 86_400, second != nil) }
     }
 
-    /// The year two digits stand for: 0 to 29 are in this century.
-    static func year(_ number: Int, _ isWhole: Bool = false) -> Int { isWhole || number > 99 ? number : number < 30 ? 2000 + number : 1900 + number }
+    /// The year two digits stand for: 0 to 49 are in this century.
+    static func year(_ number: Int, _ isWhole: Bool = false) -> Int { isWhole || number > 99 ? number : number < 50 ? 2000 + number : 1900 + number }
 
     /// The days from 30 December 1899 to a date, if there is such a date.
     private static func day(_ year: Int?, _ month: Int, _ day: Int) -> Int? {

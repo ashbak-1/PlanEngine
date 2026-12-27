@@ -1120,21 +1120,23 @@ Five more series on 27 December:
 
 ### 3.31 Formulas and roll-ups (27 December 2026)
 
-The F cases (3.7) had one formula each. This time Project was given 948 formulas and 41 roll-ups, in 989 custom fields of tasks and resources, worked them out in three small plans and saved the values as XML: every operator, every function on
-Microsoft's page but `CDec` (which Project refuses), named formats, every kind of field as the result, all eight roll-ups, and the value of nearly every field that a task, a resource and the plan have. The plans have summary tasks, a milestone, progress, a
+The F cases (3.7) had one formula each. This time Project was given 1,246 formulas and 41 roll-ups, in 1,287 custom fields of tasks and resources, worked them out in three small plans and saved the values as XML: every operator, every function on
+Microsoft's page but `CDec` (which Project refuses) and others of Visual Basic's, named formats, every kind of field as the result, all eight roll-ups, and the value of nearly every field that a task, a resource and the plan have. The plans have summary tasks, a milestone, progress, a
 baseline, an inactive task, a manually scheduled one with its dates typed as texts, a deadline, overtime, a material, a cost resource, a calendar of a task's own and days off. `Conformance/formulas` has the plans, and `values.tsv` every value.
 
-`FormulaValuesTests` schedules each plan in PlanEngine, works the fields out and compares every row: 909 fields and 9,560 values.
+`FormulaValuesTests` schedules each plan in PlanEngine, works the fields out and compares every row: 1,200 fields and 12,916 values.
 
 | | Values |
 |---|---|
-| The same as in Project | 9,305 |
-| No value in Project because of a number with a point, or too large for 32 bits, in the formula of a text or date field (SPEC 5.12) | 138 |
-| Dates and a duration typed as texts, which PlanEngine doesn't have | 107 |
+| The same as in Project | 12,563 |
+| No value in Project because of a number with a point, or too large for 32 bits, in the formula of a text or date field (SPEC 5.12) | 148 |
+| Dates and a duration typed as texts, which PlanEngine doesn't have | 117 |
+| Durations and dates past Project's limits, which it gets wrong | 59 |
+| Whole numbers of more than 15 digits, and the year 100, joined to a text | 20 |
 | `CCur(1)`, which Project shows as money | 8 |
-| BCWS and SV of a cost resource, 0 in Project | 2 |
+| The last digit of a sum: -960.000000000001 | 1 |
 
-The other 80 fields ask for the clock or the file's name, use a field PlanEngine has no value for or `Rnd` (SPEC 5.12), or give a text of two lines, which XML changes.
+The other 87 fields ask for the clock or the file's name, use a field or a function PlanEngine doesn't have (SPEC 5.12), are too long for the table, or give a text of two lines, which XML changes.
 
 **Other plans.** 7 of the 28 private plans (3.24) have formulas, 56 in all: every one of their 102,872 values is as Project saved it, with the day the plan was last saved as the current date. So are the 260 values in 5 plans that Microsoft Press published for its books.
 
@@ -1146,8 +1148,11 @@ The other 80 fields ask for the clock or the file's name, use a field PlanEngine
 - While nothing is performed, a task's and a resource's estimate at completion is what they cost now, and only an assignment's is its budget (SPEC 5.9).
 - A task with progress on the way to the midnight before the status date is on schedule (`[Status]` 1).
 - Resources' formulas had been worked out on tasks.
+- An assignment of a cost resource has a BCWS, BCWP and ACWP of 0, and so has the resource, although its task counts them. 12 of them in a plan with a baseline show it, at 0, 50 and 100 % (SPEC 5.9).
 
-**Open:** what a number, cost, duration or date field without a value gives another formula; long numbers with an exponent; dates typed with a time between two #; the cost resource's planned value; and how long a formula may be in Project.
+**What a field can hold** (SPEC 5.12): Project was given ever longer texts, formulas and numbers, and ever later dates. A text field has room for 255 characters and a formula for 4,094.
+
+**Open:** outline codes in formulas; numbers between 10^35, which a number field holds, and 3.4 × 10^38, which it doesn't; and `And`, `Or` and `Imp` with nothing on one side, which follow Microsoft's description of Visual Basic.
 
 ### 3.32 What follows inactive tasks and phases (27 December 2026)
 

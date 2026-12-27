@@ -15,6 +15,8 @@ public struct Formula: Sendable {
         case yes(Bool)
         /// Days since 30 December 1899. Less than one is a time without a day.
         case date(Double)
+        /// What Choose and Switch give when nothing is chosen: Visual Basic's Null. What is calculated with it is nothing as well, and no field holds it.
+        case nothing
 
         /// A date field that has no date, which Project shows as NA. It is later than every date.
         public static let noDate = Value.date(Formula.never)
@@ -82,14 +84,20 @@ public struct Formula: Sendable {
     /// The formula's value for the row in `surroundings`, or nil where it has none, which Project shows as #ERROR.
     /// It throws a `Failure` if there is no such field here.
     public func value(in surroundings: Surroundings) throws -> Value? {
-        do { return try Working(at: surroundings).value(of: root) } catch is NoValue { return nil }
+        do {
+            let value = try Working(at: surroundings).value(of: root)
+            return value == .nothing ? nil : value
+        } catch is NoValue { return nil }
     }
 
     /// The number that stands for a missing date.
     static let never = 4_294_967_295.0
 
-    /// Longer ones, and longer texts than this, are only made to do harm: Project's text fields hold 255 characters.
-    static let longest = 32_000, longestText = 100_000
+    /// The longest formula that Project keeps, in characters: as it is typed, with the names of fields, and as it is saved, with their numbers.
+    public static let longestInProject = 4_094
+
+    /// Longer ones, and longer texts than this, are only made to do harm: a text field holds 255 characters.
+    static let longest = 32_000, longestText = 100_000, longestInField = 255
 
     // MARK: What a formula consists of
 
@@ -367,8 +375,12 @@ extension Formula {
             case .field(let number):
                 guard let value = try at.field(number) else { throw Failure(description: "PlanEngine doesn't know the value of [\(FieldNames.name(number) ?? String(number))]") }
                 return value
-            case .negative(let part): return .number(-(try number(try value(of: part))))
-            case .not(let part): return .truth(!isTrue(try value(of: part)))
+            case .negative(let part):
+                let value = try value(of: part)
+                return value == .nothing ? value : .number(-(try number(value)))
+            case .not(let part):
+                let value = try value(of: part)
+                return value == .nothing ? value : .truth(!isTrue(value))
             case .chain(let first, let steps):
                 var value = try value(of: first), isWritten = first.isWrittenNumber
                 for step in steps {
@@ -383,9 +395,10 @@ extension Formula {
         /// `isWritten`: the left side is a number that stands in the formula.
         private func result(_ operation: Operation, _ left: Value, _ part: Part, isWritten: Bool) throws -> Value {
             // What follows False And, or True Or, isn't looked at.
-            if operation == .and, !isTrue(left) { return .truth(false) }
+            if operation == .and, left != .nothing, !isTrue(left) { return .truth(false) }
             if operation == .or, isTrue(left) { return .truth(true) }
             let right = try value(of: part)
+            if left == .nothing || right == .nothing { return try result(operation, withNothing: left, right) }
             if operation.rank == Operation.comparisons, isWritten && right.isText || part.isWrittenNumber && left.isText { throw NoValue() }
             switch operation {
             case .and, .or: return .truth(isTrue(right))
@@ -413,6 +426,19 @@ extension Formula {
             }
         }
 
+        /// With nothing on one side the result is nothing, unless the other side decides by itself. & takes nothing for an empty text.
+        private func result(_ operation: Operation, withNothing left: Value, _ right: Value) throws -> Value {
+            let other = left == .nothing ? right : left
+            guard other != .nothing else { return .nothing }
+            switch operation {
+            case .join: return .text(try text(other))
+            case .and where !isTrue(other): return .truth(false)
+            case .or where isTrue(other): return .truth(true)
+            case .implies where isTrue(other) == (left == .nothing): return .truth(true)
+            default: return .nothing
+            }
+        }
+
         /// Less than 0, 0 or more than 0. With a text on one side both are compared as texts, by their characters' codes; everything else as numbers.
         private func order(_ left: Value, _ right: Value) throws -> Int {
             if left.isText || right.isText {
@@ -433,8 +459,9 @@ extension Formula {
             case .number(let number), .date(let number): return number
             case .yes(let isYes): return isYes ? -1 : 0
             case .text(let text):
-                guard let number = at.region.number(in: text) else { throw NoValue() }
+                guard let number = at.region.amount(in: text) else { throw NoValue() }
                 return number
+            case .nothing: throw NoValue()
             }
         }
 
@@ -443,7 +470,8 @@ extension Formula {
             switch value {
             case .number(let number), .date(let number): return number.rounded(.toNearestOrEven) != 0
             case .yes(let isYes): return isYes
-            case .text(let text): return at.region.number(in: text) != 0
+            case .text(let text): return at.region.amount(in: text) != 0
+            case .nothing: return false
             }
         }
 
@@ -454,6 +482,7 @@ extension Formula {
             case .text(let text): return text
             case .yes(let isYes): return isYes ? "True" : "False"
             case .date(let date): return at.region.text(ofDate: try known(date))
+            case .nothing: throw NoValue()
             }
         }
 
@@ -464,7 +493,7 @@ extension Formula {
             case .text(let text):
                 guard let read = at.region.date(in: text, today: at.now) else { throw NoValue() }
                 return read.days
-            case .yes: throw NoValue()
+            case .yes, .nothing: throw NoValue()
             }
         }
 
@@ -513,4 +542,7 @@ extension Formula.Value {
         guard case .date(let date) = self, date >= 1, date < 2_958_466 else { return nil }
         return WallTime(minutes: Int((date * 1440 + 1e-6).rounded(.down)) - Formula.firstDay * 1440)
     }
+
+    /// Whether it is a date that Project's calendar has.
+    var isProjectDate: Bool { time.map { Region.projectDates.contains($0.dayIndex) } ?? false }
 }

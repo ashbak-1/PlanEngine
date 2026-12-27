@@ -4,8 +4,9 @@
 import Foundation
 
 extension Formula {
-    /// The functions a formula can use, by name in small letters: those Microsoft lists for custom fields in Project, and a few more that
-    /// Project takes. Two are left out: CDec, which Project refuses, and Rnd, whose numbers are others with each calculation.
+    /// The functions a formula can use, by name in small letters: those Microsoft lists for custom fields in Project, and others of Visual Basic's that
+    /// Project takes. Left out are CDec, which Project refuses; Rnd, whose numbers are others with each calculation; and TypeName and VarType, which tell kinds of
+    /// number apart that are all one here.
     enum Function: String, CaseIterable, Sendable {
         case asc, cbool, cbyte, ccur, cdate, cdbl, chr, cint, clng, csng, cstr, cvar, hex, oct, str, strconv, val
         case date, dateadd, datediff, datepart, dateserial, datevalue, day, hour, isdate, minute, month, monthname, now, second, time, timer
@@ -13,23 +14,35 @@ extension Formula {
         case projdateadd, projdateconv, projdatediff, projdatesub, projdatevalue, projdurconv, projdurvalue
         case choose, iif, isempty, iserror, isnull, isnumeric, `switch`
         case abs, atn, cos, exp, fix, int, log, round, sgn, sin, sqr, tan
-        case format, instr, lcase, left, len, ltrim, mid, replace, right, rtrim, space, strcomp, string, trim, ucase
+        case format, formatcurrency, formatdatetime, formatnumber, formatpercent, instr, instrrev, lcase, left, len, ltrim, mid, partition, replace, right, rtrim, space
+        case strcomp, string, strreverse, trim, ucase
 
         /// How many arguments it can have.
         var arguments: ClosedRange<Int> {
             switch self {
             case .date, .now, .time, .timer: return 0...0
-            case .monthname, .projdateconv, .projdurconv, .round, .weekday: return 1...2
+            case .formatdatetime, .monthname, .projdateconv, .projdurconv, .round, .weekday: return 1...2
             case .weekdayname: return 1...3
             case .format: return 1...4
+            case .formatcurrency, .formatnumber, .formatpercent: return 1...5
             case .left, .right, .string: return 2...2
             case .mid, .projdateadd, .projdatediff, .projdatesub, .strcomp, .strconv: return 2...3
-            case .datepart, .instr: return 2...4
+            case .datepart, .instr, .instrrev: return 2...4
             case .choose, .switch: return 2...Int.max
             case .dateadd, .dateserial, .iif, .timeserial: return 3...3
             case .datediff: return 3...5
             case .replace: return 3...6
+            case .partition: return 4...4
             default: return 1...1
+            }
+        }
+
+        /// Whether it makes nothing of nothing. To the others nothing is a mistake.
+        var passesNothing: Bool {
+            switch self {
+            case .abs, .cvar, .day, .fix, .hex, .hour, .instr, .instrrev, .int, .lcase, .left, .len, .ltrim, .mid, .minute, .month, .oct, .right, .rtrim, .second, .strcomp,
+                 .string, .trim, .ucase, .weekday, .year: return true
+            default: return false
             }
         }
     }
@@ -43,6 +56,7 @@ extension Formula.Working {
         if function == .iif { return try value(of: parts[isTrue(try value(of: parts[0])) ? 1 : 2]) }
         var given: [Value] = []
         for part in parts { given.append(try value(of: part)) }
+        if function.passesNothing, given.contains(.nothing) { return .nothing }
         return try value(of: function, given)
     }
 
@@ -166,13 +180,16 @@ extension Formula.Working {
             return .at(time.addWorking(start, function == .projdatesub ? -length.minutes : length.minutes))
         case .projdatediff: return .number(Double(try calendar().workingMinutes(from: try projectDate(first), to: try projectDate(given[1]))))
         case .projdateconv:
-            let format = try integer(1, or: 255)
-            if first == .noDate { return .text("NA") }
-            guard let text = at.region.text(ofDate: try date(first), format: format == 255 ? at.region.dateFormat : format) else { throw Formula.NoValue() }
+            let format = try integer(1, or: 255), days = first == .noDate ? Formula.never : try date(first)
+            guard Value.date(days).isProjectDate else { return .text("NA") }
+            guard let text = at.region.text(ofDate: days, format: format == 255 ? at.region.dateFormat : format) else { throw Formula.NoValue() }
             return .text(text)
         case .projdatevalue:
             if case .text(let text) = first, text.trimmingCharacters(in: .whitespaces).uppercased() == "NA" { return .noDate }
-            return first == .noDate ? first : .date(try date(first))
+            if first == .noDate { return first }
+            let own = Value.date(try date(first))
+            guard own.isProjectDate else { throw Formula.NoValue() }
+            return own
         case .projdurconv:
             let code = try integer(1, or: DurationFormatCode.of(PlanDuration(minutes: 0, unit: at.durationUnit)).code), format = DurationFormatCode(code: code)
             return .text(PlanDuration(minutes: Int(try whole(first, in: -1e12...1e12)), unit: format.unit, isElapsed: format.isElapsed, isEstimated: format.isEstimated).formatted(at.sizes))
@@ -181,20 +198,19 @@ extension Formula.Working {
         // One of several.
         case .iif: return given[isTrue(first) ? 1 : 2]
         case .choose:
-            let index = try integer(0)
-            guard index > 0, index < given.count else { throw Formula.NoValue() }
-            return given[index]
-        case .switch:
-            guard let index = stride(from: 0, to: given.count - 1, by: 2).first(where: { isTrue(given[$0]) }) else { throw Formula.NoValue() }
-            return given[index + 1]
+            // The number is cut off, not rounded.
+            let index = try number(first).rounded(.towardZero)
+            return index >= 1 && index < Double(given.count) ? given[Int(index)] : .nothing
+        case .switch: return stride(from: 0, to: given.count - 1, by: 2).first { isTrue(given[$0]) }.map { given[$0 + 1] } ?? .nothing
         case .isnumeric:
             switch first {
             case .number, .yes: return .yes(true)
-            case .date: return .yes(false)
-            case .text(let text): return .yes(at.region.number(in: text) != nil)
+            case .date, .nothing: return .yes(false)
+            case .text(let text): return .yes(at.region.amount(in: text) != nil)
             }
-        // No field is ever Null or Empty, and a part without a value leaves the whole formula without one.
-        case .isempty, .iserror, .isnull: return .yes(false)
+        case .isnull: return .yes(first == .nothing)
+        // No field is ever empty, and a part without a value leaves the whole formula without one.
+        case .isempty, .iserror: return .yes(false)
 
         // Numbers.
         case .abs: return .number(Swift.abs(try number(first)))
@@ -219,7 +235,19 @@ extension Formula.Working {
 
         // Texts.
         case .format:
+            if first == .nothing { return .text("") }
             return .text(try limited(try format(first, given.count > 1 ? try text(given[1]) : "", firstDay: try firstDay(2), rule: try rule(3))))
+        case .formatcurrency, .formatnumber, .formatpercent: return .text(try formatted(function, given))
+        case .formatdatetime:
+            let days = try date(first), moment = Moment(days)
+            switch try integer(1, or: 0) {
+            case 0: return .text(at.region.text(ofDate: days))
+            case 1: return .text(at.region.text(moment, at.region.longDate))
+            case 2: return .text(at.region.text(moment, at.region.shortDate))
+            case 3: return .text(at.region.text(moment, at.region.longTime))
+            case 4: return .text(at.region.text(moment, "hh:nn"))
+            default: throw Formula.NoValue()
+            }
         case .len: return .number(Double(try units(0).count))
         case .lcase: return .text(try text(first).lowercased())
         case .ucase: return .text(try text(first).uppercased())
@@ -250,8 +278,29 @@ extension Formula.Working {
             let isExact = try tellsCapitals(3), all = try letters(given[own], isExact), sought = try letters(given[own + 1], isExact)
             guard from <= all.count else { return .number(0) }
             return .number(Double((Formula.place(of: sought, in: all, from: from - 1) ?? -1) + 1))
+        case .instrrev:
+            // The place it has to end at or before; -1 is the end.
+            let from = try integer(2, or: -1), isExact = try tellsCapitals(3), all = try letters(first, isExact), sought = try letters(given[1], isExact)
+            guard from > 0 || from == -1 else { throw Formula.NoValue() }
+            let end = from == -1 ? all.count : from, last = end - sought.count
+            guard end > 0, end <= all.count, last >= 0 else { return .number(0) }
+            if sought.isEmpty { return .number(Double(end)) }
+            return .number(Double(((0...last).last { all[$0..<($0 + sought.count)].elementsEqual(sought) } ?? -1) + 1))
+        case .strreverse: return .text(String(try text(first).reversed()))
+        case .partition:
+            let number = try integer(0), start = try integer(1), stop = try integer(2), step = try integer(3)
+            guard start >= 0, stop > start, step > 0 else { throw Formula.NoValue() }
+            let width = max(String(start - 1).count, String(stop + 1).count)
+            func side(_ number: Int?) -> String {
+                let digits = number.map(String.init) ?? ""
+                return String(repeating: " ", count: width - digits.count) + digits
+            }
+            if number < start { return .text(side(nil) + ":" + side(start - 1)) }
+            if number > stop { return .text(side(stop + 1) + ":" + side(nil)) }
+            let from = number - (number - start) % step
+            return .text(side(from) + ":" + side(min(from + step - 1, stop)))
         case .replace:
-            let from = try integer(3, or: 1), most = try integer(4, or: -1), isExact = try integer(5, or: 0) == 0
+            let from = try integer(3, or: 1), most = try integer(4, or: -1), isExact = try tellsCapitals(5)
             guard from > 0, most >= -1 else { throw Formula.NoValue() }
             let all = try units(0), folded = try letters(first, isExact), sought = try letters(given[1], isExact), other = try units(2)
             // Lower case can have other lengths than capitals, in a few languages.

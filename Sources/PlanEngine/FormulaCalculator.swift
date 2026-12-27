@@ -3,19 +3,21 @@
 
 import Foundation
 
-/// Works out the custom fields that have a formula, or that add up on a summary task what is under it (SPEC 5.12).
-enum FormulaCalculator {
-    static func apply(to project: inout Project) {
-        guard project.customFields.contains(where: \.isCalculated) else { return }
+extension Project {
+    /// Works out the custom fields that have a formula, or that add up on a summary task what is under it, from the plan as it stands (SPEC 5.12). Rescheduling does so
+    /// too. A formula that can't be calculated leaves its field's values as they were, and gives a warning.
+    @discardableResult
+    public mutating func calculateCustomFields() -> [PlanWarning] {
+        guard customFields.contains(where: \.isCalculated) else { return [] }
         // Nothing holds on to a copy of the tasks when the results go in, or all of them would be copied.
-        let (tasks, resources, warnings) = CustomFieldRun(project).results()
+        let (tasks, resources, warnings) = CustomFieldRun(self).results()
         for (field, values) in tasks {
-            for (row, value) in values.enumerated() where project.tasks[row].customValues[field] != value { project.tasks[row].customValues[field] = value }
+            for (row, value) in values.enumerated() where self.tasks[row].customValues[field] != value { self.tasks[row].customValues[field] = value }
         }
         for (field, values) in resources {
-            for (row, value) in values.enumerated() where project.resources[row].customValues[field] != value { project.resources[row].customValues[field] = value }
+            for (row, value) in values.enumerated() where self.resources[row].customValues[field] != value { self.resources[row].customValues[field] = value }
         }
-        project.scheduleWarnings += warnings
+        return warnings
     }
 }
 
@@ -66,7 +68,7 @@ private final class CustomFieldRun {
         return fields.map { field in
             (field.id, project.tasks.indices.map { row in
                 field.isTyped(onSummary: project.tasks[row].isSummary) ? project.tasks[row].customValues[field.id]
-                    : field.values[row].flatMap { FormulaCalculator.stored($0, kind: field.kind) }
+                    : field.values[row].flatMap { CustomValue($0, kind: field.kind) }
             })
         }
     }
@@ -154,7 +156,7 @@ private final class CustomFieldRun {
             }
             for place in fields.indices { if let formula = fields[place].formula { fields[place].values[row] = value(of: formula, at, fields[place].kind) } }
         }
-        return fields.map { field in (field.id, field.values.map { $0.flatMap { FormulaCalculator.stored($0, kind: field.kind) } }) }
+        return fields.map { field in (field.id, field.values.map { $0.flatMap { CustomValue($0, kind: field.kind) } }) }
     }
 
     // MARK: One row
@@ -258,12 +260,14 @@ extension Formula.Surroundings {
             switch value {
             // Project shows no value for a number written with a point in the formula, such as 1.5*2 (SPEC 5.12).
             case .number(let number): return .text(DecimalDigits(number).rounded(places: 2).text(region.decimalSeparator))
-            case .text: return value
+            case .text(let text): return text.utf16.count <= Formula.longestInField ? value : nil
             case .yes(let isYes): return .text(isYes ? "Yes" : "No")
             case .date(let date): return .text(region.fieldText(ofDate: date))
+            case .nothing: return nil
             }
         case .number, .cost, .duration:
             switch value {
+            case .nothing: return nil
             case .number: break
             case .yes(let isYes): return .number(isYes ? -1 : 0)
             case .date(let date): return kind == .duration || date == Formula.never ? nil : .number(date)
@@ -271,45 +275,46 @@ extension Formula.Surroundings {
                 if kind == .duration { return PlanDuration.parse(text, sizes: sizes, defaultUnit: durationUnit).map { .minutes($0.minutes) } }
                 return region.number(in: text, isMoney: kind == .cost).map { .number($0) }
             }
-            if kind == .duration, case .number(let minutes) = value { return abs(minutes) < 1e9 ? .minutes(Int(rounding: minutes)) : nil }
-            return value
+            guard case .number(let number) = value else { return nil }
+            if kind == .duration { return abs(number) <= 214_748_364 ? .minutes(Int(rounding: number)) : nil }
+            return abs(number) < 1e38 ? value : nil
         case .flag:
             switch value {
             case .number(let number): return .yes(number != 0)
             case .yes: return value
             case .date: return .yes(false)
             case .text(let text): return .yes(text.lowercased() == "yes" || region.number(in: text).map { $0 != 0 } ?? false)
+            case .nothing: return nil
             }
         case .date, .start, .finish:
             switch value {
-            case .number, .yes: return nil
-            case .date(let date): return date == Formula.never || date >= 1 && value.time != nil ? value : nil
+            case .number, .yes, .nothing: return nil
+            case .date: return value == .noDate || value.isProjectDate ? value : nil
             case .text(let text):
                 if text.trimmingCharacters(in: .whitespaces).uppercased() == "NA" { return .noDate }
-                guard let read = region.date(in: text, today: now), read.days >= 1 else { return nil }
+                guard let read = region.date(in: text, today: now) else { return nil }
                 // One typed without a time begins or ends with the day.
-                return .date(read.hasTime ? read.days : Formula.seconds(read.days + Double(kind == .finish ? finishTime : startTime) / 1440))
+                let own = Formula.Value.date(read.hasTime ? read.days : Formula.seconds(read.days + Double(kind == .finish ? finishTime : startTime) / 1440))
+                return own.isProjectDate ? own : nil
             }
         case .outlineCode: return nil
         }
     }
 }
 
-extension FormulaCalculator {
-    /// A value as Project saves it. Zero, an empty text, no and NA are left out, as Project leaves them out (F-001: no Number1 for a value of 0).
-    static func stored(_ value: Formula.Value, kind: CustomFieldKind) -> CustomValue? {
+extension CustomValue {
+    /// A formula's value as Project saves it. Zero, an empty text, no and NA are left out, as Project leaves them out (F-001: no Number1 for a value of 0).
+    init?(_ value: Formula.Value, kind: CustomFieldKind) {
         switch (value, kind) {
-        case (.number(let number), .number): return abs(number) < 1e-12 ? nil : CustomValue(XMLItem.numberText(number))
-        case (.number(let number), .cost): return abs(number) < 1e-12 ? nil : CustomValue(XMLItem.numberText((number * 100).withoutNoise))
-        case (.number(let number), .duration):
-            let minutes = Int(rounding: number)
-            return minutes == 0 ? nil : CustomValue(XSDDuration.text(minutes: minutes), durationFormat: 21)
-        case (.yes(let isYes), .flag): return isYes ? CustomValue("1") : nil
+        case (.number(let number), .number) where abs(number) >= 1e-12: self.init(XMLItem.numberText(number))
+        case (.number(let number), .cost) where abs(number) >= 1e-12: self.init(XMLItem.numberText((number * 100).withoutNoise))
+        case (.number(let number), .duration) where Int(rounding: number) != 0: self.init(XSDDuration.text(minutes: Int(rounding: number)), durationFormat: 21)
+        case (.yes(true), .flag): self.init("1")
         case (.date(let date), .date), (.date(let date), .start), (.date(let date), .finish):
             guard let time = value.time else { return nil }
             let second = Moment(date).second % 60
-            return CustomValue(second == 0 ? time.iso8601 : String(time.iso8601.dropLast(2)) + zeroPad(second, 2))
-        case (.text(let text), .text): return text.isEmpty ? nil : CustomValue(text)
+            self.init(second == 0 ? time.iso8601 : String(time.iso8601.dropLast(2)) + zeroPad(second, 2))
+        case (.text(let text), .text) where !text.isEmpty: self.init(text)
         default: return nil
         }
     }

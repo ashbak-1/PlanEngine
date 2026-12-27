@@ -63,6 +63,23 @@ final class EarnedValueTests: XCTestCase {
         XCTAssertEqual(begun.earnedValue.eac(costing: 1), begun.earnedValue.eac)
     }
 
+    /// CONFORMANCE.md 3.31: the task counts what a cost resource was to cost, but the assignment and the resource show nothing.
+    func testACostResourceHasNoEarnedValueOfItsOwn() {
+        var (p, a, pat) = fiveDayTask()
+        let fees = p.addResource(name: "Fees", type: .cost)
+        p.assign(resource: fees, to: a)
+        p.assignments[1].costAmount = 500
+        p.reschedule()
+        p.setBaseline(0)
+        p.setPercentComplete(a, 40)
+        p.setStatusDate(at(4, 17))
+        XCTAssertEqual(p.t(a).earnedValue.bcws, 2700, accuracy: 0.001)
+        XCTAssertEqual(p.t(a).earnedValue.bcwp, 1800, accuracy: 0.001)
+        XCTAssertEqual(p.assignments[1].earnedValue, EarnedValue(bac: 500))
+        XCTAssertEqual(p.resource(uid: fees)!.earnedValue, EarnedValue(bac: 500))
+        XCTAssertEqual(p.resource(uid: pat)!.earnedValue.bcws, 2400, accuracy: 0.001)
+    }
+
     func testStatusDateBeforeAndAfterTheWork() {
         var (p, a, _) = fiveDayTask()
         p.setStatusDate(at(27, 17, month: 2))

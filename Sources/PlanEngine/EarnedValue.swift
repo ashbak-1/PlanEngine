@@ -120,8 +120,7 @@ struct EarnedValueCalculator {
                 continue
             }
             for row in byTask[task.uid] ?? [] {
-                project.assignments[row].earnedValue = assignmentValue(project.assignments[row], of: task,
-                                                                       baseline: number, at: date)
+                project.assignments[row].earnedValue = shown(assignmentValue(project.assignments[row], of: task, baseline: number, at: date), for: project.assignments[row])
             }
             project.tasks[index].earnedValue = taskValue(task, assignments: (byTask[task.uid] ?? []).map { project.assignments[$0] },
                                                          baseline: number, at: date)
@@ -138,7 +137,7 @@ struct EarnedValueCalculator {
             // have cost only for them (T-009: Manager 360, not in Stage's ACWP; PP-11).
             for row in byTask[project.tasks[index].uid] ?? [] {
                 let own = assignmentValue(project.assignments[row], of: project.tasks[index], baseline: number, at: date)
-                project.assignments[row].earnedValue = own
+                project.assignments[row].earnedValue = shown(own, for: project.assignments[row])
                 total.bcws += own.bcws
                 total.bcwp += own.bcwp
             }
@@ -153,6 +152,11 @@ struct EarnedValueCalculator {
         for index in project.resources.indices {
             project.resources[index].earnedValue = byResource[project.resources[index].uid] ?? .zero
         }
+    }
+
+    /// An assignment of a cost resource shows nothing planned, earned or spent, and so neither does the resource. Its task counts them all the same (CONFORMANCE.md 3.31).
+    private func shown(_ value: EarnedValue, for assignment: Assignment) -> EarnedValue {
+        resources[assignment.resourceUID]?.type == .cost ? EarnedValue(bac: value.bac) : value
     }
 
     /// The per-use costs of a task's assignments: charged at the start.

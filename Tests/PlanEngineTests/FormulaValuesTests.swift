@@ -40,8 +40,7 @@ final class FormulaValuesTests: XCTestCase {
                         project.resources[row].customValues[field.id] = field.values[project.resources[row].uid].map { CustomValue($0) }
                     }
                 }
-                FormulaCalculator.apply(to: &project)
-                XCTAssertEqual(project.scheduleWarnings.map(\.message), scheduled.scheduleWarnings.map(\.message))
+                XCTAssertEqual(project.calculateCustomFields().map(\.message), [])
                 for field in set where field.summaries != nil {
                     fields += 1
                     let rows = FieldOwner(field.id) == .task
@@ -59,8 +58,8 @@ final class FormulaValuesTests: XCTestCase {
                 }
             }
         }
-        XCTAssertGreaterThan(fields, 600)
-        XCTAssertGreaterThan(values, 6_000)
+        XCTAssertGreaterThan(fields, 1_000)
+        XCTAssertGreaterThan(values, 10_000)
         XCTAssertTrue(differences.isEmpty, "\(differences.count) values:\n" + differences.prefix(40).joined(separator: "\n"))
     }
 

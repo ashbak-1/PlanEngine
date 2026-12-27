@@ -514,8 +514,8 @@ Project XML elements `BaselineForEarnedValue`, `DefaultTaskEVMethod`,
   finish, or the actual start plus % complete of the task's working span). A
   cost resource's actual cost is not in it: Project saved ACWP 0 for the
   assignment, and only the fixed cost in the task's, in run 2f's R-001, R-012
-  and R-015. Its BCWS and BCWP are taken like any assignment's **[verify]**: no
-  R case has a baseline.
+  and R-015. Its BCWS and BCWP count for the task like any other assignment's,
+  but the assignment and the resource themselves show 0 (CONFORMANCE.md 3.31).
 - SV = BCWP − BCWS; CV = BCWP − ACWP; SPI = BCWP ÷ BCWS; CPI = BCWP ÷ ACWP
   (0 when the divisor is 0); SV% and CV% likewise; EAC = ACWP + (BAC − BCWP)
   ÷ CPI; VAC = BAC − EAC; TCPI = (BAC − BCWP) ÷ (BAC − ACWP). While CPI is 0, an
@@ -1121,8 +1121,9 @@ own. The values of tasks and resources (`ExtendedAttribute`: `FieldID`, `Value`,
 `DurationFormat`) are read and written by field number.
 
 At the end of every reschedule the fields with a formula or a roll-up are worked
-out again, each after the ones it uses (`FormulaCalculator`). The rules below are
-what Project did with the 909 fields in `Conformance/formulas` (CONFORMANCE 3.31).
+out again, each after the ones it uses (`Project.calculateCustomFields()`). The rules
+below are what Project did with the 1,200 fields in `Conformance/formulas` (CONFORMANCE
+3.31).
 
 **Rows**
 
@@ -1135,8 +1136,8 @@ what Project did with the 909 fields in `Conformance/formulas` (CONFORMANCE 3.31
   are: all of them, the first level, or those that aren't summary tasks. A missing
   number counts as 0, and a missing date doesn't count.
 - Where a formula has no value, such as 1/0 (Project shows #ERROR), a formula that
-  uses its field has none either. A flag is No to it instead. What the other kinds
-  of field do is taken from the text fields **[verify]**.
+  uses its field has none either, also inside `IIf`, `IsNumeric` or `Format`. A flag
+  is No to it instead.
 
 **Fields**
 
@@ -1168,7 +1169,8 @@ functions and operators.
 - A condition is met by every number that isn't 0 once it is a whole one (0.4
   isn't), and by every text but a number that is 0: "No" meets it.
 - `+` joins two texts and adds everything else. A text that isn't a number has no
-  value there.
+  value there. One that is can have the currency's symbol, stand between brackets for
+  less than nothing (`"(5)"` is -5) or be written as `&HFF` or `&O17`; `"50%"` is none.
 - With a text on one side, a comparison is one of texts, by the codes of their
   letters. If the other side is a number written in the formula, it has no value:
   `[Text1]=5`.
@@ -1178,13 +1180,20 @@ functions and operators.
   date, two dates a number of days, and anything with NA a number.
 - `IIf` works out only the side it takes; `And` and `Or` stop at a side that decides.
   `Switch` and `Choose` work out everything they are given.
+- When they have nothing to choose they give nothing, Visual Basic's Null, which
+  `IsNull` finds. What is calculated with it, or compared, is nothing as well, except
+  where the other side of `And`, `Or` or `Imp` decides; `&` takes it for an empty text;
+  it meets no condition; and no field holds it.
 
 **Functions.** All that
 [Microsoft lists](https://support.microsoft.com/en-us/project/project-functions-for-custom-fields-in-project-desktop)
 for custom fields, except `CDec`, which Project refuses, and `Rnd`, whose numbers are
 others with each calculation; and `Date`, `Time`, `Timer`, `IsEmpty`, `IsError`,
-`MonthName`, `WeekdayName`, `Replace` and `Round`, which Project takes too. The
-constants on that page (`pjDays`, `pjDate_mm_dd_yy`) stand for their numbers.
+`MonthName`, `WeekdayName`, `Replace`, `Round`, `FormatNumber`, `FormatCurrency`,
+`FormatPercent`, `FormatDateTime`, `InStrRev`, `StrReverse` and `Partition`, which
+Project takes too. It also takes `TypeName` and `VarType`, which tell kinds of number
+apart that are all one here. The constants on Microsoft's page (`pjDays`,
+`pjDate_mm_dd_yy`) stand for their numbers.
 
 - `ProjDateAdd`, `ProjDateSub` and `ProjDateDiff` count working time in the calendar
   they name, a base calendar or a resource's own by the resource's name. Without
@@ -1193,8 +1202,13 @@ constants on that page (`pjDays`, `pjDate_mm_dd_yy`) stand for their numbers.
 - A length of time is a number of minutes or a text such as "2d".
 - Weeks begin on Sunday, and the first is the one with 1 January, unless arguments
   say otherwise. `WeekdayName(1)` is the first day of the week in the region.
-- `DateAdd` makes a whole number of its number, without rounding up. Months keep the
-  day or take their last one.
+- `DateAdd` makes a whole number of its number, without rounding up, and so does
+  `Choose`: `Choose(5/2,…)` is the second. Months keep the day or take their last one.
+- A year of two digits is one from 1950 to 2049.
+- Project's calendar has the days from 1984 to 2149. `ProjDateValue` has no value for
+  another, and to `ProjDateConv` it is NA.
+- Texts are searched without regard to capitals, by `Replace` too, unless the last
+  argument of `InStr`, `InStrRev`, `StrComp` or `Replace` is 0.
 - A function given what it can't use has no value: `Sqr(-1)`, `CDate("abc")`.
 
 **Regions.** `Project.region` says how texts show and read dates and numbers: `&`
@@ -1204,17 +1218,23 @@ it. In `CustomField.formula` they have the month first, as in an `.mpp` file, wh
 the region. `Formula.withNames(_:region:)` and `withNumbers(_:of:aliases:region:)` show
 them and read them as a region writes dates. Project's XML has them as the computer
 that saved it writes dates, without saying which way that is, so
-`MSPDIReader.read(_:region:)` is told; PlanEngine writes them there as `#2027-05-01#`.
+`MSPDIReader.read(_:region:)` is told; PlanEngine writes them there as `#2027-05-01#`,
+which Project reads right. In other dates written in digits it takes the month to come
+first, also in its own files: 1 May from a computer that writes the day first comes back
+as 5 January.
 
 **Results** are made to fit the field:
 
 | Field | What it has of the formula's value |
 |---|---|
-| Text | A number with at most two decimals, a date as Project shows dates (Mon 4/01/27), Yes or No |
-| Number, Cost | A number, also from a text; a date's number of days; -1 for yes |
-| Duration | Whole minutes, also from a text such as "2d"; none for a date |
+| Text | Up to 255 characters, and none for a longer text; a number with at most two decimals, a date as Project shows dates (Mon 4/01/27), Yes or No |
+| Number, Cost | A number, also from a text; a date's number of days; -1 for yes; none from 10^38 on |
+| Duration | Whole minutes, also from a text such as "2d"; none for a date and for more than 214,748,364 minutes |
 | Flag | Yes for a number that isn't 0 and for the text "Yes" |
-| Date, Start, Finish | A date, also from a text, which without a time begins at the default start time, or ends at the default finish time in a Finish field; none for a number |
+| Date, Start, Finish | A date from 1984 to 2149, also from a text, which without a time begins at the default start time, or ends at the default finish time in a Finish field; none for a number |
+
+A text is a number here only as digits with the region's separators, and in a cost field with the
+currency's symbol as well.
 
 They are saved the way Project saves them: numbers without trailing zeros (330, 2.5),
 costs in cents, flags as 1, durations as XML durations with format 21, less than nothing
@@ -1228,13 +1248,21 @@ Only, outline codes, budgets, deliverables, what is about one assignment (such a
 Assignment Units, Work Contour and Cost Rate Table) and what belongs to Project Server. Of
 resources they are the same, as far as resources have them, and also WBS, Cost Center, User
 Logon Account and Default Assignment Owner. A formula can have 32,000 characters, and a text
-it makes 100,000.
+it makes 100,000. Project keeps formulas of up to 4,094 characters (`Formula.longestInProject`), with
+the names of fields and also with their numbers, and drops a longer one without a word.
 
 **Other than Project, on purpose**
 
 - A number written with a point (`1.5*2`), or too large for a whole number of 32 bits,
   gives a text or date field no value in Project, though a number field and `CDbl(1.5)*2`
   have one. Here it has. `CCur(1)` in a text field is 1, not $0.01.
+- A whole number of more than 15 digits shows them all in Project when `&` joins it to a
+  text. Here it has an exponent, like other large numbers.
+- Where Project counts past its limits it gives a wrong value: 50,000 days after January
+  2027 is a day in 2039, and a duration of 214,748,365 minutes is less than nothing. Here
+  the date is right and the duration has no value.
+- Project has no value for a sum of more than about 100 parts, and refuses 15 `IIf` in one
+  another.
 - A start, finish or duration that is typed as a text in a manually scheduled task
   ("soon") is the date or duration the task has.
 - `[Author]`, `[Company]`, `[Subject]` and the other document properties are the ones the
