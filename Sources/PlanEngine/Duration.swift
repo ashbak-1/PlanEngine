@@ -259,4 +259,10 @@ public enum XSDDuration {
 
     /// `PT{h}H{m}M0S`, and less than nothing as Project writes it: `PT-1H-30M0S`.
     public static func text(minutes: Int) -> String { "PT\(minutes / 60)H\(minutes % 60)M0S" }
+
+    /// The same with parts of a minute, to a hundredth of a second as Project writes them: `PT0H0M17.28S`.
+    static func text(exactMinutes minutes: Double) -> String {
+        let all = Int(rounding: minutes * 6000), minute = all / 6000, rest = all % 6000
+        return "PT\(minute / 60)H\(minute % 60)M\(XMLItem.numberText(Double(rest) / 100))S"
+    }
 }

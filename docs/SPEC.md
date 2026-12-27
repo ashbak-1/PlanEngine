@@ -193,6 +193,7 @@ millions of years of days.
 | `HonorConstraints` | the opposite of `honorConstraints`: 1 is false (6.4); missing is true |
 | `CriticalSlackLimit` | `criticalSlackLimit` in days (default 0) |
 | `CurrencySymbol` | `currencySymbol`, spaces and all (`kr ` is not `kr`); empty when missing |
+| `ProjectExternallyEdited` | not read. Written as 0 when something has begun (4.7) |
 | `SaveVersion` | written as 14. Microsoft documents 12 for Project 2007 and says later versions add values **[verify 14]** |
 
 ### 4.3 Calendars
@@ -240,6 +241,7 @@ dropped.
 | `PercentComplete` | `percentComplete` |
 | `ActualStart`, `ActualFinish` | `actualStart`, `actualFinish` |
 | `ActualDuration`, `RemainingDuration` | written, calculated |
+| `Stop`, `Resume` | written for a task that has begun: how far it has got, and where the rest goes on. Not read |
 | `ConstraintType`, `ConstraintDate` | `constraint` (see 6.4) |
 | `CalendarUID` | `calendarUID` (−1 or missing = none) |
 | `Deadline` | `deadline` |
@@ -282,7 +284,7 @@ Resource: `UID`, `ID`, `Name`, `Type` (0 material, 1 work), `IsCostResource`,
 and a link as a task has it (4.4).
 A cost resource is written as `Type` 0 with `IsCostResource` 1 and no
 `MaxUnits`, rates or work, the way Project writes one (CONFORMANCE 3.13); its
-assignments have no `Units` or `Work`. `IsCostResource` 1 or `Type` 2 is read as
+assignments have no `Units`, and `Work` only when something has begun (below). `IsCostResource` 1 or `Type` 2 is read as
 a cost resource, and a cost assignment's `Work` (an internal value in Project's
 files) is ignored. Rates are read
 and written per hour for work resources (the format element only says how
@@ -307,7 +309,30 @@ cost resource, `Cost` is the amount entered on the assignment. It can have a lin
 are dropped with a warning; assignments to resource UID −65535 (Project's
 "unassigned") are skipped.
 
-Dropped on save (calculated by Project, stale after an edit):
+**What is done.** Opening XML, Project works out how far a task is from its
+assignments, and it keeps what is done only if `ProjectExternallyEdited` is 0
+("Specifies whether the project XML data was externally edited"). Without the
+element, or with 1, it sets most tasks that have begun back to 0 % (CONFORMANCE
+3.33). So in a plan in which something has begun (a % complete or an actual
+start), the writer sets it to 0 and writes, as Project does:
+
+- each assignment's own `PercentWorkComplete`, `ActualWork` and
+  `RemainingWork`; once it has begun, its `ActualStart`, and `Stop` and `Resume`
+  unless it is money; and its `ActualFinish` when it is done.
+- its work by the day (`TimephasedData`): type 2 for what is done, overtime
+  included, 3 for the overtime in that, and 1 for what is left, without its
+  overtime. Materials and money always have it, or Project loses what is done of
+  them. People have it only where the amounts don't say everything: with a
+  contour, a stop or a wait.
+- an assignment to resource −65535 for every task nobody is on that has begun or
+  is split.
+- for money, `Work` of an hour for every 2,000 of its amount, which is what
+  Project works the amount out from again, and `HasFixedRateUnits` 1.
+
+A plan in which nothing has begun has none of this.
+
+Dropped on save (calculated by Project, stale after an edit; `Stop`, `Resume` and
+`TimephasedData` are written anew where a plan needs them):
 
 - Task: `WBS` when it is the outline number, `WBSLevel`, `Stop`, `Resume`, `ResumeValid`, `OverAllocated`,
   `StartVariance`, `FinishVariance`, `WorkVariance`, `OvertimeCost`,

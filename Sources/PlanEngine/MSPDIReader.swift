@@ -34,6 +34,8 @@ public enum MSPDIReader {
         "DaysPerMonth", "HonorConstraints", "SplitsInProgressTasks", "CriticalSlackLimit", "MultipleCriticalPaths", "CurrencySymbol",
         "Calendars", "Tasks", "Resources", "Assignments", "CurrentDate", "BaselineForEarnedValue", "DefaultTaskEVMethod",
     ]
+    /// The writer says it where Project needs it (SPEC 4.7).
+    static let projectDropped: Set<String> = ["ProjectExternallyEdited"]
     static let calendarOwned: Set<String> = ["UID", "Name", "IsBaseCalendar", "BaseCalendarUID", "WeekDays", "Exceptions", "WorkWeeks"]
     static let taskOwned: Set<String> = [
         "UID", "ID", "Name", "Type", "IsNull", "OutlineNumber", "OutlineLevel", "Priority", "Start", "Finish",
@@ -154,7 +156,7 @@ private struct Reading {
         project.criticalSlackLimit = root.int("CriticalSlackLimit") ?? 0
         project.multipleCriticalPaths = root.bool("MultipleCriticalPaths") ?? false
         project.currencySymbol = root.text("CurrencySymbol") ?? ""
-        project.passThrough = SchemaOrder.keep(root, order: MSPDISchema.projectOrder, owned: MSPDIReader.projectOwned)
+        project.passThrough = SchemaOrder.keep(root, order: MSPDISchema.projectOrder, owned: MSPDIReader.projectOwned, dropped: MSPDIReader.projectDropped)
         // Custom field definitions stay in the file as they were; PlanEngine reads
         // them for their formulas (SPEC 5.12).
         for node in root.child("ExtendedAttributes")?.children(named: "ExtendedAttribute") ?? [] {

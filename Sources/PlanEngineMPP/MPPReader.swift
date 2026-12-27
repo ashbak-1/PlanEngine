@@ -564,7 +564,7 @@ private struct Building {
             var baseline = ElementList()
             baseline.add("Number", number)
             baseline.add("Work", DurationText.work(work))
-            baseline.add("Cost", cost)
+            baseline.add("Cost", cost.map(\.withoutNoise))
             out.items.append(XMLItem("Baseline", children: baseline.items))
         }
         out.items += codes.values(row, fields: ResourceField.outlineCodes, base: CustomFieldID.resourceBase)

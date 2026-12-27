@@ -69,6 +69,23 @@ package struct WorkAmounts {
 }
 
 extension WorkProgress {
+    /// Whether an assignment has begun and whether it is done, as Project has it. `type` is nil for the row of a task nobody is on, and
+    /// `everyone` is how far all of those on the task are.
+    package func state(of assignment: Assignment, _ type: ResourceType?, on task: PlanTask, _ everyone: @autoclosure () -> [WorkProgress]) -> (isStarted: Bool, isFinished: Bool) {
+        /// Whether the task has begun and nothing on it is done yet, for one who starts then: only that they have begun says when the task did (docs/MPP.md 4.3).
+        func hasOnlyBegun() -> Bool {
+            guard task.actualStart != nil || task.percentComplete > 0, task.duration.minutes > 0, !task.isSummary else { return false }
+            let all = everyone()
+            return all.allSatisfy(\.spread.done.isEmpty) && stop <= max(task.start, all.map(\.stop).min() ?? task.start)
+        }
+        let isStarted = !spread.done.isEmpty || (task.duration.minutes == 0 && (isAside ? assignment.actualCost > 0 : task.percentComplete > 0))
+            || (type == nil ? task.actualStart != nil : hasOnlyBegun())
+        // Someone with nothing to do on a task that lasts is done when it is.
+        let isFinished = isAside ? isStarted && spread.left.isEmpty && (span > 0 || assignment.actualCost >= assignment.costAmount)
+            : task.isFinished && (isStarted || (type != nil && type != .cost && assignment.work == 0))
+        return (isStarted, isFinished)
+    }
+
     package typealias Reached = (stop: WallTime, resume: WallTime)
 
     /// How far the tasks that have begun are, by UID. A task has got as far as the one on it who has done least, and a summary as far as the

@@ -34,7 +34,13 @@ public struct WorkSpread: Hashable, Sendable {
     }
 
     /// Whether the work stops on the way.
-    public var hasStops: Bool { (done + left).dropLast().contains { $0.work == 0 } || (!done.isEmpty && !left.isEmpty && resumes != nil) }
+    public var hasStops: Bool { stopsWithin || (!done.isEmpty && !left.isEmpty && resumes != nil) }
+
+    /// Whether it does within what is done or within what is left, and not only between the two.
+    package var stopsWithin: Bool { (done + left).dropLast().contains { $0.work == 0 } }
+
+    /// All of it, in minutes.
+    package var work: Double { (done + left).reduce(0) { $0 + $1.work } }
 
     /// Turns the spreads into the tasks' splits and the assignments' own shapes. `spreads` are
     /// by assignment; `unassigned`, by task, are those kept for a task nobody is on.
@@ -94,6 +100,8 @@ private extension WorkShape {
 /// How far an assignment's work has got and how it is spread, as an `.mpp` file holds it.
 package struct WorkProgress {
     package var spread = WorkSpread()
+    /// The working time it goes by.
+    let clock: WorkingTime
     /// Where work has got to: the start when there is no progress.
     package var stop: WallTime
     /// Where the rest carries on.
@@ -231,6 +239,7 @@ package struct WorkProgress {
 
     /// `length`: how long the work takes without the stops, and `done` how much of that is done.
     private init(from start: WallTime, to finish: WallTime, on clock: WorkingTime, work: Double, shape: WorkShape, length: Int, done: Int, stops: [Stop]) {
+        self.clock = clock
         stop = start
         resume = start
         span = stops.reduce(length) { $0 + $1.length }
@@ -291,6 +300,43 @@ package struct WorkProgress {
         waits = later > 0
         if resume > stop { spread.resumes = resume }
         spread.isRestLeveled = wait.map { $0.leveling > 0 } ?? false
+    }
+
+    /// The work by the day, as Project's XML has it: what is done from `start` on, and then what is left from where it goes on.
+    /// A stop begins and ends a piece, or the day would hide it.
+    func days(from start: WallTime) -> [(piece: TimephasedWork.Piece, isDone: Bool)] {
+        var out: [(piece: TimephasedWork.Piece, isDone: Bool)] = []
+        func add(_ steps: [WorkSpread.Step], from start: WallTime, isDone: Bool) {
+            var ends: [(time: Double, work: Double)] = [(0, 0)], edges: [WallTime] = []
+            for step in steps {
+                let last = ends[ends.count - 1]
+                ends.append((last.time + step.minutes, last.work + step.work))
+                if step.work == 0 { edges += [last.time, last.time + step.minutes].map { clock.nextWorkingStart(clock.addWorking(start, Int(rounding: $0))) } }
+            }
+            /// The work done after this much time.
+            func done(at time: Double) -> Double {
+                guard let next = ends.firstIndex(where: { $0.time >= time }), next > 0 else { return time <= 0 ? 0 : ends[ends.count - 1].work }
+                let before = ends[next - 1], length = ends[next].time - before.time
+                return length > 0 ? before.work + (ends[next].work - before.work) * (time - before.time) / length : ends[next].work
+            }
+            let length = Int(rounding: ends[ends.count - 1].time), finish = clock.addWorking(start, length)
+            var from = start, time = 0, worked = 0.0
+            while from < finish && out.count < 4000 {
+                // A day at a time, longer over days off, as Project writes them.
+                var to = from.adding(days: 1)
+                while to < finish && clock.workingMinutes(from: to, to: to.adding(days: 1)) == 0 { to = to.adding(days: 1) }
+                to = min(to, finish)
+                if let edge = edges.first(where: { $0 > from && $0 < to }) { to = edge }
+                time += clock.workingMinutes(from: from, to: to)
+                let all = to == finish ? ends[ends.count - 1].work : done(at: Double(time))
+                out.append((TimephasedWork.Piece(start: from, finish: to, work: all - worked), isDone))
+                worked = all
+                from = to
+            }
+        }
+        add(spread.done, from: start, isDone: true)
+        add(spread.left, from: spread.done.isEmpty && !waits ? start : resume, isDone: false)
+        return out
     }
 
     /// The tasks under way whose rest goes on later than their links ask for too, by UID: levelling moved it, or someone chose when.
@@ -456,18 +502,6 @@ enum TimephasedWork {
         }
     }
 
-    /// When those tasks go on, as Project writes it.
-    static func resumes(_ project: Project, clocks: ClockFactory) -> [Int: WallTime] {
-        let waiting = project.tasks.filter(\.waitsAtStart)
-        guard !waiting.isEmpty else { return [:] }
-        let assigned = Dictionary(grouping: project.assignments, by: \.taskUID)
-        return Dictionary(uniqueKeysWithValues: waiting.map { task in
-            let people = clocks.splitClocks(task, assigned[task.uid] ?? [])
-            let end = ClockFactory.time(task.splits.reduce(0) { $0 + ($1.offset == 0 ? $1.length : 0) }, after: task.start, on: people)
-            return (task.uid, people.map { $0.nextWorkingStart(end) }.min() ?? end)
-        })
-    }
-
     /// Whether the task's dates are as far apart as its duration and the stops need. Where they
     /// aren't, the stops are part of the duration: work spread by hand with nothing on some days.
     private static func hasRoom(_ task: PlanTask, for splits: [TaskSplit], on clocks: [WorkingTime]) -> Bool {
@@ -574,6 +608,22 @@ enum TimephasedWork {
         ] + spread)
     }
 
+    /// The elements for an assignment in a plan under way: what is done, with its overtime apart as well, and what is left without its overtime.
+    static func elements(_ progress: WorkProgress, of uid: Int, from start: WallTime, _ amounts: WorkAmounts) -> [XMLItem] {
+        let spread = progress.spread, done = spread.done.reduce(0) { $0 + $1.work }, all = spread.left.reduce(done) { $0 + $1.work }
+        let scale = all > 0 ? (amounts.work - amounts.overtime) / 1000 / all : 0, extra = done > 0 ? amounts.overtimeWorked / 1000 / done : 0
+        let days = progress.days(from: start), worked = days.filter(\.isDone).map(\.piece)
+        return worked.map { element(2, of: uid, $0, $0.work * (scale + extra)) } + (extra > 0 ? worked.map { element(3, of: uid, $0, $0.work * extra) } : [])
+            + days.filter { !$0.isDone }.map { element(1, of: uid, $0.piece, $0.piece.work * scale) }
+    }
+
+    private static func element(_ type: Int, of uid: Int, _ piece: Piece, _ minutes: Double) -> XMLItem {
+        XMLItem("TimephasedData", children: [
+            XMLItem.leaf("Type", type), XMLItem.leaf("UID", uid), XMLItem.leaf("Start", piece.start), XMLItem.leaf("Finish", piece.finish),
+            XMLItem.leaf("Unit", 1), XMLItem.leaf("Value", XSDDuration.text(exactMinutes: minutes)),
+        ])
+    }
+
     private static func elements(_ assignment: Assignment, of task: PlanTask, on clock: WorkingTime, people: [WorkingTime]) -> [XMLItem] {
         let profile = WorkProfile(clock: clock, start: assignment.start, finish: assignment.finish, shape: assignment.shape,
                                   stops: task.splits.isEmpty ? [] : ClockFactory.stops(of: task, from: task.start, on: people))
@@ -590,17 +640,14 @@ enum TimephasedWork {
             to = min(to, assignment.finish)
             if let edge = edges.first(where: { $0 > from && $0 < to }) { to = edge }
             let all = profile.done(Double(profile.position(to)))
-            let seconds = Int(rounding: (all - done) * Double(assignment.work) * 60)
+            // Overtime that is left isn't in it (O-002, O-005).
+            let seconds = Int(rounding: (all - done) * Double(max(0, assignment.work - assignment.overtimeWork)) * 60)
             // What waits at the start begins where it goes on.
             if out.isEmpty, seconds == 0, task.waitsAtStart {
                 from = to
                 continue
             }
-            out.append(XMLItem("TimephasedData", children: [
-                XMLItem.leaf("Type", 1), XMLItem.leaf("UID", assignment.uid), XMLItem.leaf("Start", from), XMLItem.leaf("Finish", to),
-                XMLItem.leaf("Unit", 1),
-                XMLItem.leaf("Value", "PT\(seconds / 3600)H\(seconds / 60 % 60)M\(seconds % 60)S"),
-            ]))
+            out.append(element(1, of: assignment.uid, Piece(start: from, finish: to, work: 0), Double(seconds) / 60))
             done = all
             from = to
         }

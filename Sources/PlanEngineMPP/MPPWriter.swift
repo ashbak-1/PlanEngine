@@ -896,21 +896,10 @@ private struct Writing {
         table.add(whole, uid: uid)
     }
 
-    /// Whether a task has begun and nothing on it is done yet, for one who starts then: only that they have begun says when the task did (docs/MPP.md 4.3).
-    private func hasOnlyBegun(_ task: PlanTask, with start: WallTime) -> Bool {
-        guard task.actualStart != nil || task.percentComplete > 0, task.duration.minutes > 0, !task.isSummary else { return false }
-        let all = own(task)
-        return all.allSatisfy(\.spread.done.isEmpty) && start <= max(task.start, all.map(\.stop).min() ?? task.start)
-    }
-
     private func row(_ assignment: Assignment, uid: Int, guid: [UInt8], of task: PlanTask, resource: Resource?, _ progress: WorkProgress?, kept: RecordTable.Row?) -> RowBuilder {
         var out = prototypes.assignment
         let isCost = resource?.type == .cost, isAside = progress?.isAside == true, hasTime = progress?.span ?? 0 > 0
-        let isStarted = progress?.spread.done.isEmpty == false || (task.duration.minutes == 0 && (isAside ? assignment.actualCost > 0 : task.percentComplete > 0))
-            || (resource == nil ? task.actualStart != nil : hasOnlyBegun(task, with: progress?.stop ?? assignment.start))
-        // Someone with nothing to do on a task that lasts is done when it is.
-        let isFinished = isAside ? isStarted && progress?.spread.left.isEmpty == true && (hasTime || assignment.actualCost >= assignment.costAmount)
-            : task.isFinished && (isStarted || (resource != nil && !isCost && assignment.work == 0))
+        let (isStarted, isFinished) = progress?.state(of: assignment, resource?.type, on: task, own(task)) ?? (false, false)
         var amounts = WorkAmounts(assignment, resource?.type ?? .work, progress)
         out.set(AssignmentField.uid, uid)
         out.set(AssignmentField.task, task.uid)
