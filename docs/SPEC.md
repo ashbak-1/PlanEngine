@@ -1261,7 +1261,7 @@ those that give Project's results in the L, V and PL families and the random pla
 **Going through the plan**
 
 1. Clear levelling, the delays and the stops it made (see below), and reschedule. "Before levelling" below means these dates. Both can
-   also stay (`clearsDelays`): a task that moves then gets its new delay on top.
+   also stay (`clearsDelays`): a task that moves then gets its new delay on top. Levelling some dates only has rules of its own for this (see the end).
 2. Go through the plan day by day, and on each day through the people in the order of the resource sheet. Where someone's work that
    day is more than the day holds, their whole day is worked out at once: who has to leave each moment, and where each of those goes on
    (10 to 20). Then go on from the first day anything moved from. A day on which the same work is left as before stays as it was worked out.
@@ -1365,8 +1365,8 @@ keeping the loser.
       its work is in the way like any other (PL-106 and PL-107).
     - In a break of a task with a shorter day, in which the person could work, another goes on whatever else there is to do
       (PL-98 to PL-100, H-810). A break before the place a task has got that day is none (PL-44).
-    - With splitting off, one that was at work before goes on at the very moment it has to leave when from there on only tasks that can't move are
-      at work, one of them begins there, and the day's work then fits.
+    - With splitting off, one that was at work before goes on at the very moment it has to leave only when from there on only tasks that can't move are
+      at work, one of them begins there, and the day's work then fits; otherwise after it (H-425).
     - For what is left of a task under way, As Late As Possible tasks that begin after it don't count.
     - With splitting on, room is when there isn't too much to do there (10). It doesn't go on at that very moment, and where it was before that day only
       when there are not too many units at work there, tasks with a shorter day left out, or when the day's work fits.
@@ -1437,6 +1437,31 @@ stopped:
 - Clearing for some people does all this to their tasks only.
 
 Levelling again clears first, so it gives the same plan as the first time, in Project (64 of 72 plans) and here (3.28).
+
+**Levelling some dates only.** `from` and `to` are the dates of *Level From* and *To* in Project's Resource Leveling dialog. Microsoft's pages say what they are for: a
+"range within which overallocated resources are leveled", used where `LevelEntireProject` is off
+([`LevelingOptions`](https://learn.microsoft.com/office/vba/api/project.application.levelingoptions)); the example of
+[`LevelingOptionsEx`](https://learn.microsoft.com/office/vba/api/project.application.levelingoptionsex) levels August 2012 from 1 to 31 August. The rest is what
+Project did when it levelled 20 plans for 16 ranges each and 108 plans up to one moment after the other (CONFORMANCE 3.29):
+
+- **Whole days.** The dialog takes two days and gives the first the plan's default start time and the last its default finish time. An app that asks for days should do the same. The
+  dialog shows no times, but a macro can give them, and an `.mpp` file keeps them (MPP.md 2).
+- **What is looked at.** Only the days from the first to the last are gone through, for clashes on those days. Whatever is worse there moves, also where it began before the range, and it may
+  land after the range, where nothing makes room for it. What follows it goes along, wherever that is.
+- **Going first.** What began before the first day counts as beginning with that day where 15 compares whose part at work began first (H-146).
+- **From a moment within a day** the whole day is gone through from its beginning, as long as there is too much to do at some moment from then on. Otherwise the day stays as it is (TR-017
+  Task 37).
+- **Up to a moment within a day** the day is gone through once, up to that moment: at each moment at which there is too much to do only the worst one leaves. It goes on at a later moment before the end of
+  the range at which another's work ends or pauses, if there is room (17), or else with the next working day. Filling the day and waiting for a later finish (18) belong to the end of a
+  day, so they need a range that goes on after it; and a finish on a later day is waited for only where it lies within the range.
+- **Clearing first** is for the tasks that start in the range, wherever they started before levelling. All others keep their delays and stops, also a stop that begins in the range (TR-111
+  Task 23, TR-117 Task 35). Of the tasks that start in it, each stop that begins in the range goes, one after the other, as it comes once the ones before it are gone; later ones stay. The task then goes
+  back to where it was before levelling, but not to before the range: to its first working moment from there on, and it keeps the delay that takes it there (TG-004 Tasks 16 and 19).
+- **From the finish** it is all the other way round: the days are gone through from the last to the first, what finds no place on the first of them finishes with the working day before,
+  and clearing is for the tasks that finish in the range, which finish no later than its last working moment (F-TG-004). The simpler rules of such plans (above) are right for fewer ranges.
+- **Single assignments** are levelled for a range by the same days. Those that are left alone keep their waits **[verify]**.
+
+With a range that ends at midnight, or within a break, Project does something else on the last day in some plans [open]. The dialog gives neither in a plan with ordinary hours.
 
 ### 7.6 Recurring tasks (phase 6)
 

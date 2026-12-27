@@ -397,7 +397,7 @@ public struct Resource: Identifiable, Hashable, Sendable {
             .sorted { ($0.from?.minutes ?? Int.min) < ($1.from?.minutes ?? Int.min) }
         if table == 0 && own.count <= 1 {
             return [RateEntry(table: 0, standardRate: standardRate, standardRateFormat: standardRateFormat,
-                              overtimeRate: overtimeRate, overtimeRateFormat: own.first?.overtimeRateFormat ?? 2,
+                              overtimeRate: overtimeRate, overtimeRateFormat: own.first?.overtimeRateFormat ?? passThrough.value("OvertimeRateFormat").flatMap { Int($0) } ?? 2,
                               costPerUse: costPerUse)]
         }
         return own.isEmpty ? rateEntries(table: 0) : own

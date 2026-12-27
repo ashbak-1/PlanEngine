@@ -10,8 +10,39 @@ extension Project {
         clearLevelingDelays { theirs?.contains($0) ?? true }
     }
 
-    mutating func clearLevelingDelays(where isCleared: (Int) -> Bool) {
-        clearLevelingStops(where: isCleared)
+    /// Clears what levelling did before it levels again. Where it levels a range of dates only, that is for the tasks that start in it:
+    /// their stops that begin in it go, and they go back to where they started before, or to the range's first moment where that is later.
+    /// All others keep their delays and stops, those in the range too (SPEC 7.1). From the finish it is the other way round:
+    /// for those that finish in it, and no later than its last moment.
+    mutating func clearLevelingDelays(for options: LevelingOptions) {
+        guard options.from != nil || options.to != nil else { return clearLevelingDelays(of: options.people) }
+        guard tasks.contains(where: { $0.levelingDelay.minutes != 0 || $0.splits.contains { $0.levelingLength > 0 } })
+                || assignments.contains(where: { $0.levelingDelay != 0 }) else { return }
+        Scheduler.schedule(&self)
+        let theirs = options.people.map { people in Set(assignments.lazy.filter { people.contains($0.resourceUID) }.map(\.taskUID)) }
+        let isForward = scheduleFromStart
+        let those = Set(tasks.lazy.filter {
+            !$0.isSummary && options.covers(isForward ? $0.start : $0.finish.adding(minutes: -1)) && theirs?.contains($0.uid) ?? true
+        }.map(\.uid))
+        guard !those.isEmpty else { return }
+        let delayed = tasks.indices.filter { those.contains(tasks[$0].uid) && tasks[$0].levelingDelay.minutes != 0 && tasks[$0].actualStart == nil }
+        clearLevelingDelays(where: { those.contains($0) }, stopsWhere: options.covers)
+        guard let edge = isForward ? options.from : options.to, !delayed.isEmpty else { return }
+        let manual = delayed.filter { tasks[$0].isManual && tasks[$0].manualStart.map { $0 < edge } ?? false }
+        if !manual.isEmpty {
+            let clocks = ClockFactory(project: self), rows = Dictionary(grouping: assignments.indices) { assignments[$0].taskUID }
+            for index in manual {
+                let people = (rows[tasks[index].uid] ?? []).map { assignments[$0] }, start = tasks[index].manualStart!
+                let first = clocks.splitClocks(tasks[index], people).map { $0.nextWorkingStart(edge) }.min() ?? edge
+                tasks[index].manualStart = first
+                tasks[index].levelingDelay.minutes = first.minutes - start.minutes
+            }
+        }
+        Scheduler.delay(&self, delayed.filter { !tasks[$0].isManual }, to: edge)
+    }
+
+    mutating func clearLevelingDelays(where isCleared: (Int) -> Bool, stopsWhere isGone: (WallTime) -> Bool = { _ in true }) {
+        clearLevelingStops(where: isCleared, from: isGone)
         for index in tasks.indices where isCleared(tasks[index].uid) {
             // Levelling moved a manually scheduled task's own start. It finishes when its people are done from there (twice H-165 Task 8).
             if tasks[index].isManual, tasks[index].levelingDelay.minutes > 0, let start = tasks[index].manualStart {
@@ -24,17 +55,21 @@ extension Project {
     }
 
     /// Takes away the stops levelling made, but not those that work has got past: they happened (twice U-12, U-13).
-    private mutating func clearLevelingStops(where isCleared: (Int) -> Bool) {
+    /// `isGone` is asked for the moment each begins at once those before it are gone.
+    private mutating func clearLevelingStops(where isCleared: (Int) -> Bool, from isGone: (WallTime) -> Bool) {
         let stopped = tasks.indices.filter { index in !tasks[index].isFinished && isCleared(tasks[index].uid) && tasks[index].splits.contains { $0.levelingLength > 0 } }
         guard !stopped.isEmpty else { return }
         let clocks = ClockFactory(project: self), rows = Dictionary(grouping: assignments.indices) { assignments[$0].taskUID }
         for index in stopped {
-            let done = tasks[index].doneMinutes
-            let left = tasks[index].splits.compactMap { stop in
-                guard stop.offset + 1 >= done, stop.levelingLength > 0 else { return stop }
-                return stop.length > stop.levelingLength ? TaskSplit(offset: stop.offset, length: stop.length - stop.levelingLength) : nil
+            let task = tasks[index], done = task.doneMinutes, mine = rows[task.uid] ?? []
+            let own = clocks.splitClocks(task, mine.map { assignments[$0] })
+            var left: [TaskSplit] = []
+            for stop in task.splits.sorted(by: { $0.offset < $1.offset }) {
+                guard stop.offset + 1 >= done, stop.levelingLength > 0,
+                      ClockFactory.stops(of: left + [stop], from: task.start, on: own).last.map({ isGone($0.from) }) ?? true else { left.append(stop); continue }
+                if stop.length > stop.levelingLength { left.append(TaskSplit(offset: stop.offset, length: stop.length - stop.levelingLength)) }
             }
-            setStops(of: index, to: left, rows: rows[tasks[index].uid] ?? [], clocks: clocks)
+            setStops(of: index, to: left, rows: mine, clocks: clocks)
         }
     }
 

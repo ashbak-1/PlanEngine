@@ -150,10 +150,14 @@ struct AssignmentLevellingRun: ~Copyable {
         starts[task] = start
         // A fixed-duration task's assignments only fit inside its dates, so they go together.
         let alone = options.individualAssignments && project.tasks[task].type != .fixedDuration
-        let items = alone ? rows.map { Item(task: task, rows: [$0], start: start, first: start) }
-            : [Item(task: task, rows: rows, start: start, first: start)]
+        // One that has kept its wait starts that much later.
+        let items = alone ? rows.map { row in
+            let wait = project.assignments[row].levelingDelay, clock = clock(row, task)
+            let own = wait > 0 ? clock.nextWorkingStart(clock.addWorking(clock.nextWorkingStart(start), wait)) : start
+            return Item(task: task, rows: [row], start: own, first: own)
+        } : [Item(task: task, rows: rows, start: start, first: start)]
         open[task] = items.count
-        for item in items { waiting[start.dayIndex, default: []].append(item) }
+        for item in items { waiting[item.start.dayIndex, default: []].append(item) }
     }
 
     private func nextStart(_ item: Item, from t: WallTime) -> WallTime {
@@ -176,14 +180,15 @@ struct AssignmentLevellingRun: ~Copyable {
     private func tooMuch(_ item: Item) -> String? {
         for row in item.rows where isLevelled(row) {
             let (start, finish) = span(row, item.task, from: item.start)
-            guard finish > start, let resource = schedule.clocks.resource(project.assignments[row].resourceUID) else { continue }
+            guard finish > start, finish.dayIndex >= options.firstDay, start.dayIndex <= options.lastDay,
+                  let resource = schedule.clocks.resource(project.assignments[row].resourceUID) else { continue }
             let most = resource.availability.isEmpty ? resource.maxUnits : resource.availability.map(\.units).max() ?? 0
             if project.assignments[row].units > most + 0.000_5 { return resource.name }
         }
         return nil
     }
 
-    /// The last day the item would give someone more work than the day holds, if any.
+    /// The last of the days to level on which the item would give someone more work than the day holds, if any.
     private func clash(_ item: Item) -> Int? {
         var last: Int? = nil
         for row in item.rows where isLevelled(row) {
@@ -192,7 +197,7 @@ struct AssignmentLevellingRun: ~Copyable {
             let units = project.assignments[row].units
             let clock = clock(row, item.task)
             let used = booked[project.assignments[row].resourceUID] ?? [:]
-            for day in start.dayIndex...finish.dayIndex {
+            for day in start.dayIndex...finish.dayIndex where day >= options.firstDay && day <= options.lastDay {
                 guard let already = used[day], already > 0 else { continue }
                 let work = units * Double(clock.workingMinutes(from: max(start, WallTime(day: day)), to: min(finish, WallTime(day: day + 1))))
                 if work > 0 && already + work > capacity(row, day: day) + 0.5 { last = max(last ?? day, day) }
@@ -244,7 +249,8 @@ struct AssignmentLevellingRun: ~Copyable {
         let rows = workRows(task)
         for row in rows where options.individualAssignments {
             let clock = clock(row, task)
-            waits[row] = max(0, clock.workingMinutes(from: clock.nextWorkingStart(start), to: starts[-1 - row]!))
+            waits[row] = project.tasks[task].type == .fixedDuration ? project.assignments[row].levelingDelay
+                : max(0, clock.workingMinutes(from: clock.nextWorkingStart(start), to: starts[-1 - row]!))
         }
         let days = start.dayIndex - wanted.dayIndex
         if start > wanted {
@@ -252,9 +258,10 @@ struct AssignmentLevellingRun: ~Copyable {
             let minutes = start.minuteOfDay == wanted.minuteOfDay ? days * 1440 : start.minutes - wanted.minutes
             schedule.delays[task] = PlanDuration(minutes: minutes + schedule.delays[task].minutes, unit: .days, isElapsed: true)
         }
-        if start > wanted || rows.contains(where: { waits[$0] ?? 0 > 0 }) {
+        let isNew = rows.contains { waits[$0] ?? 0 != project.assignments[$0].levelingDelay }
+        if start > wanted || isNew {
             report.delayedTasks.append(project.tasks[task].uid)
-            schedule.setWaits(rows.map { waits[$0] ?? 0 }, of: task)
+            if isNew { schedule.setWaits(rows.map { waits[$0] ?? 0 }, of: task) }
             schedule.place(task)
         }
         release(done(task))

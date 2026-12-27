@@ -1055,6 +1055,52 @@ already now takes the plan's start along. H-604, one of the worst levelled ones,
 - When someone's own stop is longer than the task's, clearing doesn't know which part of it was levelling's (H-258 Task 18).
 - H-220, H-399 and H-604 stay the plans furthest off once levelled.
 
+### 3.29 Run 10: levelling some dates only (27 December 2026)
+
+Levelling could only be for the whole plan. Project's dialog also takes a first and a last day.
+
+**What Project was asked.** 20 plans, four of them scheduled from their finish, were levelled for 16 ranges each: 13 from the plan as it was before levelling, and, once the whole plan was
+levelled, two more with clearing first and one without. The recordings of 3.27 say what it does up to one moment after the other, in 108 plans. And the dates typed into the dialog showed which times it gives them. None of these plans is in the repository.
+
+**What Project does** is in SPEC 7.1, *Levelling some dates only*: whole days, and clearing only for the tasks that start in the range.
+
+| | Ranges with every date right | Tasks with both dates right |
+|---|---|---|
+| Opened, before any levelling | 20 of 20 | 829 of 829 |
+| A range, from the start | 200 of 208 | |
+| A range, from the finish | 21 of 52 | |
+| A range, all | 221 of 260 | 10,392 of 10,777 |
+| The whole plan, then a range with clearing first | 37 of 40 | |
+| The whole plan, then a range without clearing | 17 of 20 | 814 of 829 |
+
+The last two rows go on from what Project had made of the whole plan where PlanEngine's own result for that was another (TR-113 and the four from their finish). Wherever the dates are right, all 14,658 levelling delays are the
+same too. Of the eight ranges from the start that aren't right, five are of TR-113, which is also wrong when levelled whole, and three end at midnight.
+
+| Up to one moment after the other | Moments with every date right | Tasks with both dates right |
+|---|---|---|
+| Ends of days, small plans (TG, TS) | 298 of 298 | 14,900 of 14,900 |
+| Ends of days, TR | 314 of 547 | 20,502 of 21,197 |
+| Ends of days, random plans (H, PL) | 701 of 1,946 | 56,699 of 65,644 |
+| Moments within a day, small plans | 2,241 of 2,259 | 112,818 of 112,950 |
+| Moments within a day, TR | 6,317 of 10,393 | 390,678 of 402,743 |
+| Moments within a day, random plans | 581 of 1,640 | 49,915 of 58,393 |
+
+One wrong date stays wrong in every later moment of a recording, so the last column says more.
+
+**Checks without Project.** In 1,084 plans of the answer key, in all three orders, without and with splitting and for single assignments, a range that takes in the whole plan gives what levelling without a range gives. After 19,512
+random ranges, nothing that was over before the range had moved, except what follows something in the range through its links.
+
+**Counts.** The unexplained values stay as they were: 12,956 in the results, 5,733 in the files Project wrote, recalculated, and 1,700 in plans as Project opened them.
+
+**Speed.** As before: levelling 5,000 chained tasks takes 52 ms. No range in the random ones took over 0.1 s.
+
+**Open:**
+
+- **From the finish** the simpler rules of 3.20 are right for fewer ranges, as they are for whole plans.
+- **Levelling on without clearing, with splitting on** (TR-111, TR-113, TR-117): Project stops some tasks once more than PlanEngine does.
+- A range that ends at midnight (8 of 26 moments right) or within a break. The dialog gives neither in a plan with ordinary hours.
+- Whether a stop that begins at the very end of the range goes when levelling is cleared for it, and what happens to tasks under way and to manually scheduled ones that start in it.
+
 ## 4. Fields compared and tolerances
 
 | Item | Fields | Tolerance |

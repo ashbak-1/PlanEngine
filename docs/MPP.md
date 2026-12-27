@@ -13,7 +13,8 @@ value means the same whichever way a plan was saved. What XML has no place for
 
 The writer needs a **blank plan** saved by a current version of Project, with a summary
 task and two tasks under it, the second linked to the first. It replaces every row and
-setting and keeps the blank plan's views, tables and styles.
+setting and keeps the blank plan's views, tables and styles. It can also **save over a
+file** of any version since 2010, which then keeps its own (section 5).
 
 ## 1. The container
 
@@ -26,6 +27,7 @@ An `.mpp` file is an OLE compound file ([MS-CFB]). The root's class is
 | `   214` | The views, tables, filters and their state |
 | `\x05SummaryInformation`, `\x05DocumentSummaryInformation` | Document properties ([MS-OLEPS]); the user's own are in the second one's second section |
 | `Props14` | The file's own name (`0x35400008`) and window positions |
+| `MsoDataStore` | Custom XML other programs put there; not looked at |
 
 A plan with a password has its streams enciphered (or an `EncryptedPackage`); it is refused.
 
@@ -45,12 +47,18 @@ Others that matter:
 | `0x1000000 + n` | Rows in table n, those Project keeps at the front included |
 | `0x10000 + n` | Length of the table's `Var2Data` |
 | `0x800000 + n`, `0x2000000 + n` | Deleted rows, and unused bytes in `Var2Data` |
+| `0x30000 + n`, `0x400000 + n`, `0x40000 + n` | How many fields the table's map has, and how long a row's values of fixed length are in its first and second block |
+| `0x2400000`, `01`, `05`, `08`, `09`, `0C`, `0D` | Copies of the document's company, manager, comments, title, subject, author and keywords. Files that began in an older version have them all, others only the title |
+| `0x240003E`, `0x240003F` | The first and the last date levelled, in a plan levelled for some dates only. Project's dialog stores the first with the default start time and the last with the default finish time |
+| `0x24013AE` | The baseline for earned value: 1 for the first, n + 11 for baseline n |
 | `0x240138C` | The shape of each lookup list's codes: a count; per list its GUID and number of levels, then (3, `.`, 0) as u32 per level and 6 bytes `04 01 00 00 00 00`. The first entry is the top of all lists, with no levels |
 | `0x24013C5` | The custom fields with a lookup list, and the field each keeps its choice in |
+| `0x24013C2`, `0x2401393`, `0x24013BD` | The GUID of the project's calendar, and the name and GUID of the one Project made for the baselines, if it did |
 | `0x24000AE` | Counters of Project 2010. With them later versions number the tasks again; the writer removes it |
 
 n is 1 for tasks, 2 resources, 3 calendars, 4 assignments, 5 links, 8 outline codes.
-Project reads only as many rows as these say.
+Project reads only as many rows as these say. `   214/Props` has the same for its own
+tables: 1 is `CV_iew`, 2 `CFilter` and 7 `CEdl`.
 
 ## 3. Tables
 
@@ -64,14 +72,36 @@ Project reads only as many rows as these say.
 | `VarMeta` | 24 bytes with the count at 8 and the data's length at 20. Then per value: the row's unique number, where it is in `Var2Data`, the field (u16) and the kind of row (u16) |
 | `Var2Data` | Values of any length, each after its length |
 
-An entry of `FixedMeta` has flags (bit 1: deleted), the number of the row's values of any
-length in byte 2, where the row is in the data (u32 at 4), and from byte 8 a bit for each
-field of the first block. One of `Fixed2Meta` has the same for the second. With n fields in
-its block, an entry is 8 + n / 8 + 1 bytes long: in a current version tasks have 47 and 96,
+An entry of `FixedMeta` says in byte 0 what the row is, in byte 2 how many values of any
+length it has, where it is in the data (u32 at 4), and from byte 8 has a bit for each field
+of the first block. One of `Fixed2Meta` has the same for the second. With n fields in its
+block, an entry is 8 + n / 8 + 1 bytes long: in a current version tasks have 47 and 96,
 resources 37 and 51, assignments 34 and 53, calendars and outline codes 10 and 10, and
 links 10 and 9.
 
-The first rows can be 16 bytes long, `n | 0xFFFF0000`. They aren't tasks; they are kept.
+| Byte 0 | The row is |
+|---|---|
+| 0 | A task, a resource and so on. It has all the values of fixed length its map has, one after another, so one can be made up for any version: in a current one tasks have 202 and 64 bytes, in Project 2010 206 and 64 |
+| 2, 6 | Deleted. Its data can still be there |
+| 4 | A place without a row: one Project keeps at the front, or a blank line of a sheet |
+
+The rows of every table, blank lines among them, are **in the order of their unique
+numbers** in all 667 plans Project saved. It reads others as well and keeps their order, but
+a closed summary task that comes after a row with a higher number is open then, with its
+subtasks still hidden.
+
+The **places at the front** are 16 bytes long: their number, 0xFFFF (u16 at 2) and zeros.
+Tasks, resources and outline codes have three, calendars four, links and assignments none.
+They are kept.
+
+A **blank line** of the tasks or the resources has its unique number at 0, its ID at 4 and at
+8 the number that puts it in order (a double), wherever the map has those, and 64 zeros in
+the second block. How far its data goes on doesn't say anything. Some blank lines aren't in
+the file at all: there is only a gap in the ID numbers, which Project keeps.
+
+In a plan that takes its resources from a pool, the second block of the resources, the
+calendars and the outline codes can state more rows than it has entries for. Those rows are
+gone; their data is still there, before that of the others.
 
 The plan has a row of its own among its tasks, with the number and ID 0: its dates, its cost
 and its % complete, in which tasks that aren't active don't count. Its constraint says which
@@ -83,7 +113,8 @@ that was just turned round, works it out anew and clears its levelling delays
 **Field maps** have 28 bytes per field: the offset (u16 at 4), the field's number (u32 at
 12) and its kind (u16 at 20). Offset 65535 is a value of any length. Kinds `0x0B` and
 `0x64` are yes or no. Kind 2 is a u16. Nothing may be assumed about where a field is: every
-version moves them.
+version moves them. The few fields that only Project 2010 has are 101 of tasks (the same as
+Resume) and flag 396 (the duration is an estimate).
 
 The map has the fields of the first block, then those of the second. The second starts at
 the value whose offset is lower than the one before, or at the flags right before it: in a
@@ -153,11 +184,13 @@ own, and so does the one that stands for nobody (0). Project finds calendars by 
 ### 4.3 How work is spread
 
 Assignment values 49 (what is left) and 50 (what is done). A header (the number of steps
-as u16, where the steps start as u32 at 4, the first step's rate, all the work, all the
+as u16, where the steps start as u16 at 4, the first step's rate, all the work, all the
 time in eightieths of a minute at 24), then a step for each change of pace: the work and
-time added up so far, and its rate. A step with no rate is a stop, so these are where
+time added up so far, and its rate. The two bytes after the start of the steps can be
+anything. A step with no rate is a stop, so these are where
 splits and contours are. With no steps, the work goes at one pace. What comes after the
-steps the header counts was left there by an earlier save and means nothing.
+steps the header counts was left there by an earlier save and means nothing; some values
+end right after the header.
 
 A step of what is done has 20 bytes: work, rate and time. One of what is left has 28: work,
 rate, 4 bytes of nothing, whether levelling made the stop (u32 at 20: 1, or 0 for one
@@ -170,9 +203,10 @@ first. Clearing levelling in Project takes away the stops marked 1 and no others
   done as well. It means nothing.
 - Someone who stops for longer than the task does, because others have work then, has one
   stop. All of it is levelling's when the task's is (H-359 Task 5).
-- A task's Stop (99) and Resume (100) are the earliest of its assignments', and a summary's
+- A task's Stop (100) and Resume (99) are the earliest of its assignments', and a summary's
   the earliest of its subtasks'; one that is finished counts from its finish and one that
   hasn't begun from its start. Neither has them before anything in it has begun.
+- A task or summary that has begun has no slack at its start (438), only at its finish (439).
 
 Project works a plan out again from these values when it opens the file, so a wrong time in
 one moves the task. They hold in 34,696 of 35,079 rows of 950 files. Of the 383 others 320 are
@@ -181,10 +215,11 @@ people on manually scheduled tasks under way:
 - **Someone's time** is their working time between their dates, without the stops. On a
   manually scheduled task it is their work over their units, whatever the task's dates; the
   day off it starts on counts (SPEC 6.9).
-- **Material and money** take the time in which any of the people on the task has time, also
-  those who are done, and also on a fixed duration (H-119 Task 6, H-201 Task 17, H-1500 Task 18).
+- **Material** takes the time in which any of the people on the task has time, also those who
+  are done, and also on a fixed duration (H-119 Task 6, H-201 Task 17, H-1500 Task 18).
   Without people it is the task's own time, and on a manually scheduled task the longest of
-  its people's (H-026 Task 25).
+  its people's (H-026 Task 25). Its work is an hour for each unit, parts of one included:
+  0.33 units are 19.8 minutes.
 - **What is done** goes by one moment for everyone: when the task's time done is over, in the
   time in which any of its people works, or on its own calendar for a fixed duration. Each has
   done what they had time for until then (H-642 Task 13, H-405 Task 8). [open] On a manually
@@ -194,10 +229,24 @@ people on manually scheduled tasks under way:
   wait, and its Resume says when it goes on (H-604 Task 10, H-1500 Task 17, H-1560 Task 9).
 - **A task without people** has a row for nobody (resource −65535) with the task's time as its
   work. One that was put on a day off begins on the next working day (H-309 Task 4).
-- **Someone with no work** on a task that lasts has an empty value, without a rate or time
-  (H-301 Task 24).
+- **Someone with no work**, or a material without units, on a task that lasts has an empty
+  value, without a rate or time (H-301 Task 24), and starts and finishes when the task starts,
+  or in a plan scheduled from its finish has the task's dates. They have begun and finished
+  (flags 41 and 42) once the task is finished.
 - **A task that has begun and done nothing** has an empty value 50 and no value 87. Its Stop
-  is its start, and its Resume is later where it waits (H-264 Task 6).
+  is its start, and its Resume is later where it waits (H-264 Task 6). That goes for everyone
+  who starts with the task, whatever they do on it, and money beside them: they have all begun
+  (flag 41 on, 42 off). Project takes the task's actual start from there and loses it where
+  they haven't. Someone who starts later hasn't begun, and once anything on the task is done,
+  neither has anyone else who has done nothing.
+- **A material on a milestone** has its units, its work and its cost, and an empty value 49 with
+  the rate its units give. When the milestone is reached it has an empty value 50 and flags 41
+  and 42, all of the cost is spent and none of the work is done. Project keeps all that when it
+  opens a file, though it never makes one itself: with units put on it a milestone gets a
+  length of 480 minutes, and the cost goes when one that has a material is marked as reached.
+- **A material's units** (7) are its work (8) divided by 6, to the last digit, in all 913 rows
+  of Project's own. [open] Where they were one digit off, Project seems to have worked the row
+  out again: a reached milestone lost the cost of its material.
 
 These say what levelling did, and why something waits:
 
@@ -212,22 +261,93 @@ These say what levelling did, and why something waits:
 Value 87 has the hours worked on the first day with progress: the count (u16), twice the
 count, 16, 8 bytes of nothing and the times. Without it Project doesn't take the progress.
 
-A cost resource's assignment has 6 thousandths of a minute of work for each unit of
-currency.
+**Material used by the day or the week** has that unit of time in field 270 (3 for days, 4 for
+weeks, otherwise 0). Its units (7) are then what is used in an hour, and its work is for all
+of it.
 
-### 4.4 Rates and availability
+**Money**, the assignment of a cost resource, has 6 units (hundredths of a per cent) and a
+little work that nobody does, over which Project spreads its cost:
 
-A header, then an entry for each period: 44 bytes for a rate (values 61 to 65, tables A to
-E; table A only when there is more than one rate) and 20 for availability (276). A period
-ends where the next begins.
+| | Work | Rate (652) | Flag 644 | Flag 651 |
+|---|---|---|---|---|
+| An amount | 6 thousandths of a minute for each unit of currency | 1 | on | on |
+| No amount | 0.6 thousandths for each minute it lasts | 0 | off | on |
+| An amount on a milestone | none | 1 | on | off |
+| No amount, on a milestone | none | 0 | off | off |
+
+The rate has the layout of a resource's (4.4). That of an amount ends with its time: after the
+working minutes from its start to its finish, stops among them, counted from 1 January 1984.
+Then comes one of 0. Project spends nothing after the end, so one that comes too early loses
+some of the amount when the plan is worked out again; one that comes late does no harm. A rate
+of 0 has no end, nor has one on a milestone or of a resource whose cost is due at the start or
+at the end. People and material have a rate of 0 here, or none.
+
+- **By itself**, or beside other money, it goes with the task's progress.
+- **Beside people or material** nothing of it is spent, however much of the task is done, until
+  someone types an actual cost. Its Stop and Resume stay at its start, and they don't count
+  for the task's.
+- **Its marks** (81) say what was typed on it: 0x4000 an actual cost, 0x10000 a % complete,
+  0x100 a start and 0x1000 a delay.
+- **On a summary task** it has a progress of its own, as people have there. How Project works
+  that out isn't known [open]: with the task set to 40% they were at 26.7%.
+- **Its time** is the task's duration from the task's start, in the working time of the task or
+  the plan and not in its people's. It stops where the task does, but what is left of it
+  doesn't wait for a later Resume.
+- Project leaves it at the time its task took when the money was put on it, whatever becomes of
+  the task, so it can end after its task. In a new file it gets its task's time.
+
+### 4.4 Resources, their rates and availability
+
+The rows are in the order the resources were made; the Resource Sheet goes by their ID
+(field 0).
+
+Rates and availability have a header, then an entry for each period: 44 bytes for a rate
+(values 61 to 65, tables A to E; table A only when there is more than one rate) and 20 for
+availability (276). A period ends where the next begins. The resource's own rates (6, 7 and
+18) are those that apply on the day. Fields 70 and 71 say whether the standard and the
+overtime rate are shown by the hour, the week and so on, numbered as in XML; all ones is by
+the hour. Material has 8.
+
+Project shows these as it finds them and works them out again only when it schedules the
+plan: a resource's cost (12, 11 and 21), its peak units (26) and whether it is overallocated
+(flag 25). Material and money have a peak of 0 here, though Project writes 1 to XML.
+
+Flag 199 of a task and flag 84 of a resource say that it has notes; without it the sheets
+don't show their icon. The document's comments are the notes of the project's own row (0).
 
 ### 4.5 Custom fields and lookup lists
 
-A table's own `Props` has them in `0x4400001`: the names, then 88 bytes for each field with
-a lookup list. The lists' entries are rows of `TBkndOutlCode`: their number, level and
-parent, their GUID and their list's, and the entry's text (value 22), place (23) and
-description (8). A task keeps its choice in the field after the code's own: `01 07`, the
-entry's number, its GUID and 4 bytes; or `01 04`, all ones and the GUID.
+The `Props` of the tasks, the resources and the assignments each have a block `0x4400001`:
+
+- three parts, each its size (u32, twice) and a count. The first has the names: the field
+  and where its text is, for each. The texts can be in another order, and some are empty.
+  The other two have been empty in every file.
+- a count, the length of an entry (88), and an entry for each field that has a name or a
+  list: the field, its type, the field that goes with it in assignments (all ones: none),
+  what kind it is (u16 at 12) and whether it has a list (u16 at 16), its list's GUID at 36
+  and that of the value it starts with at 52. An outline code says 0 for its own list, and 1
+  in the assignments' block.
+
+Three settings of the plan go with them:
+
+| Setting | What it has |
+|---|---|
+| `0x24013C5` | Two lists of pairs: a field and the one that goes with it in assignments. The first has fields of Project Server, the second those of tasks |
+| `0x240138C` | For each lookup list: its GUID, how many levels it has, and 12 bytes for each: what may stand there (0 numbers, 1 capital letters, 3 anything, 7 a list of numbers), how much of it, and what separates it from the next. After the levels: whether other values can be typed in (4) or not (5), and in which order they are shown (u16) |
+| `0x2401390` | The formulas and graphical indicators, which PlanEngine doesn't read |
+
+The lists' values are rows of `TBkndOutlCode`: their number (1), level (11) and parent (13),
+their GUID (19) and their list's (25), of what type they are (21: 21 text, 15 a number), the
+text or the number (22), their place in the list (23) and description (8). Field 0 counts
+all of them, one list after another. One row has no value and stands above every list; its
+list's GUID is the same in every file, and its number usually 0.
+
+A task keeps its choice of an outline code in the field after the code's own, and that from
+the list of a text or number field in the field itself: `01 07`, the value's number, its
+GUID and 4 bytes; or `01 04`, all ones and the GUID.
+
+Where Flag1 of a task is on, so are flags 659 and 969, which are Project Server's by their
+names; for a resource it is 507. That is so in every file, and for no other flag.
 
 ### 4.6 What drives a task
 
@@ -240,32 +360,156 @@ Project shows this in its Task Inspector and checks it when it opens a file.
 | 387 | The start without levelling; in a plan scheduled from its finish, where levelling makes a task earlier, the finish |
 | 377, 380 | Whether it, or a task under it, has assignments; whether it has its own |
 
-### 4.7 Views
+### 4.7 The outline
 
-`   214/CTable` has the tables with their columns, `CV_iew` the views, `CEdl` how each
-sheet last looked. The Timeline's tasks are in XML in view value 47. A sheet's state
-(value 6 in `CEdl`) names the file it was saved in (`0x26400031`) and lists the rows it
-last drew (`0x26400035`, `0x2640003D`): with rows that aren't in the plan Project doesn't
-show the sheet. The writer replaces both.
+| Flag | What it says |
+|---|---|
+| Task 211 | The task is closed. One with nothing but assignments under it can be, too: *Task Usage* hides them |
+| Task 210 | The outline shows the task: none of those it is under is closed |
+| Resource 93 | *Resource Usage* is closed at the resource |
+| Assignment 83, 84 | Shown: its task is and isn't closed; its resource isn't closed. Those with nobody on them have both on |
 
-## 5. What is not read or written
+### 4.8 Views
+
+`   214/CTable` has the tables with their columns, `CV_iew` the views, `CFilter`,
+`CGrouping`, `CMap`, `CReport`, `CDrawing` and `CVba` what their names say, and `CEdl` how
+each sheet was left. Only `CV_iew` and `CEdl` name rows of the plan.
+
+A **view**'s value 6 has its settings, numbered values as in section 2. All of these are
+lists of entries of one length that start with a unique number (u32), but for the first:
+
+| Number | Length | What it is |
+|---|---|---|
+| `0x22400007` | 37 | Whose rows it shows (u16 at 10, `0x0B40` for tasks, `0x0C40` for resources) and where its chart was scrolled to (u32 at 31): tenths of a minute since 31 December 1983, or the day in the upper half for a Calendar. 0 before it is first shown |
+| `0x2240000C`, `0x22400031` | 44 | How single cells and rows look |
+| `0x2240000D` | 71 | How single bars look |
+| `0x2240001B` | 20 | The Network Diagram's boxes: number, place (two u32), rank among all from 0 (u32), −1 |
+| `0x22400010`, `0x2240000F` | 4, 6 | The Calendar's tasks, and as many entries of its own beside them. The first number can be 0 |
+| `0x2240002F` | | The Timeline's XML |
+
+In a usage view numbers from `0x100000` are assignments, `0x100000` more than their own.
+When Project deletes a task it drops the entries, and the whole value with the last of them.
+
+The **Timeline**'s XML is in value 47 too, the same text; Project 2010 has it only among the
+settings. `fltSet` has the callouts, `mlSet` the places and `tskSet` the tasks: a bar is in
+the last two, a callout in the first, with its task not `onTL`. `uid` 4294967295 is the
+pattern for new ones, and a `uidSrc` other than 0 a task of an inserted project. Tasks that
+are gone may stay there. A plan can have more than one timeline; Project's own has `dfltTLView`.
+
+A **sheet**'s state is value 6 in `CEdl`:
+
+| Number | What it is |
+|---|---|
+| `0x26400018`, `0x26400019`, `0x26400017` | The view's name, its table's, and the numbers of its columns, whose upper half says whose fields they are |
+| `0x26400035`, `0x2640003D`, `0x26400024` | The rows it last drew, where each was, and the row on each line. With rows that aren't in the plan Project doesn't show the sheet. It also saves sheets without them, and draws those again |
+| `0x26400036` | The row it was left at: a unique number, an assignment as above, or `0xFA400000` and more for a group's heading |
+| `0x2640002A`, `2B`, `2D` | From when to when the chart beside it was drawn, and where it was scrolled to, in tenths of a minute since 1983 |
+| `0x26400031` | The file it was saved in, and the view |
+
+Project opens a chart where it was scrolled to, even if nothing of the plan is there.
+
+### 4.9 Document properties
+
+In `DocumentSummaryInformation`, 12 and 13 have headings with the plan's dates, duration,
+work and cost as text. Among the user's own are seven more of Project's, such as
+"% Complete": each has a twin, its number + `0x1000000`, with the name of what it is linked
+to, which is its own name. Project makes both again whenever it saves. One of the user's own
+that is linked to a cell has a twin with another name.
+
+## 5. Saving over a file
+
+A new file is the blank plan with other rows. When a file is saved over, that file takes the
+blank plan's place, and only what the plan says is changed. The rows still begin as copies of
+the blank plan's, laid out by the file's own maps, so a file of any version since 2010 stays
+one of that version.
+
+- **The same row** is one with the same unique number and the same name or GUID; an
+  assignment needs the same task and resource, a link both tasks. Saving under another name
+  in Project gives every row a new GUID, which is why the name will do.
+- **Its values** stay, too, those PlanEngine doesn't know of included, unless the plan has
+  changed them. To find out, the plan as it was read from the file (`readAs:`) is put into
+  rows in the same way as the new one: a value that is the same in both hasn't changed, and
+  the file's own stays. So a value that is only read roughly isn't rounded by being written
+  back.
+  - Its unique number, its ID and the number that puts it in order are always the plan's.
+  - Values that belong together change together: a baseline with how its work is spread and
+    its budget, a resource's rates and their units, how far a task has got with the dates and
+    the work that go by it, a task's slack at its start and at its finish with whether it has
+    started, an assignment's work and its spread, a task's levelling delay with whether it was
+    levelled and the dates it had before, the dates a task was scheduled on with whether it is
+    scheduled by hand, and whether levelling made what is left of one wait (378 and 388) with
+    when that goes on: the marks can be there without any wait.
+  - All of money's row changes together, because its time in the file can be another than its
+    task's (4.3). A material's units go with the time they are for.
+  - A task stops only where everybody on it does, so the spreads of its assignments are judged
+    together. If those that would stay and those that have changed gave the task other stops
+    than the plan has, all of them are the plan's. The row of a task nobody is assigned to is
+    judged in the same way: it can say more exactly than the % complete how much is done.
+  - A resource's own calendar goes on building on the calendar it did in the file, whichever
+    that was. If that one is gone, it gets the plan's: from a number that names no calendar
+    Project makes a standard one and works all tasks out again, also finished ones.
+  - What Project says twice goes with the plan: some files have the outline number as every
+    task's WBS code, and resources' names in their calendars.
+  - The plan's own row always says so if the plan is scheduled from its finish (section 3), also
+    in a file that didn't: without it Project would clear the levelling delays.
+  - The lists of what drives a task (1251 to 1253) name other rows. Project makes them again.
+  - A list's value is written as a choice if the field has a list with that value.
+  - The GUIDs a row has for other rows stay, though Project's own are often out of date.
+- **Blank lines** stay above the row they were above, and count in the ID numbers. One whose
+  unique number is a new row's now gets another. The numbers that put the rows in order stay
+  as long as their order does; new rows get one in between.
+- **Rows the plan has no place for**, such as an assignment whose resource wasn't read, stay
+  if what they belong to does. So does a resource without assignments that isn't in `readAs:`,
+  such as one without a name, with its calendar and where it was in the sheet. If its unique
+  number is a new resource's now, it gets another.
+- **Custom fields** keep their definitions, formulas and indicators. A new name leaves a
+  field its list. If the file had another plan, with none of the new one's tasks, the fields
+  the plan uses lose all of that; and where one of them has a formula, all formulas go.
+- **Views** stay as they are, except for what names rows and dates. Entries of rows that are
+  gone go too, and the Network Diagram's ranks close up. The Timeline keeps what was done to
+  its tasks; one the plan adds goes to Project's own timeline. A file without a Timeline gets
+  none, so it doesn't say which tasks are on it. A sheet loses the rows it drew last, for
+  Project to work out again. A chart stays where it was scrolled to unless that is more than
+  60 days before the plan or after its end; then it opens three days before it.
+- **Settings and document properties** the plan hasn't changed, or says nothing about, stay.
+  An empty text clears one. Project's own dates and costs among them go. Another plan's
+  baselines don't get the dates on which those in the file were saved.
+- Everything else stays as it is: tables, filters, groups, maps, reports, macros, pictures,
+  the link to a resource pool, and the settings and tables PlanEngine doesn't know.
+- A map with a kind of value that isn't among those in section 3, or with a gap, isn't
+  known. Saving over such a file is refused rather than guessed. A row that is shorter than
+  its map, as some that other programs wrote are, is written anew.
+
+In a new file the same is done to what the blank plan's views remember, so that none of its
+rows' looks or dates are given to the plan.
+
+## 6. What is not read or written
 
 - Formulas and graphical indicators of custom fields; the values they gave are read.
 - Hyperlinks, the pattern of a recurring task, and the names given to baselines.
 - Fields of Project Server, sprints and boards.
 - The dates a task had before levelling. A plan's levelling delays are kept, and which
   stops levelling made.
-- Whether the project summary task is shown: the blank plan decides.
-- Views, tables, filters and groups: read as far as `MPPDetails` goes, never written.
+- Notes on assignments, and the mark of an assignment whose work was edited by hand.
+- Which value of a list was chosen for a text or number field: only the value is read.
+- Blank lines between tasks and between resources.
+- Whether the project summary task is shown: the blank plan decides, or the file saved over.
+- Views, tables, filters and groups: read as far as `MPPDetails` goes.
 - Passwords.
 
-## 6. How it is checked
+A file that is saved over keeps all of these but its password, for the tasks, resources and
+assignments that are still there. The value of a field that has a formula is written as the
+plan has it.
+
+## 7. How it is checked
 
 - Every plan Project saved in `Conformance/project` is written as `.mpp`, read back and
   compared value by value (`RoundTripTests`); a plan with one of everything likewise.
 - The tests' blank plan is made up in code (`MadeUpBlank`), as no plan saved by Project
   may be in this repository. It is also made as an older version lays it out.
 - Every row written must say exactly which values it has (`FileTests`).
+- Plans are written over files with made-up views, laid out as a current and as an older
+  version does it (`SavingOverTests`).
 - Damaged files must be refused or read as far as they go, without a trap and without
   running out of memory. Privately, some 200,000 damaged copies of 120 plans were read,
   scheduled, levelled and written.

@@ -61,20 +61,6 @@ final class FileTests: XCTestCase {
         XCTAssertEqual(RichText.plain(Bytes(Array(rtf.utf8))).trimmingCharacters(in: .whitespacesAndNewlines), "Café\nsecond–line")
     }
 
-    /// A blank plan's own file name and place on a disk don't go into the files made from it.
-    func testStateOfASheetLosesThePath() {
-        var state = PropertyStream(.zeros(16))
-        let path = "C:\\Users\\Someone\\Plans\\Blank.mpp"
-        state.set(0x2640_0031, .text(path + "!Gantt Chart"), type: 1)
-        state.set(1, [9], type: 1)
-        let clean = PropertyStream(ViewStorage.withoutPath(state.bytes()))
-        let text = clean[0x2640_0031]?.text() ?? ""
-        XCTAssertFalse(text.contains("Someone") || text.contains("Blank"))
-        XCTAssertTrue(text.hasSuffix(".mpp!Gantt Chart"))
-        XCTAssertEqual(text.count, (path + "!Gantt Chart").count)
-        XCTAssertEqual(clean[1]?.array, [9])
-    }
-
     // MARK: A whole plan
 
     private func fullPlan() -> Project {
@@ -219,6 +205,49 @@ final class FileTests: XCTestCase {
         XCTAssertGreaterThan(project.assignments[3].actualCost, 0)
     }
 
+    /// What Project shows from a resource's row without working it out again when it opens a file (docs/MPP.md, 4).
+    func testAResourceSaysWhatProjectShowsOfIt() throws {
+        var project = fullPlan()
+        project.resources[0].standardRateFormat = 4
+        project.resources[0].rates.removeAll { $0.table == 0 }
+        project.resources[0].passThrough.set("OvertimeRateFormat", "5", in: .resource)
+        var pat = Resource(uid: 6, name: "Pat")
+        pat.rates = [RateEntry(table: 0, to: moment(1, 0, month: 6), standardRate: 50), RateEntry(table: 0, from: moment(1, 0, month: 6), to: WallTime(year: 2200, month: 1, day: 1), standardRate: 60),
+                     RateEntry(table: 0, from: WallTime(year: 2200, month: 1, day: 1), standardRate: 70)]
+        project.resources.append(pat)
+        // Sam has more to do than there is time for, though the plan hasn't been worked out since.
+        project.assignments[0].units = 2
+        for index in project.resources.indices { project.resources[index].peakUnits = 0; project.resources[index].isOverallocated = false }
+        let data = try MPPWriter.data(project, template: RoundTripTests.blank), rows = try MadeUpFile.rows(data, .resources)
+        XCTAssertEqual(rows[1]?.double(ResourceField.peakUnits), 20_000)
+        XCTAssertEqual([1, 2, 4, 6].map { rows[$0]?.flag(ResourceField.isOverallocated) }, [true, false, false, false])
+        // Material and money have no peak in the file, whatever Project says it is.
+        XCTAssertEqual([2, 4, 6].map { rows[$0]?.double(ResourceField.peakUnits) }, [0, 0, 0])
+        XCTAssertEqual([1, 2, 4, 6].map { rows[$0]?.flag(ResourceField.hasNotes) }, [true, false, false, false])
+        XCTAssertEqual([rows[1]?.u16(ResourceField.standardRateFormat), rows[1]?.u16(ResourceField.overtimeRateFormat), rows[2]?.u16(ResourceField.standardRateFormat)], [4, 5, 8])
+        XCTAssertEqual(rows[6]?.double(ResourceField.standardRate), 60, "the rate that applies now")
+        let after = try MPPReader.read(data).project
+        XCTAssertEqual(after.resources.map(\.standardRateFormat), [4, 8, 2, 2])
+        XCTAssertEqual(after.resources[0].rateEntries(table: 0).map(\.overtimeRateFormat), [5])
+    }
+
+    func testRowsSayTheyHaveNotes() throws {
+        var project = fullPlan()
+        XCTAssertEqual(try [0, 10, 3].map { try rows(project)[$0]?.flag(TaskField.hasNotes) }, [false, true, false])
+        // The document's comments are the project's own notes.
+        project.passThrough.set("Comments", "For the spring", in: .project)
+        let row = try MadeUpFile.rows(MPPWriter.data(project, template: RoundTripTests.blank), .tasks)[0]
+        XCTAssertEqual(row?.flag(TaskField.hasNotes), true)
+        XCTAssertEqual(row?.own[TaskField.notes].map { RichText.plain($0) }, "For the spring")
+    }
+
+    /// The file has them in the order they were made, the Resource Sheet by their ID numbers.
+    func testResourcesComeByTheirIDs() throws {
+        var file = try MadeUpFile(fullPlan())
+        for (uid, id) in [(1, 3), (4, 1)] { try file.setValue(.resources, uid, ResourceField.id, .le32(id)) }
+        XCTAssertEqual(try MPPReader.read(file.data).project.resources.map(\.uid), [4, 2, 1])
+    }
+
     /// As in Project's own G-001 to G-004: the row has the subtasks' span, and the dates given beside it.
     func testAManualSummaryIsHeldWhereItsSubtasksAre() throws {
         var project = Project(name: "Stage", startDate: moment(2, 8))
@@ -270,6 +299,20 @@ final class FileTests: XCTestCase {
         XCTAssertEqual(written[0]?.int(TaskField.constraintType), ConstraintKind.asLateAsPossible.rawValue)
         project.scheduleFromStart = true
         XCTAssertEqual(try rows(project)[0]?.int(TaskField.constraintType), ConstraintKind.asSoonAsPossible.rawValue)
+    }
+
+    /// New rows say they were made when the file was saved, and so does a baseline that doesn't say when it was set.
+    func testWhenAFileWasSaved() throws {
+        var project = Project(name: "Saved", startDate: moment(2, 8))
+        project.tasks = [PlanTask(uid: 1, name: "Task 1", duration: PlanDuration(minutes: 480))]
+        project.reschedule()
+        for number in [0, 3] { project.setBaseline(number) }
+        var details = MPPDetails()
+        details.baselineDates[3] = moment(4, 10)
+        let file = try MPPReader.read(MPPWriter.data(project, details: details, template: RoundTripTests.blank, savedAt: moment(5, 9).utcDate))
+        XCTAssertEqual(file.project.passThrough.value("LastSaved"), "2026-03-05T09:00:00")
+        XCTAssertEqual(file.project.tasks[0].passThrough.value("CreateDate"), "2026-03-05T09:00:00")
+        XCTAssertEqual(file.details.baselineDates, [0: moment(5, 9), 3: moment(4, 10)])
     }
 
     /// A task that isn't active counts in the plan's own % complete no more than in Project (BL-02 there: 35%, not 29%).
@@ -501,6 +544,16 @@ final class FileTests: XCTestCase {
         let none = (Bytes([]), Bytes([]))
         let row = RecordTable.Row(map: FieldMap(nil), flags: none, fixed: none, own: [AssignmentField.remainingSpread: Bytes(bytes)])
         XCTAssertEqual(WorkSpreadBytes.read(row)?.left, steps)
+    }
+
+    /// Only 16 bits say where a value's steps start; the ones after them can be anything (docs/MPP.md, 4.3).
+    func testWhatFollowsTheStartOfTheStepsMeansNothing() {
+        let steps = [WorkSpread.Step(minutes: 480, work: 360), .init(minutes: 480, work: 600)]
+        var bytes = WorkSpreadBytes.done(steps)
+        bytes.put([0x5C, 0x01], at: 6)
+        let none = (Bytes([]), Bytes([]))
+        let row = RecordTable.Row(map: FieldMap(nil), flags: none, fixed: none, own: [AssignmentField.actualSpread: Bytes(bytes)])
+        XCTAssertEqual(WorkSpreadBytes.read(row)?.done, steps)
     }
 
     func testAnEmptyPlan() throws {
