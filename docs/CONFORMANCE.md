@@ -1114,6 +1114,37 @@ first day. None of these plans is in the repository.
 
 **Open:** day 29, 30 or 31 of a month that is shorter; working days with a calendar of the series' own; and whether a pattern in a file PlanEngine wrote shows in the dialog.
 
+### 3.31 Formulas and roll-ups (27 December 2026)
+
+The F cases (3.7) had one formula each. This time Project was given 948 formulas and 41 roll-ups, in 989 custom fields of tasks and resources, worked them out in three small plans and saved the values as XML: every operator, every function on
+Microsoft's page but `CDec` (which Project refuses), named formats, every kind of field as the result, all eight roll-ups, and the value of nearly every field that a task, a resource and the plan have. The plans have summary tasks, a milestone, progress, a
+baseline, an inactive task, a manually scheduled one with its dates typed as texts, a deadline, overtime, a material, a cost resource, a calendar of a task's own and days off. `Conformance/formulas` has the plans, and `values.tsv` every value.
+
+`FormulaValuesTests` schedules each plan in PlanEngine, works the fields out and compares every row: 909 fields and 9,560 values.
+
+| | Values |
+|---|---|
+| The same as in Project | 9,305 |
+| No value in Project because of a number with a point, or too large for 32 bits, in the formula of a text or date field (SPEC 5.12) | 138 |
+| Dates and a duration typed as texts, which PlanEngine doesn't have | 107 |
+| `CCur(1)`, which Project shows as money | 8 |
+| BCWS and SV of a cost resource, 0 in Project | 2 |
+
+The other 80 fields ask for the clock or the file's name, use a field PlanEngine has no value for or `Rnd` (SPEC 5.12), or give a text of two lines, which XML changes.
+
+**Other plans.** 7 of the 28 private plans (3.24) have formulas, 56 in all: every one of their 102,872 values is as Project saved it, with the day the plan was last saved as the current date. So are the 260 values in 5 plans that Microsoft Press published for its books.
+
+**Both ways.** PlanEngine wrote 13 formulas and 7 roll-ups into a new file, over another one and as XML. Project had them all, and worked out the values again as it opened the files. In a field whose formula isn't for summary tasks it left theirs alone.
+
+**Rules this round changed**
+
+- An inactive task's free slack is counted like any other's: 25.5 days where nothing follows it (it was 0 here; SPEC 6.8).
+- While nothing is performed, a task's and a resource's estimate at completion is what they cost now, and only an assignment's is its budget (SPEC 5.9).
+- A task with progress on the way to the midnight before the status date is on schedule (`[Status]` 1).
+- Resources' formulas had been worked out on tasks.
+
+**Open:** what a number, cost, duration or date field without a value gives another formula; long numbers with an exponent; dates typed with a time between two #; the cost resource's planned value; and how long a formula may be in Project.
+
 ## 4. Fields compared and tolerances
 
 | Item | Fields | Tolerance |

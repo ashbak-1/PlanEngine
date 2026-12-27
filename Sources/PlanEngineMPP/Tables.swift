@@ -355,11 +355,6 @@ extension WorkSpreadBytes {
     }
 }
 
-extension Double {
-    /// Whole where only adding up shares keeps it from being so.
-    var withoutNoise: Double { abs(self - rounded()) < 1e-4 ? rounded() : self }
-}
-
 /// The part of the views PlanEngine reads: the tables' columns, and what is on the Timeline.
 struct ViewStorage {
     private(set) var tables: [MPPDetails.Table] = []

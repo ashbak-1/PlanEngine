@@ -27,6 +27,28 @@ final class RunTwoTests: XCTestCase {
         XCTAssertFalse(p.setPercentComplete(phase, 50))
     }
 
+    /// K-008: none before its successor. Conformance/formulas, plan 2: with nothing after it, as much as it has in all.
+    func testFreeSlackOfAnInactiveTask() {
+        var off = 0
+        var alone = plan { p in
+            p.add("Long", 10)
+            off = p.add("Off", 3)
+        }
+        alone.edit(off) { $0.isActive = false }
+        XCTAssertEqual(alone.t(off).totalSlack, 7 * 480)
+        XCTAssertEqual(alone.t(off).freeSlack, 7 * 480)
+        XCTAssertFalse(alone.t(off).isCritical)
+
+        var followed = plan { p in
+            p.add("Long", 10)
+            off = p.add("Off", 3)
+            p.add("Next", 2, after: [off])
+        }
+        followed.edit(off) { $0.isActive = false }
+        XCTAssertEqual(followed.t(off).totalSlack, 5 * 480)
+        XCTAssertEqual(followed.t(off).freeSlack, 0)
+    }
+
     func testInactiveRoundTrips() throws {
         var a = 0, b = 0
         var p = plan { p in

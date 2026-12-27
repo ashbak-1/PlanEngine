@@ -391,7 +391,9 @@ numbers, the field and where its entry begins. An entry has:
   indicators for tasks begin, then where those for summary tasks and for the project begin,
   and the end of the entry.
 - **At 36,** the formula as text, with a NUL, filled up to eight bytes. Fields are named by
-  their number, as in XML: `[MSPJ188743694]`. Without a formula there is nothing.
+  their number, as in XML: `[MSPJ188743694]`. A date between two # has the month first,
+  `#5/1/2027#`, also where Project shows the day first; in XML it is as that computer shows
+  dates (SPEC 5.12). Without a formula there is nothing.
 - **The indicators,** row after row: the picture (u32), the test (u32, 1000 more than
   `CustomFieldIndicatorAdd` has), how many values it takes (u32), and for each its type (u16)
   and the value. A row for "is any value" ends after a zero in place of the test.
@@ -405,6 +407,9 @@ list's GUID is the same in every file, and its number usually 0.
 A task keeps its choice of an outline code in the field after the code's own, and that from
 the list of a text or number field in the field itself: `01 07`, the value's number, its
 GUID and 4 bytes; or `01 04`, all ones and the GUID.
+
+A duration that a formula makes can be less than nothing. It is a number like any other here,
+and `PT-8H0M0S` in XML.
 
 Where Flag1 of a task is on, so are flags 659 and 969, which are Project Server's by their
 names; for a resource it is 507. That is so in every file, and for no other flag.

@@ -2511,7 +2511,7 @@ struct SchedulingRun: ~Copyable {
             }
             let finished = item.isFinished
             project.tasks[task].totalSlack = finished ? 0 : total
-            project.tasks[task].freeSlack = finished || isInactive[task] ? 0 : max(0, min(free ?? total, total))
+            project.tasks[task].freeSlack = finished ? 0 : max(0, min(free ?? total, total))
             // An inactive task is never critical (SPEC 6.12).
             project.tasks[task].isCritical = !finished && !isInactive[task] && total <= limit
         }

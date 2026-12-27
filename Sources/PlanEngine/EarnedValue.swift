@@ -39,10 +39,14 @@ public struct EarnedValue: Hashable, Sendable {
     public var cpi: Double { acwp == 0 ? 0 : bcwp / acwp }
     public var svPercent: Double { bcws == 0 ? 0 : sv / bcws * 100 }
     public var cvPercent: Double { bcwp == 0 ? 0 : cv / bcwp * 100 }
-    /// Estimate at completion: ACWP + (BAC − BCWP) / CPI, taking CPI as 1 while it is 0 **[verify]**.
+    /// An assignment's estimate at completion: ACWP + (BAC − BCWP) / CPI, taking CPI as 1 while it is 0.
     public var eac: Double { cpi == 0 ? acwp + (bac - bcwp) : acwp + (bac - bcwp) / cpi }
-    /// Variance at completion.
+    /// An assignment's variance at completion.
     public var vac: Double { bac - eac }
+    /// The estimate at completion of a task or a resource. While its CPI is 0 that is what it costs now, and not its budget.
+    public func eac(costing cost: Double) -> Double { cpi == 0 ? cost : eac }
+    /// The variance at completion of a task or a resource.
+    public func vac(costing cost: Double) -> Double { bac - eac(costing: cost) }
     /// To-complete performance index: (BAC − BCWP) / (BAC − ACWP).
     public var tcpi: Double { bac == acwp ? 0 : (bac - bcwp) / (bac - acwp) }
 

@@ -104,7 +104,8 @@ public enum MPPReader {
     static func read(_ file: MPPFile) -> Result {
         var building = Building(file)
         let root = building.root()
-        var result = MSPDIReader.read(root)
+        // The dates in an .mpp file's formulas have their month first everywhere.
+        var result = MSPDIReader.read(root, region: .monthFirst)
         if !building.spreads.isEmpty || !building.unassigned.isEmpty {
             WorkSpread.apply(building.spreads, unassigned: building.unassigned, to: &result.project)
         }
@@ -490,7 +491,7 @@ private struct Building {
         for id in costs { if let cost = chosen(id)?.double(0) ?? row.double(id), cost != 0 { add(id, XMLItem.numberText(cost)) } }
         for id in dates + moments { if let date = chosen(id).flatMap({ MPPDate.read($0) }) ?? row.date(id) { add(id, date.iso8601) } }
         for id in flags where row.flag(id) == true { add(id, "1") }
-        for id in durations { if let tenths = row.int(id), tenths > 0, let text = DurationText.tenths(tenths) { add(id, text, format: 7) } }
+        for id in durations { if let tenths = row.int(id), tenths != 0 { add(id, DurationText.signed(tenths), format: 7) } }
         return out
     }
 
@@ -532,6 +533,7 @@ private struct Building {
         out.add("Code", row.text(ResourceField.code))
         out.add("Group", row.text(ResourceField.group))
         out.add("EmailAddress", row.text(ResourceField.email))
+        out.add("CreationDate", row.date(ResourceField.created))
         out.add("MaxUnits", row.double(ResourceField.maxUnits).map { $0 / 10_000 })
         out.add("CanLevel", row.flag(ResourceField.canLevel))
         out.add("AccrueAt", row.u16(ResourceField.accrueAt))
@@ -595,6 +597,7 @@ private struct Building {
             item.add("ResourceUID", resource)
             item.add("ActualCost", row.double(AssignmentField.actualCost))
             item.add("Cost", row.double(AssignmentField.cost))
+            item.add("CreationDate", row.date(AssignmentField.created))
             // Files from older versions hold numbers past E; those are table A.
             item.add("CostRateTable", row.u16(AssignmentField.rateTable).map { $0 > 4 ? 0 : $0 })
             item.add("Delay", row.int(AssignmentField.delay).flatMap { $0 > 0 ? $0 : nil })
@@ -659,9 +662,11 @@ struct ElementList {
 
 enum DurationText {
     /// Tenths of a minute, as durations are held.
-    static func tenths(_ value: Int?) -> String? {
-        guard let value else { return nil }
-        let seconds = max(0, value) * 6
+    static func tenths(_ value: Int?) -> String? { value.map { signed(max(0, $0)) } }
+
+    /// The same for less than nothing, which a formula can give a custom field.
+    static func signed(_ tenths: Int) -> String {
+        let seconds = tenths * 6
         return "PT\(seconds / 3600)H\(seconds / 60 % 60)M\(seconds % 60)S"
     }
 

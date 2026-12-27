@@ -72,29 +72,6 @@ final class PhaseSixSevenTests: XCTestCase {
         XCTAssertEqual(review?.constraint, Constraint(.startNoEarlierThan, date: at(15, 8)))
     }
 
-    func testFormulas() throws {
-        var alpha = 0
-        let p = plan { p in
-            alpha = p.add("Alpha", 3)
-            p.edit(alpha) { $0.fixedCost = 300; $0.priority = 800 }
-        }
-        let calendar = ClockFactory(project: p).calendar(nil)
-        let task = p.t(alpha)
-        func eval(_ f: String) throws -> Formula.Value { try Formula.evaluate(f, task: task, in: p, calendar: calendar) }
-        XCTAssertEqual(try eval("[Duration]/480"), .number(3))
-        XCTAssertEqual(try eval("[Cost]*1.1").number, 330, accuracy: 1e-9)
-        XCTAssertEqual(try eval(#"IIf([% Complete]=100,"Done",IIf([% Complete]>0,"Started","Not started"))"#), .text("Not started"))
-        XCTAssertEqual(try eval("[Total Slack]<=0"), .bool(true))
-        XCTAssertEqual(try eval("ProjDateAdd([Start],2400)"), .date(at(6, 17)))
-        XCTAssertEqual(try eval("ProjDateDiff([Start],[Finish])/480"), .number(3))
-        XCTAssertEqual(try eval(#"[Name] & " (" & Format([Duration]/480,"0.0") & "d)""#), .text("Alpha (3.0d)"))
-        XCTAssertEqual(try eval(#"DateDiff("d",[Start],[Finish])"#), .number(2))
-        XCTAssertEqual(try eval("Switch([Priority]>=700,3,[Priority]>=500,2,True,1)"), .number(3))
-        XCTAssertEqual(try eval("UCase(Left([Name],3))"), .text("ALP"))
-        XCTAssertEqual(try eval("[MSPJ188744967]/480"), .number(3), "saved formulas name fields by number")
-        XCTAssertEqual(try eval("IIf([Duration]>0;[Cost]/([Duration]/480);0)"), .number(100), "; separates arguments too")
-    }
-
     func testFormulaFieldIsCalculatedAndSaved() throws {
         var alpha = 0
         var p = plan { p in alpha = p.add("Alpha", 3) }

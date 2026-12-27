@@ -716,6 +716,9 @@ public struct Project: Hashable, Sendable {
     public var scheduleWarnings: [PlanWarning]
     /// Custom field definitions and their formulas (SPEC 5.12).
     public var customFields: [CustomField]
+    /// How formulas read and write dates and numbers. Project takes this from Windows and no file has it, so set it before the plan is
+    /// calculated. The day comes first unless it is set.
+    public var region: Region
 
     public init(name: String = "New Plan", startDate: WallTime) {
         self.name = name
@@ -745,6 +748,7 @@ public struct Project: Hashable, Sendable {
         self.finishDate = startDate
         self.scheduleWarnings = []
         self.customFields = []
+        self.region = .dayFirst
     }
 
     public var unitSizes: UnitSizes {

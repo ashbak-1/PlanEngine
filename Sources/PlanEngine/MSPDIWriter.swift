@@ -65,10 +65,11 @@ public enum MSPDIWriter {
         guard !project.customFields.isEmpty else { return }
         var definitions = kept.elements("ExtendedAttributes").first ?? XMLItem("ExtendedAttributes")
         for field in project.customFields {
-            let formula = field.formula.map { Formula.withNumbers($0, for: field.fieldID, in: project) }
+            // Year, month, day is read right in every region.
+            let formula = field.formula.map { Formula.withDates(Formula.withNumbers($0, for: field.fieldID, in: project), of: .monthFirst, as: .yearFirst) }
             if let index = definitions.children.firstIndex(where: { $0.int("FieldID") == field.fieldID }) {
                 let was = definitions.children[index].string("Formula")
-                let isSame = was.map { Formula.withNumbers($0, for: field.fieldID, in: project) } == formula
+                let isSame = was.map { !$0.contains("#") && Formula.withNumbers($0, for: field.fieldID, in: project) == formula } ?? (formula == nil)
                 define(&definitions.children[index], alias: field.alias, formula: isSame ? was : formula, field.summaries)
             } else {
                 definitions.children.append(definition(field.fieldID, name: field.name, alias: field.alias, formula: formula, field.summaries))

@@ -203,10 +203,62 @@ final class CustomFieldTests: XCTestCase {
         XCTAssertEqual(after.customFields.map(\.fieldID), [text1, number1, duration, cost])
         XCTAssertEqual(after.customFields.map(\.alias), ["", "Pages", "", "Bonus"])
         XCTAssertEqual(after.customFields.map(\.summaries), [.formula, .none, .rollUp(.sum), .none])
-        XCTAssertEqual(after.customFields.map { $0.formula.map(Formula.withNames) }, [
+        XCTAssertEqual(after.customFields.map { $0.formula.map { Formula.withNames($0) } }, [
             "[Name] & \" [Pages] \" & [Number1]", "[Work]/[Minutes Per Day]", nil, "[Cost]*[Max Units] + [Nothing Like That]",
         ])
         XCTAssertEqual(after.resources[0].customValues, [cost: CustomValue("1250")])
+    }
+
+    /// An .mpp file has the month first wherever it was saved. In Project's XML they are as that computer shows dates.
+    func testDatesInFormulasHaveTheMonthFirst() throws {
+        // The thirteenth of January can only be read one way.
+        let formula = "IIf([MSPJ188744965]<#5/1/2026#, \"#5/1/2026#\", #1/13/2026#)"
+        var project = plan()
+        project.customFields = [CustomField(fieldID: text1, name: "Text1", formula: "IIf([Start]<#5/1/2026#, \"#5/1/2026#\", #13/1/2026#)")]
+        project.reschedule()
+        XCTAssertEqual(project.tasks[0].customValues[text1]?.value, "#5/1/2026#")
+        let data = try MPPWriter.data(project, template: RoundTripTests.blank)
+        XCTAssertEqual(try calculations(data)[text1]?.formula, formula)
+        let read = try MPPReader.read(data).project
+        XCTAssertEqual(read.customFields.map(\.formula), [formula])
+        let xml = MSPDIWriter.data(read)
+        XCTAssertTrue(String(decoding: xml, as: UTF8.self).contains("&lt;#2026-05-01#,"))
+        for region in [Region.dayFirst, .monthFirst] {
+            XCTAssertEqual(try MSPDIReader.read(xml, region: region).project.customFields.map(\.formula), [formula])
+        }
+    }
+
+    func testDurationsOfLessThanNothing() throws {
+        let fields = CustomFieldID.tasks(.duration), person = CustomFieldID.resources(.duration)[1]
+        var project = plan()
+        project.customFields = [CustomField(fieldID: fields[0], name: "Duration1", formula: "[Duration]-2*480")]
+        project.tasks[0].customValues[fields[1]] = CustomValue("PT-1H-30M0S", durationFormat: 7)
+        project.resources[0].customValues[person] = CustomValue("PT0H-6M0S", durationFormat: 7)
+        project.reschedule()
+        XCTAssertEqual(project.tasks[0].customValues[fields[0]]?.value, "PT-8H0M0S")
+        let data = try MPPWriter.data(project, template: RoundTripTests.blank)
+        for data in [data, try MPPWriter.data(project, over: data, template: RoundTripTests.blank)] {
+            let read = try MPPReader.read(data).project
+            XCTAssertEqual(read.tasks[0].customValues.mapValues(\.value), [fields[0]: "PT-8H0M0S", fields[1]: "PT-1H-30M0S"])
+            XCTAssertEqual(read.resources[0].customValues.mapValues(\.value), [person: "PT0H-6M0S"])
+        }
+    }
+
+    /// Formulas can use them, as [Created].
+    func testWhenPeopleAndTheirWorkWereAdded() throws {
+        var project = plan()
+        project.assignments = [Assignment(uid: 1, taskUID: 2, resourceUID: 1)]
+        project.reschedule()
+        project.tasks[0].passThrough.set("CreateDate", "2026-02-20T09:15:00", in: .task)
+        project.resources[0].passThrough.set("CreationDate", "2026-02-21T10:30:00", in: .resource)
+        project.assignments[0].passThrough.set("CreationDate", "2026-02-22T11:45:00", in: .assignment)
+        let data = try MPPWriter.data(project, template: RoundTripTests.blank), read = try MPPReader.read(data).project
+        XCTAssertEqual(read.tasks[0].passThrough.value("CreateDate"), "2026-02-20T09:15:00")
+        XCTAssertEqual(read.resources[0].passThrough.value("CreationDate"), "2026-02-21T10:30:00")
+        XCTAssertEqual(read.assignments[0].passThrough.value("CreationDate"), "2026-02-22T11:45:00")
+        let again = try MPPReader.read(MPPWriter.data(read, over: data, template: RoundTripTests.blank)).project
+        XCTAssertEqual(again.resources, read.resources)
+        XCTAssertEqual(again.assignments, read.assignments)
     }
 
     // MARK: Saving over a file

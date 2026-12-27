@@ -75,7 +75,8 @@ public enum MSPDIReader {
         "TimephasedData",
     ]
 
-    public static func read(_ data: Data) throws -> Result {
+    /// `region` is where the file was saved: Project writes a date in a formula, `#1/05/2027#`, as that computer shows dates.
+    public static func read(_ data: Data, region: Region = .dayFirst) throws -> Result {
         let root: XMLItem
         do {
             root = try XMLItem.parse(data)
@@ -83,22 +84,23 @@ public enum MSPDIReader {
             throw MSPDIError.notWellFormed(error.description)
         }
         guard root.name == "Project" else { throw MSPDIError.notAProjectFile }
-        return read(root)
+        return read(root, region: region)
     }
 
     /// Reads a `Project` element that is already in memory.
-    public static func read(_ root: XMLItem) -> Result {
-        var reader = Reading()
+    public static func read(_ root: XMLItem, region: Region = .dayFirst) -> Result {
+        var reader = Reading(region: region)
         let project = reader.project(root)
         return Result(project: project, warnings: reader.warnings)
     }
 
-    public static func read(contentsOf url: URL) throws -> Result {
-        try read(Data(contentsOf: url))
+    public static func read(contentsOf url: URL, region: Region = .dayFirst) throws -> Result {
+        try read(Data(contentsOf: url), region: region)
     }
 }
 
 private struct Reading {
+    let region: Region
     var warnings: [PlanWarning] = []
     var noted = Set<String>()
     /// When those tasks go on that have started, done nothing and wait, by UID.
@@ -157,7 +159,7 @@ private struct Reading {
         // them for their formulas (SPEC 5.12).
         for node in root.child("ExtendedAttributes")?.children(named: "ExtendedAttribute") ?? [] {
             guard let fieldID = node.int("FieldID") else { continue }
-            let formula = node.string("Formula").flatMap { $0.isEmpty ? nil : $0 }
+            let formula = node.string("Formula").flatMap { $0.isEmpty ? nil : Formula.withDates($0, of: region, as: .monthFirst) }
             project.customFields.append(CustomField(
                 fieldID: fieldID, name: node.string("FieldName") ?? "", alias: node.string("Alias") ?? "", formula: formula,
                 summaries: SummaryCalculation(calculationType: node.int("CalculationType"), rollupType: node.int("RollupType"))))

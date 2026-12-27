@@ -156,7 +156,7 @@ private struct Writing {
     private let progress: (assignments: [Int: WorkProgress], unassigned: [Int: WorkProgress])
     private let resumingByDate: Set<Int>
     /// How far each task and summary that has begun has got, and where it goes on.
-    private let reached: [Int: Reached]
+    private let reached: [Int: (stop: WallTime, resume: WallTime)]
     /// The assignments' UIDs by task, and their places in the plan by resource.
     private let finishes: [Int: WallTime]
     /// Where the subtasks of each manually scheduled summary task begin and end, by its UID.
@@ -171,7 +171,7 @@ private struct Writing {
     /// What a row has where a value was chosen from a field's list, by the field and the value.
     private let choices: [Int: [[UInt8]: [UInt8]]]
     /// The work of each task's assignments, and of those under it; 0 is the project's.
-    private let totals: [Int: Amounts]
+    private let totals: [Int: WorkAmounts]
 
     init(_ project: Project, details: MPPDetails, blank: MPPFile, original: MPPFile? = nil, before: Before? = nil, now: WallTime, isRehearsal: Bool = false) throws {
         self.project = project
@@ -192,7 +192,7 @@ private struct Writing {
         finishes = Dictionary(project.tasks.map { ($0.uid, $0.finish) }, uniquingKeysWith: { first, _ in first })
         spans = Writing.manualSummarySpans(project.tasks)
         taskAssignments = Dictionary(grouping: project.assignments, by: \.taskUID).mapValues { $0.map(\.uid) }
-        reached = Writing.reached(project.tasks, taskAssignments, progress)
+        reached = WorkProgress.reached(project.tasks, taskAssignments, progress)
         resourceRows = Dictionary(grouping: project.assignments.indices) { project.assignments[$0].resourceUID }
         loads = project.resourceLoads()
         inactive = Set(project.tasks.filter { !$0.isActive }.map(\.uid))
@@ -202,7 +202,7 @@ private struct Writing {
         fields = FieldPlan(project, outlineCodes)
         isSamePlan = isRehearsal || kept.isSamePlan
         choices = isSamePlan ? kept.choices(fileFields?.lists ?? [:]) : [:]
-        totals = Amounts.byTask(project, progress.assignments)
+        totals = WorkAmounts.byTask(project, progress.assignments)
     }
 
     /// Makes the rows and settings only.
@@ -455,37 +455,6 @@ private struct Writing {
         return out
     }
 
-    private typealias Reached = (stop: WallTime, resume: WallTime)
-
-    /// A task has got as far as the one on it who has done least, and a summary as far as the subtask that is behind the others.
-    private static func reached(_ tasks: [PlanTask], _ rows: [Int: [Int]], _ progress: (assignments: [Int: WorkProgress], unassigned: [Int: WorkProgress])) -> [Int: Reached] {
-        guard tasks.contains(where: { $0.percentComplete > 0 || $0.actualStart != nil }) else { return [:] }
-        func first(_ own: Reached?, _ other: Reached?) -> Reached? {
-            guard let own, let other else { return own ?? other }
-            return (min(own.stop, other.stop), min(own.resume, other.resume))
-        }
-        var out: [Int: Reached] = [:]
-        // From the bottom up, as above: what is under each level so far, and whether any of it has begun.
-        var under: [(reached: Reached?, hasBegun: Bool)] = []
-        for task in tasks.reversed() {
-            let level = max(1, task.outlineLevel), hasBegun = task.percentComplete > 0 || task.actualStart != nil || task.actualFinish != nil
-            while under.count <= level + 1 { under.append((nil, false)) }
-            var own: (reached: Reached?, hasBegun: Bool) = ((task.start, task.start), hasBegun)
-            if task.isSummary {
-                own = under[level + 1]
-            } else if task.isFinished {
-                own.reached = (task.finish, task.finish)
-            } else if hasBegun {
-                let each = progress.unassigned[task.uid].map { [$0] } ?? rows[task.uid]?.compactMap { progress.assignments[$0] }.filter { !$0.isAside } ?? []
-                own.reached = each.reduce(nil) { first($0, ($1.stop, $1.resume)) } ?? own.reached
-            }
-            for deeper in (level + 1)..<under.count { under[deeper] = (nil, false) }
-            if own.hasBegun { out[task.uid] = own.reached }
-            under[level] = (first(under[level].reached, own.reached), under[level].hasBegun || own.hasBegun)
-        }
-        return out
-    }
-
     private func projectSummary(_ clocks: CalendarClocks, position: Double) -> RowBuilder {
         var out = prototypes.projectSummary
         let top = project.tasks.filter { $0.outlineLevel == 1 }
@@ -608,7 +577,7 @@ private struct Writing {
 
         // Progress.
         out.set(TaskField.percentComplete, percent)
-        let total = totals[task.uid] ?? Amounts(), share = total.work > 0 ? total.worked / total.work : Double(percent) / 100
+        let total = totals[task.uid] ?? WorkAmounts(), share = total.work > 0 ? total.worked / total.work : Double(percent) / 100
         out.set(TaskField.percentWorkComplete, Int(rounding: share * 100))
         out.set(TaskField.actualStart, task.actualStart ?? (percent > 0 ? task.start : nil))
         out.set(TaskField.actualFinish, task.actualFinish ?? (percent >= 100 ? task.finish : nil))
@@ -792,7 +761,7 @@ private struct Writing {
         // Its work and cost, added up from its assignments but those of inactive tasks.
         var work = 0.0, worked = 0.0, overtime = 0.0, overtimeWorked = 0.0, cost = 0.0, spent = 0.0
         for index in resourceRows[uid] ?? [] where !inactive.contains(project.assignments[index].taskUID) {
-            let assignment = project.assignments[index], amounts = Amounts(assignment, type, progress.assignments[assignment.uid])
+            let assignment = project.assignments[index], amounts = WorkAmounts(assignment, type, progress.assignments[assignment.uid])
             work += amounts.work
             worked += amounts.worked
             overtime += amounts.overtime
@@ -823,73 +792,6 @@ private struct Writing {
 
     /// Whether the file has *Resource Usage* closed at a resource, or at the one for nobody, if anything is still under it.
     private func isClosed(resource uid: Int) -> Bool { kept.resources[uid]?.flag(ResourceField.isClosed) == true && (uid == 0 ? !progress.unassigned.isEmpty : resourceRows[uid] != nil) }
-
-    /// The work of assignments in thousandths of a minute, and what their overtime costs in cents.
-    private struct Amounts {
-        var work = 0.0, worked = 0.0, overtime = 0.0, overtimeWorked = 0.0, overtimeCost = 0.0, overtimeSpent = 0.0
-        var isAssigned = false
-
-        init() {}
-
-        init(_ assignment: Assignment, _ type: ResourceType, _ progress: WorkProgress?) {
-            let spread = progress?.spread ?? WorkSpread()
-            func sum(_ value: (WorkSpread.Step) -> Double) -> Double {
-                let done = spread.done.reduce(0) { $0 + value($1) }, all = spread.left.reduce(done) { $0 + value($1) }
-                return all > 0 ? done / all : -1
-            }
-            let byWork = sum(\.work), byTime = sum(\.minutes)
-            let share = byWork >= 0 ? byWork : byTime >= 0 ? byTime : 0
-            // Project gives money a little work of its own on a task that lasts.
-            let minutes = type != .cost ? assignment.exactWork(of: type) : assignment.costAmount > 0 && progress?.span ?? 0 > 0 ? assignment.costAmount * 0.006
-                : (spread.done + spread.left).reduce(0) { $0 + $1.work }
-            work = (minutes * 1000).withoutNoise
-            overtime = type == .cost ? 0 : Double(min(assignment.work, assignment.overtimeWork)) * 1000
-            overtimeWorked = (overtime * share).withoutNoise
-            worked = (work * share).withoutNoise
-            isAssigned = true
-        }
-
-        mutating func price(_ rate: Double) {
-            overtimeCost = overtime / 60_000 * rate * 100
-            overtimeSpent = overtimeWorked / 60_000 * rate * 100
-        }
-
-        mutating func add(_ other: Amounts) {
-            work += other.work
-            worked += other.worked
-            overtime += other.overtime
-            overtimeWorked += other.overtimeWorked
-            overtimeCost += other.overtimeCost
-            overtimeSpent += other.overtimeSpent
-            isAssigned = isAssigned || other.isAssigned
-        }
-
-        /// Added up for every task with those under it; only work resources do work.
-        static func byTask(_ project: Project, _ progress: [Int: WorkProgress]) -> [Int: Amounts] {
-            let resources = Dictionary(project.resources.map { ($0.uid, $0) }, uniquingKeysWith: { first, _ in first })
-            var out: [Int: Amounts] = [:]
-            for assignment in project.assignments {
-                guard let resource = resources[assignment.resourceUID], resource.uid > 0 else { continue }
-                var amounts = Amounts(assignment, resource.type, progress[assignment.uid])
-                if resource.type != .work {
-                    amounts = Amounts()
-                    amounts.isAssigned = true
-                } else if amounts.overtime > 0 {
-                    amounts.price(resource.rateEntries(table: assignment.costRateTable).first?.overtimeRate ?? 0)
-                }
-                out[assignment.taskUID, default: Amounts()].add(amounts)
-            }
-            // From the bottom up, each task's go to the one it is under.
-            var above: [Int] = [0], parents: [(uid: Int, parent: Int)] = []
-            for task in project.tasks {
-                let level = min(max(1, task.outlineLevel), above.count)
-                parents.append((task.uid, above[level - 1]))
-                above = Array(above.prefix(level)) + [task.uid]
-            }
-            for (uid, parent) in parents.reversed() where uid != parent { if let own = out[uid] { out[parent, default: Amounts()].add(own) } }
-            return out
-        }
-    }
 
     // MARK: Assignments
 
@@ -1001,7 +903,7 @@ private struct Writing {
         // Someone with nothing to do on a task that lasts is done when it is.
         let isFinished = isAside ? isStarted && progress?.spread.left.isEmpty == true && (hasTime || assignment.actualCost >= assignment.costAmount)
             : task.isFinished && (isStarted || (resource != nil && !isCost && assignment.work == 0))
-        var amounts = Amounts(assignment, resource?.type ?? .work, progress)
+        var amounts = WorkAmounts(assignment, resource?.type ?? .work, progress)
         out.set(AssignmentField.uid, uid)
         out.set(AssignmentField.task, task.uid)
         out.set(AssignmentField.resource, resource?.uid ?? -65535)

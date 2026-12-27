@@ -42,6 +42,27 @@ final class EarnedValueTests: XCTestCase {
         XCTAssertEqual(p.earnedValue.bcwp, 1600, accuracy: 0.001, "the plan adds up its top-level tasks")
     }
 
+    /// Conformance/formulas, plan 2: until something is performed, a task's estimate is what it costs now, and an assignment's its budget.
+    func testEstimateBeforeAnythingIsPerformed() {
+        var (p, a, pat) = fiveDayTask()
+        var dearer = p.resource(uid: pat)!
+        dearer.standardRate = 110
+        p.updateResource(dearer)
+        p.setStatusDate(at(4, 17))
+        let task = p.t(a), assignment = p.assignments[0]
+        XCTAssertEqual(task.cost, 4400, accuracy: 0.001)
+        XCTAssertEqual(task.earnedValue.eac(costing: task.cost), 4400, accuracy: 0.001)
+        XCTAssertEqual(task.earnedValue.vac(costing: task.cost), -400, accuracy: 0.001)
+        XCTAssertEqual(assignment.earnedValue.eac, 4000, accuracy: 0.001)
+        XCTAssertEqual(assignment.earnedValue.vac, 0, accuracy: 0.001)
+        // From then on both follow the performance so far.
+        p.setPercentComplete(a, 40)
+        let begun = p.t(a)
+        XCTAssertEqual(begun.earnedValue.cpi, 1600.0 / 1760, accuracy: 0.000_1)
+        XCTAssertEqual(begun.earnedValue.eac(costing: begun.cost), 4400, accuracy: 0.001)
+        XCTAssertEqual(begun.earnedValue.eac(costing: 1), begun.earnedValue.eac)
+    }
+
     func testStatusDateBeforeAndAfterTheWork() {
         var (p, a, _) = fiveDayTask()
         p.setStatusDate(at(27, 17, month: 2))

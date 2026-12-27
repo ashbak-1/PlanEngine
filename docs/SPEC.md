@@ -518,8 +518,10 @@ Project XML elements `BaselineForEarnedValue`, `DefaultTaskEVMethod`,
   R case has a baseline.
 - SV = BCWP − BCWS; CV = BCWP − ACWP; SPI = BCWP ÷ BCWS; CPI = BCWP ÷ ACWP
   (0 when the divisor is 0); SV% and CV% likewise; EAC = ACWP + (BAC − BCWP)
-  ÷ CPI, with CPI taken as 1 while it is 0; VAC = BAC − EAC; TCPI = (BAC −
-  BCWP) ÷ (BAC − ACWP).
+  ÷ CPI; VAC = BAC − EAC; TCPI = (BAC − BCWP) ÷ (BAC − ACWP). While CPI is 0, an
+  assignment's EAC is its BAC (its VAC in Project's XML is 0), and a task's or a
+  resource's is what it costs now, as Project's formulas show it (`eac(costing:)`:
+  $6,610 for a task budgeted at $6,600).
 - Assignments use their own baselines the same way (per-use cost at the
   start); a resource adds up its assignments; a summary adds up its subtasks
   (its BAC is its own baseline cost); the plan adds up its top-level tasks.
@@ -852,8 +854,9 @@ LF = project finish. In reverse topological order:
   alone once a subtask has started, X-005 Task 8), its free slack from its own links, and
   it is critical by its own slack unless complete (K-014: 16 hours, not its critical
   subtask's 0).
-- Finished and inactive tasks are never critical; an inactive task's free
-  slack is 0.
+- Finished and inactive tasks are never critical. An inactive task's free slack is
+  counted like any other's (K-008: none before its successor; `Conformance/formulas`
+  plan 2, Dropped: with nothing after it, its total slack).
 - A summary's % complete is its leaf tasks' at every level, weighted by duration (X-016
   Task 6), and no more than 99% until all of them are finished (run 1: X-026 Task 15).
 
@@ -1063,8 +1066,8 @@ Scheduling, implemented in phase 2 from run 2's K results:
   its late finish, a percentage lag onto it left out (K-016: A's late finish is B's;
   K-010: −6 hours of slack); other lags count as usual [verify].
 - Summaries and the plan's finish leave it out (K-012, K-016).
-- It is never critical and its free slack is 0; its total slack is often
-  negative (K-002: −2 days).
+- It is never critical; its total slack is often negative (K-002: −2 days), and
+  then its free slack is 0.
 - **[verify]** Its work and cost are left out of summaries and of resource
   totals (Microsoft documents that an inactive task does not affect resource
   availability; run 3 checks the figures).
@@ -1105,24 +1108,128 @@ Custom field definitions (`ExtendedAttributes` under the project) have a name
 (`Alias`), a `Formula`, and for summary rows a roll-up or the formula
 (`CalculationType` 1 or 2, `RollupType`). When one of these changes, the rest of
 the definition stays as it was in the file; a new field gets a definition of its
-own. Formulas are saved with the fields' numbers, whichever way they were typed.
-A task's and a resource's values (`ExtendedAttribute`: `FieldID`, `Value`,
-`DurationFormat`) are read and written by field number. After every reschedule each field with a formula is
-recalculated for every task that is not a summary (Project leaves summary rows
-out unless told otherwise). Formulas are VBA-style expressions: numbers, "text",
-`[Field]` or `[MSPJnnnnnnnnn]` (saved formulas name fields by number), `+ - * /
-\ ^ Mod & = <> < > <= >= And Or Not`, and the functions IIf, Switch, Choose,
-ProjDateAdd, ProjDateSub, ProjDateDiff (on the project calendar), DateDiff,
-DateAdd, Year, Month, Day, Weekday, Format, UCase, LCase, Trim, Len, Left,
-Right, Mid, InStr, CStr, CDbl, Val, Abs, Int, Fix, Sgn, Sqr, Round. Durations,
-slack and work are minutes; money is currency units; `,` or `;` separates
-arguments.
+own. The values of tasks and resources (`ExtendedAttribute`: `FieldID`, `Value`,
+`DurationFormat`) are read and written by field number.
 
-Values are saved the way Project saved them in the F family: numbers without
-trailing zeros (330, 2.5), costs in cents, flags as 1, durations as XML durations
-with format 21, dates as dates; a zero, empty or false value is left out. A
-formula PlanEngine can't calculate leaves its values as they were and gives a
-warning.
+At the end of every reschedule the fields with a formula or a roll-up are worked
+out again, each after the ones it uses (`FormulaCalculator`). The rules below are
+what Project did with the 909 fields in `Conformance/formulas` (CONFORMANCE 3.31).
+
+**Rows**
+
+- A formula is worked out for every resource and for every task that isn't a
+  summary task, also for inactive and manually scheduled ones. Summary tasks have
+  it only with `CalculationType` 2. Otherwise they keep the value they have.
+- A roll-up gives a summary task one value for the active tasks under it: the
+  largest or the smallest (of flags: any or all), the sum, the average of those
+  that aren't summary tasks, the average of the first level, or how many there
+  are: all of them, the first level, or those that aren't summary tasks. A missing
+  number counts as 0, and a missing date doesn't count.
+- Where a formula has no value, such as 1/0 (Project shows #ERROR), a formula that
+  uses its field has none either. A flag is No to it instead. What the other kinds
+  of field do is taken from the text fields **[verify]**.
+
+**Fields**
+
+- `[Name]` is a field's name in Project, or one given to a custom field, in
+  capitals or not. Saved it is `[MSPJ` and a number: Microsoft's PjField number
+  plus 188743680 for a task's fields, 205520896 for a resource's, and 37748736 for
+  the plan's own, such as Minutes Per Day (29) or Status Date (69). Start, Finish,
+  Duration and the baselines' have two numbers; Project saves the higher one.
+- Work, durations and slack are in minutes, and money in units of currency.
+- A date field without a date is NA, which is later than every date and counts as
+  4294967295.
+- A cost resource has no work, units, rates or base calendar, and a material no
+  units, base calendar or overtime rate: these are empty texts, with which nothing
+  can be calculated.
+- `[Current Date]`, `Now()` and `Date()` are the plan's `CurrentDate`, which the app
+  sets, or without one its status date or start. The clock is never asked, so a
+  plan gives the same wherever it is calculated.
+
+**Expressions** are Visual Basic's: numbers, "texts", #dates#, fields, brackets,
+functions and operators.
+
+- From the closest binding on: a minus sign, `^`, `*` and `/`, `\`, `Mod`, `+` and
+  `-`, `&`, the comparisons, `Not`, `And`, `Or`, `Xor`, `Eqv`, `Imp`. Equal ones go
+  from left to right, `^` too: `-2^2` is 4 and `2^3^2` is 64.
+- `,` stands between arguments, or `;` where a comma is the decimal separator.
+- True, Yes and On are -1; False, No and Off are 0. Comparisons and logical
+  operators give -1 or 0: `1 And 2` is -1. Flags and functions such as `IsDate` give
+  yes or no, which is -1 or 0 to calculate with and `True` or `False` after `&`.
+- A condition is met by every number that isn't 0 once it is a whole one (0.4
+  isn't), and by every text but a number that is 0: "No" meets it.
+- `+` joins two texts and adds everything else. A text that isn't a number has no
+  value there.
+- With a text on one side, a comparison is one of texts, by the codes of their
+  letters. If the other side is a number written in the formula, it has no value:
+  `[Text1]=5`.
+- `\` and `Mod` make whole numbers of both sides first, and a half goes to the even
+  one.
+- A date is a number of days since 30 December 1899. A date and a number give a
+  date, two dates a number of days, and anything with NA a number.
+- `IIf` works out only the side it takes; `And` and `Or` stop at a side that decides.
+  `Switch` and `Choose` work out everything they are given.
+
+**Functions.** All that
+[Microsoft lists](https://support.microsoft.com/en-us/project/project-functions-for-custom-fields-in-project-desktop)
+for custom fields, except `CDec`, which Project refuses, and `Rnd`, whose numbers are
+others with each calculation; and `Date`, `Time`, `Timer`, `IsEmpty`, `IsError`,
+`MonthName`, `WeekdayName`, `Replace` and `Round`, which Project takes too. The
+constants on that page (`pjDays`, `pjDate_mm_dd_yy`) stand for their numbers.
+
+- `ProjDateAdd`, `ProjDateSub` and `ProjDateDiff` count working time in the calendar
+  they name, a base calendar or a resource's own by the resource's name. Without
+  one it is the task's own calendar or else the project's, and for a resource its
+  base calendar, without its days off.
+- A length of time is a number of minutes or a text such as "2d".
+- Weeks begin on Sunday, and the first is the one with 1 January, unless arguments
+  say otherwise. `WeekdayName(1)` is the first day of the week in the region.
+- `DateAdd` makes a whole number of its number, without rounding up. Months keep the
+  day or take their last one.
+- A function given what it can't use has no value: `Sqr(-1)`, `CDate("abc")`.
+
+**Regions.** `Project.region` says how texts show and read dates and numbers: `&`
+writes a date as the region's short date and long time. It isn't saved in the plan;
+the app sets it, and otherwise the day comes first. Dates between two # don't go by
+it. In `CustomField.formula` they have the month first, as in an `.mpp` file, whatever
+the region. `Formula.withNames(_:region:)` and `withNumbers(_:of:aliases:region:)` show
+them and read them as a region writes dates. Project's XML has them as the computer
+that saved it writes dates, without saying which way that is, so
+`MSPDIReader.read(_:region:)` is told; PlanEngine writes them there as `#2027-05-01#`.
+
+**Results** are made to fit the field:
+
+| Field | What it has of the formula's value |
+|---|---|
+| Text | A number with at most two decimals, a date as Project shows dates (Mon 4/01/27), Yes or No |
+| Number, Cost | A number, also from a text; a date's number of days; -1 for yes |
+| Duration | Whole minutes, also from a text such as "2d"; none for a date |
+| Flag | Yes for a number that isn't 0 and for the text "Yes" |
+| Date, Start, Finish | A date, also from a text, which without a time begins at the default start time, or ends at the default finish time in a Finish field; none for a number |
+
+They are saved the way Project saves them: numbers without trailing zeros (330, 2.5),
+costs in cents, flags as 1, durations as XML durations with format 21, less than nothing
+as `PT-1H-30M0S`, dates with their seconds. A zero, empty or false value is left out.
+
+**What isn't calculated.** A formula that can't be read, that depends on itself, or that
+uses a field PlanEngine has no value for, leaves its field's values as they were and gives
+a warning. Those fields are, of tasks: Marked, Objects, Linked Fields, Overallocated, Peak,
+Placeholder, Warning, Ignore Warnings, GUID, Preleveled Start and Finish, Subproject Read
+Only, outline codes, budgets, deliverables, what is about one assignment (such as
+Assignment Units, Work Contour and Cost Rate Table) and what belongs to Project Server. Of
+resources they are the same, as far as resources have them, and also WBS, Cost Center, User
+Logon Account and Default Assignment Owner. A formula can have 32,000 characters, and a text
+it makes 100,000.
+
+**Other than Project, on purpose**
+
+- A number written with a point (`1.5*2`), or too large for a whole number of 32 bits,
+  gives a text or date field no value in Project, though a number field and `CDbl(1.5)*2`
+  have one. Here it has. `CCur(1)` in a text field is 1, not $0.01.
+- A start, finish or duration that is typed as a text in a manually scheduled task
+  ("soon") is the date or duration the task has.
+- `[Author]`, `[Company]`, `[Subject]` and the other document properties are the ones the
+  plan has. Project looks in a place that files made now leave empty.
 
 ### 6.13 Fixed-duration work on people's calendars (phase 5)
 
