@@ -11,6 +11,8 @@ public enum MPPError: Error, Equatable, CustomStringConvertible, LocalizedError 
     /// It takes a password to open, and none was given.
     case passwordProtected
     case wrongPassword
+    /// A new password has more characters than Project takes (`MPPWriter.longestPassword`).
+    case passwordTooLong
     /// Protected in a way PlanEngine doesn't know.
     case unknownProtection
     case damaged
@@ -27,6 +29,7 @@ public enum MPPError: Error, Equatable, CustomStringConvertible, LocalizedError 
         case .olderVersion: return "This file was saved by Microsoft Project 2007 or earlier. Save it with Project 2010 or later, then open it again."
         case .passwordProtected: return "This file takes a password to open."
         case .wrongPassword: return "The password isn't the one this file was saved with. Upper and lower case matter."
+        case .passwordTooLong: return "The password is too long. Microsoft Project takes up to \(MPPWriter.longestPassword) characters."
         case .unknownProtection: return "This file is protected in a way PlanEngine doesn't know. Remove the protection in Microsoft Project, then open it again."
         case .damaged: return "This Microsoft Project file is damaged and can't be read."
         case .unusableTemplate: return "The blank plan that new Microsoft Project files are made from can't be used."

@@ -23,11 +23,15 @@ struct MadeUpFile {
         func stream(_ name: String, _ data: [UInt8]) -> CompoundFile.Node {
             CompoundFile.Node(name: name, isStorage: false, classID: .zeros(16), state: 0, times: .zeros(16), data: data, children: [])
         }
-        // Nothing looks into the tables, the filters and all else, so anything will do.
+        // Nothing looks into the tables, the filters and all else, so anything will do. Only values begin with their length.
+        func made(_ name: String, _ part: String, _ rest: Int) -> CompoundFile.Node {
+            let data = Array("\(name) \(part)".utf8) + .zeros(rest)
+            return stream(part, part == "Var2Data" ? .le32(data.count) + data : data)
+        }
         var props = PropertyStream(.zeros(16))
         for number in 1...7 { for kind in [0x1_0000, 0x100_0000, 0x200_0000] { props.set(kind + number, .le32(kind == 0x200_0000 ? 99 : 1), type: 3) } }
         container.root.children.append(folder(MPPFile.views, [ViewStorage.viewName, ViewStorage.sheetName].map { folder($0, [stream("VarMeta", .zeros(24)), stream("Var2Data", [])]) }
-            + MadeUpFile.tables.enumerated().map { index, name in folder(name, ["FixedMeta", "FixedData", "VarMeta", "Var2Data"].map { stream($0, Array("\(name) \($0)".utf8) + .zeros(index * 7)) }) }
+            + MadeUpFile.tables.enumerated().map { index, name in folder(name, ["FixedMeta", "FixedData", "VarMeta", "Var2Data"].map { made(name, $0, index * 7) }) }
             + [stream("Props", props.bytes())]))
         container.root.children.append(folder("MsoDataStore", [stream("Item", [1, 2, 3])]))
         container.set(["\u{5}SummaryInformation"], MadeUpFile.properties)

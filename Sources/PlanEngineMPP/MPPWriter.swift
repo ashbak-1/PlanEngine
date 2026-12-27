@@ -31,7 +31,8 @@ public enum MPPWriter {
     /// `date` is when the file says it was saved. New rows get it, and baselines whose own isn't known.
     ///
     /// The new file takes `password` to open, or none if that is nil or empty; `originalPassword` is the original's.
-    /// As in Project, the document properties, such as the title and the author, can be read without it.
+    /// As in Project, the document properties, such as the title and the author, and macros can be read without it.
+    /// Throws `passwordTooLong` for one of more than `longestPassword` characters.
     public static func data(_ project: Project, details: MPPDetails = MPPDetails(), over original: Data? = nil, readAs before: Project? = nil, originalPassword: String? = nil, password: String? = nil,
                             template: Data, savedAt date: Date = Date()) throws -> Data {
         let blank: MPPFile, now = WallTime(utcDate: date)
@@ -48,7 +49,14 @@ public enum MPPWriter {
         return try Data(writing.bytes(file.closed.isEmpty ? protection(password) : file.protection))
     }
 
-    private static func protection(_ password: String?) throws -> Protection? { try password.flatMap { $0.isEmpty ? nil : try Protection(password: $0) } }
+    /// Project can't open a file with a longer one. Counted in UTF-16, where most emoji are two.
+    public static let longestPassword = 31
+
+    private static func protection(_ password: String?) throws -> Protection? {
+        guard let password = password?.precomposedStringWithCanonicalMapping, !password.isEmpty else { return nil }
+        guard password.utf16.count <= longestPassword else { throw MPPError.passwordTooLong }
+        return try Protection(password: password)
+    }
 }
 
 /// The rows of the blank plan that new ones are copied from, as the file being written lays them out.

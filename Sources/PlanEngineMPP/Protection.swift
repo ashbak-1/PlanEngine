@@ -164,8 +164,12 @@ struct Protection {
     /// The tables, by theirs.
     private static let tables = [
         "TBkndTask": 0x14, "TBkndRsc": 0x15, "TBkndCal": 0x16, "TBkndAssn": 0x17, "TBkndCons": 0x18, "TBkndOutlCode": 0x19, "TBkndBoardColumn": 0xD9, "TBkndSprint": 0xDB,
-        "CV_iew": 0x23, "CTable": 0x24, "CFilter": 0x26, "CEdl": 0x40, "CGrouping": 0xA2, "CDrawing": 0xD0,
+        "CV_iew": 0x23, "CTable": 0x24, "CFilter": 0x26, "CReport": 0x2A, "CEdl": 0x40, "CMap": 0x6B, "CGrouping": 0xA2, "CDrawing": 0xD0,
     ]
+    /// A resource pool has more tables of assignments, `TBkndAssn2` and so on, all with the number of the first.
+    private static func number(_ table: String) -> Int? {
+        tables[table.hasPrefix("TBkndAssn") ? String(table.prefix { !("0"..."9").contains($0) }) : table]
+    }
     /// Project turns some bits of these over, before they are enciphered or without.
     private static func turned(_ bytes: [UInt8]) -> [UInt8] { bytes.map { $0 ^ 0xFE } }
 
@@ -178,7 +182,7 @@ struct Protection {
         try eachStream(of: &container) { table, name, data in
             guard let stream = Protection.streams[name] else { return Protection.turned(data) }
             guard !data.isEmpty else { return data }
-            guard let number = Protection.tables[table] else {
+            guard let number = Protection.number(table) else {
                 closed.insert(table)
                 return data
             }
@@ -201,7 +205,7 @@ struct Protection {
         try eachStream(of: &container) { table, name, data in
             guard let stream = Protection.streams[name] else { return Protection.turned(data) }
             guard !data.isEmpty, !closed.contains(table) else { return data }
-            guard let number = Protection.tables[table] else { throw Failure.unknown }
+            guard let number = Protection.number(table) else { throw Failure.unknown }
             let plain = (stream == 3 ? data : Protection.turned(data)) + .zeros((16 - data.count % 16) % 16)
             guard let out = pieces(kCCEncrypt, Bytes(plain), number, stream) else { throw Failure.unknown }
             return .le32(data.count) + .le32(0) + out
@@ -219,20 +223,21 @@ struct Protection {
         container.set([MPPFile.front], front.bytes())
     }
 
-    /// The plan's and the views' settings, and the enciphered streams of their tables.
+    /// The plan's and the views' settings, and the enciphered streams of their tables. What lies deeper, such as macros
+    /// and objects in a chart, which can be plans themselves, stays as it is.
     private func eachStream(of container: inout CompoundFile, _ change: (_ table: String, _ name: String, _ data: [UInt8]) throws -> [UInt8]) throws {
-        func go(_ folder: inout CompoundFile.Node) throws {
+        func go(_ folder: inout CompoundFile.Node, isTable: Bool) throws {
             for index in folder.children.indices {
                 let node = folder.children[index]
                 if node.isStorage {
-                    try go(&folder.children[index])
+                    if !isTable { try go(&folder.children[index], isTable: true) }
                 } else if node.name == "Props" || Protection.streams[node.name] != nil {
                     folder.children[index].data = try change(folder.name, node.name, node.data)
                 }
             }
         }
         for index in container.root.children.indices where [MPPFile.project, MPPFile.views].contains(container.root.children[index].name) {
-            try go(&container.root.children[index])
+            try go(&container.root.children[index], isTable: false)
         }
     }
 

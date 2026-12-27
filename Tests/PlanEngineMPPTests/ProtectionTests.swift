@@ -37,6 +37,14 @@ final class ProtectionTests: XCTestCase {
             """.utf8)
     }
 
+    private func folder(_ name: String, _ children: [CompoundFile.Node]) -> CompoundFile.Node {
+        CompoundFile.Node(name: name, isStorage: true, classID: .zeros(16), state: 0, times: .zeros(16), data: [], children: children)
+    }
+
+    private func stream(_ name: String, _ data: [UInt8]) -> CompoundFile.Node {
+        CompoundFile.Node(name: name, isStorage: false, classID: .zeros(16), state: 0, times: .zeros(16), data: data, children: [])
+    }
+
     // MARK: The password
 
     /// The example of [MS-OFFCRYPTO] 3.11. It doesn't say what the password is.
@@ -60,19 +68,21 @@ final class ProtectionTests: XCTestCase {
 
     func testEachTableIsEncipheredInPieces() throws {
         let protection = try Protection(madeUp(), password: password), data = .le32(4096) + (4..<4100).map { UInt8(truncatingIfNeeded: $0 * 7) }
-        func folder(_ name: String, _ children: [CompoundFile.Node]) -> CompoundFile.Node {
-            CompoundFile.Node(name: name, isStorage: true, classID: .zeros(16), state: 0, times: .zeros(16), data: [], children: children)
-        }
-        let streams = ["FixedData", "Fixed2Data", "Var2Data", "VarMeta", "Props"].map { CompoundFile.Node(name: $0, isStorage: false, classID: .zeros(16), state: 0, times: .zeros(16), data: data, children: []) }
-        let empty = CompoundFile.Node(name: "FixedData", isStorage: false, classID: .zeros(16), state: 0, times: .zeros(16), data: [], children: [])
+        let streams = ["FixedData", "Fixed2Data", "Var2Data", "VarMeta", "Props"].map { stream($0, data) }
         var file = try CompoundFile([UInt8](RoundTripTests.blank))
-        file.root.children = [folder(MPPFile.project, [folder("TBkndTask", streams), folder("TBkndLabel", [empty])]), folder(MPPFile.views, [folder("CV_iew", streams)])]
+        file.root.children = [
+            folder(MPPFile.project, [folder("TBkndTask", streams), folder("TBkndAssn2", streams), folder("TBkndLabel", [stream("FixedData", [])])]),
+            folder(MPPFile.views, [folder("CV_iew", streams), folder("CReport", streams), folder("CMap", streams)]),
+        ]
         let plain = file
         try protection.close(&file)
         func digest(_ path: String...) -> String { SHA256.hash(data: file.root.child(path[0])!.child(path[1])!.child(path[2])!.data).map { String(format: "%02x", $0) }.joined() }
         XCTAssertEqual(digest(MPPFile.project, "TBkndTask", "FixedData"), "5615d7a243e0b46d9591a305f8fac77f837610cf9f6dccbfbaa3243ce83d95e8")
         XCTAssertEqual(digest(MPPFile.project, "TBkndTask", "Fixed2Data"), "386806ec9c7c8179101a542726809279d12692784309f538ed079f497aa82f4e")
         XCTAssertEqual(digest(MPPFile.project, "TBkndTask", "Var2Data"), "dc6fb6e2cf369a36626b73037d2d20430b366fc11c1d92a3a454e7973749aa71")
+        XCTAssertEqual(digest(MPPFile.project, "TBkndAssn2", "Var2Data"), "64a2701f26558daa71a1674ee2abc53554d47c1719c8222a9df2b30fbe37102a")
+        XCTAssertEqual(digest(MPPFile.views, "CReport", "Var2Data"), "8bf4869fa165c6efab40e665b4fa5c8315c11a735972fac008799a3962b8e548")
+        XCTAssertEqual(digest(MPPFile.views, "CMap", "Var2Data"), "733034a210221fc4b1fafbdb064ac3a26d74418462020a74c21998d5b3ec0490")
         XCTAssertEqual(digest(MPPFile.views, "CV_iew", "FixedData"), "eeb3fb2b292bcf4da6e0edf6e820af926d9113f05ec1bbaf03cc29aec72d6b0f")
         XCTAssertEqual(digest(MPPFile.views, "CV_iew", "Var2Data"), "c4b5b43ea2a84ca0bdb10bed8c92dcfe709dc52149668b94d323246a1b6da4de")
         // How long the values are and what the rows are stays readable, and settings are only turned over.
@@ -84,6 +94,40 @@ final class ProtectionTests: XCTestCase {
         XCTAssertEqual(try protection.open(&file), [])
         XCTAssertNil(Protection.information(file))
         for name in ["FixedData", "Fixed2Data", "Var2Data", "VarMeta", "Props"] { XCTAssertEqual(file.stream(MPPFile.project, "TBkndTask", name), plain.stream(MPPFile.project, "TBkndTask", name)) }
+    }
+
+    /// Such as another plan in a chart, whose tables are named the same.
+    func testWhatIsInsideAnotherObjectStaysAsItIs() throws {
+        let data = [UInt8](1...40), object = folder("2640003a_       2", [folder(MPPFile.project, [folder("TBkndTask", [stream("Var2Data", data)]), stream("Props", data)]), stream("Props", data)])
+        var file = try CompoundFile([UInt8](RoundTripTests.blank))
+        file.root.children = [folder(MPPFile.views, [folder("CEdl", [stream("Props", data), object])])]
+        let protection = try Protection(password: password)
+        for turn in [{ try protection.close(&file) }, { XCTAssertEqual(try protection.open(&file), []) }] {
+            try turn()
+            let table = try XCTUnwrap(file.root.child(MPPFile.views)?.child("CEdl")), inner = try XCTUnwrap(table.child(object.name))
+            XCTAssertEqual(table.child("Props")?.data, Protection.information(file) == nil ? data : data.map { $0 ^ 0xFE })
+            XCTAssertEqual(inner.child("Props")?.data, data)
+            XCTAssertEqual(inner.child(MPPFile.project)?.child("Props")?.data, data)
+            XCTAssertEqual(inner.child(MPPFile.project)?.child("TBkndTask")?.child("Var2Data")?.data, data)
+        }
+    }
+
+    /// A table whose number isn't known stays closed, and is only kept with the key it has.
+    func testATableThatIsNotKnownStaysClosed() throws {
+        var file = try MadeUpFile(plan())
+        file.container.root.children[try XCTUnwrap(file.container.root.children.firstIndex { $0.name == MPPFile.views })].children.append(folder("CSomething", [stream("Var2Data", [1, 2, 3])]))
+        XCTAssertThrowsError(try MPPWriter.data(plan(), over: file.data, password: password, template: RoundTripTests.blank))
+        let front = try CompoundFile([UInt8](MPPWriter.data(plan(), password: password, template: RoundTripTests.blank))), protection = try Protection(try XCTUnwrap(Protection.information(front)), password: password)
+        try protection.close(&file.container, except: ["CSomething"])
+        let read = try MPPReader.read(file.data, password: password).project
+        XCTAssertEqual(read.tasks.map(\.name), ["Dig", "Pour"])
+        for new in ["Other", nil] {
+            XCTAssertThrowsError(try MPPWriter.data(read, over: file.data, originalPassword: password, password: new, template: RoundTripTests.blank)) { XCTAssertEqual($0 as? MPPError, .unknownLayout) }
+        }
+        let over = try MPPWriter.data(read, over: file.data, originalPassword: password, password: password, template: RoundTripTests.blank), container = try CompoundFile([UInt8](over))
+        XCTAssertEqual(Protection.information(container), Protection.information(front))
+        XCTAssertEqual(container.stream(MPPFile.views, "CSomething", "Var2Data"), [1, 2, 3])
+        XCTAssertEqual(try MPPReader.read(over, password: password).project.tasks.map(\.name), ["Dig", "Pour"])
     }
 
     func testProtectionThatIsNotKnownIsNotGuessed() throws {
@@ -120,6 +164,17 @@ final class ProtectionTests: XCTestCase {
         for (one, other) in [(parts, password), (password, parts)] {
             XCTAssertNil(error(try MPPWriter.data(plan(), password: one, template: RoundTripTests.blank), other))
         }
+    }
+
+    /// Project can't open a file with a longer one.
+    func testAPasswordHasAtMost31Characters() throws {
+        XCTAssertEqual(MPPWriter.longestPassword, 31)
+        func made(_ password: String) throws -> Data { try MPPWriter.data(plan(), password: password, template: RoundTripTests.blank) }
+        for taken in [String(repeating: "a", count: 31), String(repeating: "e\u{301}", count: 31), String(repeating: "\u{1F511}", count: 15)] { XCTAssertNil(error(try made(taken), taken), taken) }
+        for long in [String(repeating: "a", count: 32), String(repeating: "\u{1F511}", count: 16)] {
+            XCTAssertThrowsError(try made(long)) { XCTAssertEqual($0 as? MPPError, .passwordTooLong) }
+        }
+        XCTAssertEqual(MPPError.passwordTooLong.description, "The password is too long. Microsoft Project takes up to 31 characters.")
     }
 
     func testEveryFileGetsAKeyOfItsOwn() throws {

@@ -42,8 +42,10 @@ The container of a protected file stays as it is, and so does `Props14`, which s
 | `0x35400005` | With 2: what Project checks the other password by, 40 bytes. How isn't known |
 
 The password is checked and gives the key as in 2.3.4.11 and 2.3.4.13. Project takes AES with a
-key of 256 bits, SHA-512 and 100,000 rounds. An Office package is then enciphered as a whole
-(`EncryptedPackage`), but Project does it for each stream of `   114` and `   214`:
+key of 256 bits, SHA-512 and 100,000 rounds. It takes passwords of up to 31 characters and can't
+open a file with a longer one, so the writer refuses those (`passwordTooLong`); it counts them in
+UTF-16. An Office package is then enciphered as a whole (`EncryptedPackage`), but Project does it
+for each table of `   114` and `   214`:
 
 - **`FixedData`, `Fixed2Data` and `Var2Data`** begin with their length (u64). Then come pieces of
   4,096 bytes, each enciphered by itself. The last one is filled up to a whole block of 16, with
@@ -51,15 +53,21 @@ key of 256 bits, SHA-512 and 100,000 rounds. An Office package is then enciphere
 - **The start value** of a piece (2.3.4.12) is the hash of `keyData`'s salt, the number of the
   piece from 0 (u32), the number of the table (u16) and that of the stream (u16): 1 `FixedData`,
   3 `Var2Data`, 4 `Fixed2Data`.
-- **`Props`** isn't enciphered, but every byte is XORed with `0xFE`.
-- **All the rest** can be read without the password: `FixedMeta`, `Fixed2Meta`, `VarMeta`, and the
-  document's properties with its title and author. An empty stream stays empty.
+- **`Props`**, the plan's, the views' and each table's, isn't enciphered, but every byte is XORed
+  with `0xFE`.
+- **All the rest** can be read without the password: `FixedMeta`, `Fixed2Meta`, `VarMeta`, macros
+  (`CVba`), what is embedded in a chart (`CEdl/2640003a_…`), and the document's properties with its
+  title and author. An empty stream stays empty. No protected plan with an `MsoDataStore` was seen;
+  the writer leaves that readable, too.
 
 The tables' numbers: `TBkndTask` `0x14`, `TBkndRsc` `0x15`, `TBkndCal` `0x16`, `TBkndAssn` `0x17`,
-`TBkndCons` `0x18`, `TBkndOutlCode` `0x19`, `TBkndBoardColumn` `0xD9`, `TBkndSprint` `0xDB`,
-`CV_iew` `0x23`, `CTable` `0x24`, `CFilter` `0x26`, `CEdl` `0x40`, `CGrouping` `0xA2` and
-`CDrawing` `0xD0`. A table with another name isn't opened. It stays in a file that is saved over
-with the same password and so the same key; any other file with one can't be protected.
+as well as a resource pool's `TBkndAssn2`, `TBkndAssn3` and so on, `TBkndCons` `0x18`,
+`TBkndOutlCode` `0x19`, `TBkndBoardColumn` `0xD9`, `TBkndSprint` `0xDB`, `CV_iew` `0x23`, `CTable`
+`0x24`, `CFilter` `0x26`, `CReport` `0x2A`, `CEdl` `0x40`, `CMap` `0x6B`, `CGrouping` `0xA2` and
+`CDrawing` `0xD0`. The other tables (`TBkndLabel`, `TBkndLabelAssociation`, `TBkndChecklistItem`,
+`TBkndConversation` and `TBkndAttachment`) are empty in every plan seen, so theirs aren't known. If
+one isn't empty it isn't opened. It stays in a file that is saved over with the same password and so
+the same key; any other file with one can't be protected.
 
 Every file the writer protects gets a key of its own. A password typed with accents apart from
 their letters is put together first (NFC); the reader then tries it as it was typed, too.
