@@ -370,7 +370,7 @@ project calendar), or on the 24 × 7 clock for elapsed formats. Negative lag
 share of the **predecessor's** duration, counted like any other lag (phase 2,
 Project run 2: K-004 SS+25% after a 3-day task is 6 hours, K-015 FS+50% is 12
 hours, K-003 FS−25% is a 6-hour lead, K-014 FF+100% is 3 days). After an
-inactive predecessor a percentage lag is none (6.12).
+inactive predecessor no lag counts (6.12).
 
 Encoding, from Project run 2: `LinkLag` holds the **percentage itself**, not
 tenths of a minute: FS+50% is `LinkLag` 50 with `LagFormat` 19, FS−25% is −25,
@@ -1051,21 +1051,30 @@ to record progress on it: setting % complete fails with "The argument value is
 not valid" (run 2, K-005, K-011, K-013). `setPercentComplete` returns false and
 changes nothing for an inactive task, as it does for a summary.
 
-Scheduling, implemented in phase 2 from run 2's K results:
+Scheduling, from run 2's K results and two plans made in Project on 27 December 2026
+(CONFORMANCE.md 3.32):
 
-- The inactive task gets its own dates as usual: from its links, with
-  percentage lags, and its summary's constraints.
+- The inactive task gets its own dates as usual: from its links, with their
+  lags, and its summary's constraints. After another inactive task those are that
+  one's own dates.
 - Its successors see it as a **zero-length task placed by its links alone**
   (not by a summary's constraint): K-016 Done is at 12:00, where FS+50% puts
   it, not at 13:00; K-001 Done follows an FF+100% link to 9 March; K-010 Done
-  is at 4 March 10:00 although the summary starts no earlier than 5 March. A
-  percentage lag out of it is none (K-005). Links on the summaries above it count as its
-  own [verify].
+  is at 4 March 10:00 although the summary starts no earlier than 5 March.
+- **A lag out of it is none**, of whatever kind (K-005 for a percentage), also between
+  two inactive tasks. A lag onto it counts for what follows it (K-016).
+- **An inactive summary task is such a zero-length task too**, placed by its own links
+  alone: what follows it starts where its predecessors end, whatever its subtasks'
+  dates. Without a link it is at the plan's start.
+- The links on the summaries above a task, active or not, are not its own: what
+  follows an inactive subtask doesn't wait for what its summary follows.
 - Backwards, its own late dates come from its successors as usual, lags
-  included (K-002, K-005, K-013). Its predecessors see it as zero-length at
-  its late finish, a percentage lag onto it left out (K-016: A's late finish is B's;
-  K-010: −6 hours of slack); other lags count as usual [verify].
-- Summaries and the plan's finish leave it out (K-012, K-016).
+  included (K-002, K-005, K-013). Its predecessors see it as zero-length, as late
+  as its successors allow, with no lag onto it (K-016: A's late finish is B's;
+  K-010: −6 hours of slack); the lag from it onto an active one counts. What follows
+  the subtasks of an inactive summary doesn't hold what comes before that summary.
+- Summaries and the plan's finish leave it out (K-012, K-016), an inactive summary
+  inside an active one too [verify].
 - It is never critical; its total slack is often negative (K-002: −2 days), and
   then its free slack is 0.
 - **[verify]** Its work and cost are left out of summaries and of resource
@@ -1583,10 +1592,10 @@ the given duration. Rules, as in Project's dialog: every n days, or working days
 of the project calendar, the first of which is the first on or after the first
 day; every n weeks on chosen days; day d of every n months; the first to fourth
 or last weekday of every n months; a date, or such a weekday of a month, every
-year; ending after n occurrences or on a date. A month or a year without day d
-has it on its last day **[verify]**. An occurrence on a non-working day keeps
-its date in the constraint and is scheduled on the next working day
-(CONFORMANCE.md 3.30).
+year; ending after n occurrences or on a date. A month without day d has it on
+its last day. Working days are those of the series' own calendar, if it has one.
+An occurrence on a non-working day keeps its date in the constraint and is
+scheduled on the next working day (CONFORMANCE.md 3.30).
 
 The summary row's `recurrence` has the rule, the duration, the first day and the
 end. Nothing is calculated from it again: changing it, or moving the plan, leaves

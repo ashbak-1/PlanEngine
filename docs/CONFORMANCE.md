@@ -1112,7 +1112,11 @@ first day. None of these plans is in the repository.
 - Project marks the occurrences as recurring too, not only the row above them.
 - The pattern of every series is read from the `.mpp` file, and written with the same values (MPP.md 4.10). In 33 other plans it says when the series was first planned, though the plan was moved since.
 
-**Open:** day 29, 30 or 31 of a month that is shorter; working days with a calendar of the series' own; and whether a pattern in a file PlanEngine wrote shows in the dialog.
+Five more series on 27 December:
+
+- **Day 31, or 30, of every month** is the last day of a shorter one: Sunday 31 January, Sunday 28 February, 31 March and 30 April. The dialog refuses 29 February as the day of every year.
+- **Every working day, with a calendar of the series' own** that works all week: Friday 8 to Monday 11 January, the weekend included.
+- Files PlanEngine wrote show their patterns in the dialog as they were meant.
 
 ### 3.31 Formulas and roll-ups (27 December 2026)
 
@@ -1144,6 +1148,28 @@ The other 80 fields ask for the clock or the file's name, use a field PlanEngine
 - Resources' formulas had been worked out on tasks.
 
 **Open:** what a number, cost, duration or date field without a value gives another formula; long numbers with an exponent; dates typed with a time between two #; the cost resource's planned value; and how long a formula may be in Project.
+
+### 3.32 What follows inactive tasks and phases (27 December 2026)
+
+SPEC 6.12 came from the K cases (3.9), where one inactive task at a time stands between active ones. What a lag other than a percentage does beside one, and an inactive phase, was assumed. Two more plans were made in Project, with 30 and 47
+tasks: lags of every kind onto and out of inactive tasks, two of them in a row, links onto and out of inactive phases and their subtasks, a phase in a phase, and an active phase with an inactive subtask that something follows.
+
+| | Tasks with the same early and late dates and slack |
+|---|---|
+| Before | 39 of 77 |
+| After | 77 of 77 |
+
+**Rules this round changed** (SPEC 6.12)
+
+- Out of an inactive task no lag counts. A number of days had counted.
+- An inactive phase is a zero-length task to what follows it, like any other inactive one. What followed one had waited for its subtasks.
+- The links of the phases above an inactive task are not its own.
+- An inactive task after another inactive one goes by that one's own dates.
+- Backwards, what follows the subtasks of an inactive phase doesn't hold what comes before the phase.
+
+**Counts.** No plan of the answer key and none of the 28 private ones (3.24) has such links, so every number stays as it was: 12,956 unexplained values in the results, 5,733 in the files Project wrote, recalculated, and 1,700 in plans as Project opened them.
+
+**Open:** whether an active phase leaves an inactive phase in it out of its dates. It does here.
 
 ## 4. Fields compared and tolerances
 

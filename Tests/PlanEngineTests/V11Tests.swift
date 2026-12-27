@@ -447,36 +447,79 @@ final class ProgressAheadTests: XCTestCase {
     }
 }
 
-/// SPEC 6.12: a plan with inactive tasks schedules its active ones as if the links ran straight through.
+/// SPEC 6.12: what follows an inactive task or phase sees a zero-length task where its own links put it. The dates are
+/// Microsoft Project's for the same plans.
 final class InactivePassThroughTests: XCTestCase {
-    private func plan(_ durations: [Double], _ links: [(Int, Int, Double)], inactive: Set<Int> = []) -> Project {
+    /// First takes five days from Monday 2 March; Long, eight weeks, sets the plan's finish: Friday 24 April.
+    private func plan(_ rows: [(name: String, days: Double, level: Int, isActive: Bool)], _ links: [(String, String, Double)]) -> Project {
         var plan = Project(startDate: WallTime(year: 2026, month: 3, day: 2, hour: 8))
-        plan.tasks = durations.enumerated().map { PlanTask(uid: $0 + 1, name: "\($0 + 1)", duration: .days($1)) }
-        for i in plan.tasks.indices { plan.tasks[i].isActive = !inactive.contains(i + 1) }
-        for (from, to, lag) in links { plan.tasks[to - 1].predecessors.append(Dependency(predecessorUID: from, lag: PlanDuration(minutes: Int(lag * 480)))) }
+        plan.tasks = ([("First", 5, 1, true), ("Long", 40, 1, true)] + rows).enumerated().map {
+            var task = PlanTask(uid: $0 + 1, name: $1.0, outlineLevel: $1.2, duration: .days($1.1))
+            task.isActive = $1.3
+            return task
+        }
+        func index(_ name: String) -> Int { plan.tasks.firstIndex { $0.name == name }! }
+        for (from, to, lag) in links { plan.tasks[index(to)].predecessors.append(Dependency(predecessorUID: index(from) + 1, lag: PlanDuration(minutes: Int(lag * 480)))) }
         plan.reschedule()
         return plan
     }
 
-    func testLagsAddAndSlackCountsThroughAnInactiveTask() {
-        for (first, second) in [(1.0, 2.0), (2, -3), (0, 0)] {
-            let through = plan([5, 3, 2], [(1, 2, first), (2, 3, second)], inactive: [2])
-            let straight = plan([5, 2], [(1, 2, first + second)])
-            for (a, b) in [(0, 0), (2, 1)] {
-                XCTAssertEqual(through.tasks[a].start, straight.tasks[b].start)
-                XCTAssertEqual(through.tasks[a].finish, straight.tasks[b].finish)
-                XCTAssertEqual(through.tasks[a].totalSlack, straight.tasks[b].totalSlack, "lags \(first), \(second)")
-            }
+    private func check(_ plan: Project, _ name: String, _ start: WallTime, _ finish: WallTime, lateFinish: WallTime? = nil, line: UInt = #line) {
+        let task = plan.tasks.first { $0.name == name }!
+        XCTAssertEqual(task.start, start, name, line: line)
+        XCTAssertEqual(task.finish, finish, name, line: line)
+        if let lateFinish { XCTAssertEqual(task.lateFinish, lateFinish, "\(name) late", line: line) }
+    }
+
+    func testALagIntoAnInactiveTaskCountsAndOneOutOfItDoesnt() {
+        for (first, second, day) in [(1.0, 0.0, 10), (0, 3, 9), (-1, -1, 6)] {
+            let plan = plan([("off", 2, 1, false), ("on", 4, 1, true)], [("First", "off", first), ("off", "on", second)])
+            XCTAssertEqual(plan.tasks[3].start, at(day, 8), "lags \(first), \(second)")
         }
     }
 
-    func testALinkOntoTheSummaryAbovePassesThrough() {
-        var plan = plan([3, 1, 2, 1, 2], [(1, 2, 0), (3, 5, 0)], inactive: [3])
-        plan.tasks[2].outlineLevel = 2
-        plan.tasks[3].outlineLevel = 2
+    func testBetweenTwoInactiveTasks() {
+        let plan = plan([("off 1", 2, 1, false), ("off 2", 3, 1, false), ("on", 4, 1, true)], [("First", "off 1", 0), ("off 1", "off 2", 1), ("off 2", "on", 2)])
+        check(plan, "on", at(9, 8), at(12, 17))
+        // Their own dates go by each other's, lags included.
+        check(plan, "off 1", at(9, 8), at(10, 17), lateFinish: at(10, 17, month: 4))
+        check(plan, "off 2", at(12, 8), at(16, 17), lateFinish: at(16, 17, month: 4))
+        // Backwards the lag out of the last one counts, the one between them doesn't.
+        check(plan, "First", at(2, 8), at(6, 17), lateFinish: at(16, 17, month: 4))
+    }
+
+    func testAnInactivePhaseIsPlacedByItsOwnLinks() {
+        let plan = plan([("Phase", 1, 1, false), ("a", 2, 2, true), ("Inner", 1, 2, true), ("b", 3, 3, true),
+                         ("After", 2, 1, true), ("After, later", 2, 1, true), ("After Inner", 2, 1, true)],
+                        [("First", "Phase", 0), ("a", "b", 0), ("Phase", "After", 0), ("Phase", "After, later", 1), ("Inner", "After Inner", 0)])
+        check(plan, "Phase", at(9, 8), at(13, 17))
+        check(plan, "After", at(9, 8), at(10, 17))
+        check(plan, "After, later", at(9, 8), at(10, 17))
+        // The links of the phase around it are not its own.
+        check(plan, "After Inner", at(2, 8), at(3, 17))
+    }
+
+    func testAnActivePhasesLinksArentItsInactiveSubtasks() {
+        let plan = plan([("Phase", 1, 1, true), ("off", 2, 2, false), ("on", 2, 2, true), ("After off", 2, 1, true)],
+                        [("First", "Phase", 0), ("off", "After off", 0)])
+        check(plan, "off", at(9, 8), at(10, 17))
+        check(plan, "After off", at(2, 8), at(3, 17))
+        check(plan, "First", at(2, 8), at(6, 17), lateFinish: at(22, 17, month: 4))
+    }
+
+    func testBackwardsOnlyWhatFollowsTheInactivePhaseItselfCounts() {
+        var plan = plan([("Before", 3, 1, true), ("Phase", 1, 1, false), ("a", 4, 2, true), ("After a", 2, 1, true)],
+                        [("Before", "Phase", 0), ("a", "After a", 0)])
+        check(plan, "Before", at(2, 8), at(4, 17), lateFinish: at(24, 17, month: 4))
+        plan.tasks[5].predecessors = [Dependency(predecessorUID: 4)]
         plan.reschedule()
-        XCTAssertEqual(plan.tasks[4].start, WallTime(year: 2026, month: 3, day: 5, hour: 8))
-        XCTAssertTrue(plan.tasks[0].isCritical)
+        check(plan, "Before", at(2, 8), at(4, 17), lateFinish: at(22, 17, month: 4))
+    }
+
+    func testAPhaseLeavesOutAnInactiveOneInIt() {
+        let plan = plan([("Phase", 1, 1, true), ("Inner", 1, 2, false), ("a", 9, 3, true), ("on", 2, 2, true)], [("First", "Inner", 0)])
+        check(plan, "Phase", at(2, 8), at(3, 17))
+        check(plan, "Inner", at(9, 8), at(19, 17))
     }
 }
 
