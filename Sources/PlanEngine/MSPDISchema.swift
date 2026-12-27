@@ -1,6 +1,6 @@
 // Element order inside each Project XML element, taken from Microsoft's published
-// Project XML Data Interchange Schema (mspdi_pj12.xsd). The schema is a strict
-// xsd:sequence, so the writer emits children in this order.
+// Project XML Data Interchange Schema (mspdi_pj12.xsd; MIT licence, see NOTICE.md).
+// The schema is a strict xsd:sequence, so the writer emits children in this order.
 // Generated from the schema pages; do not edit by hand.
 
 enum MSPDISchema {

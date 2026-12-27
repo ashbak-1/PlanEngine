@@ -1,5 +1,5 @@
 // PlanEngine: Microsoft Project XML plans in Swift
-// Copyright (c) 2026 Ashley Baksa. MIT licence; see LICENSE.
+// Copyright (c) 2026 A. Baksa. MIT licence; see LICENSE.
 
 /// Working-time arithmetic on one calendar (SPEC 3.3 and 3.4).
 ///

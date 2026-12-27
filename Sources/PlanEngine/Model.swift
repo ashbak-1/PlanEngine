@@ -1,5 +1,5 @@
 // PlanEngine: Microsoft Project XML plans in Swift
-// Copyright (c) 2026 Ashley Baksa. MIT licence; see LICENSE.
+// Copyright (c) 2026 A. Baksa. MIT licence; see LICENSE.
 
 /// How a link ties two tasks together. Raw values are Project XML's.
 public enum LinkType: Int, CaseIterable, Sendable, Hashable {

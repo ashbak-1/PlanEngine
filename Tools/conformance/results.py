@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # PlanEngine: Microsoft Project XML plans in Swift
-# Copyright (c) 2026 Ashley Baksa. MIT licence; see LICENSE.
+# Copyright (c) 2026 A. Baksa. MIT licence; see LICENSE.
 """Packs and unpacks what Microsoft Project saved (docs/CONFORMANCE.md, section 2).
 
     python3 Tools/conformance/results.py unpack    # archives -> folders, only what changed

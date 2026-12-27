@@ -1,5 +1,5 @@
 // PlanEngine: Microsoft Project XML plans in Swift
-// Copyright (c) 2026 Ashley Baksa. MIT licence; see LICENSE.
+// Copyright (c) 2026 A. Baksa. MIT licence; see LICENSE.
 
 /// A `Props` stream: numbered values one after another. The project's settings, the maps of
 /// where each field is kept and the custom fields' names are stored like this.

@@ -1,5 +1,5 @@
 // PlanEngine: Microsoft Project XML plans in Swift
-// Copyright (c) 2026 Ashley Baksa. MIT licence; see LICENSE.
+// Copyright (c) 2026 A. Baksa. MIT licence; see LICENSE.
 
 /// The container `.mpp` files are saved in: Microsoft's Compound File Binary format, as
 /// published in [MS-CFB]. A small file system of storages (folders) and streams (files).

@@ -1,6 +1,6 @@
 Attribute VB_Name = "PlanEngineConformance"
 ' PlanEngine: Microsoft Project XML plans in Swift
-' Copyright (c) 2026 Ashley Baksa. MIT licence; see LICENSE.
+' Copyright (c) 2026 A. Baksa. MIT licence; see LICENSE.
 '
 ' Runs the PlanEngine conformance cases in Microsoft Project (docs/CONFORMANCE.md).
 ' For each case in manifest.csv it opens <case>.xml, applies the case's edits,
