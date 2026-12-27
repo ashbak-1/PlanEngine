@@ -26,6 +26,13 @@ package struct WorkAmounts {
         isAssigned = true
     }
 
+    /// Rounded to a hundredth of a second, as Project's XML has them, so that what is done and what is left still add up.
+    mutating func round() {
+        func rounded(_ thousandths: Double) -> Double { (thousandths * 6).rounded() / 6 }
+        work = rounded(work)
+        worked = rounded(worked)
+    }
+
     package mutating func price(_ rate: Double) {
         overtimeCost = overtime / 60_000 * rate * 100
         overtimeSpent = overtimeWorked / 60_000 * rate * 100

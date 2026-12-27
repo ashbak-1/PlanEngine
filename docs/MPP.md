@@ -268,6 +268,8 @@ people on manually scheduled tasks under way:
 - **A longer duration** under way that took in a wait (SPEC 6.5): its people stop there. The
   row of a material, or the one for nobody, has only the time done and the time after the
   wait, and its Resume says when it goes on (H-604 Task 10, H-1500 Task 17, H-1560 Task 9).
+  In a plan scheduled from its finish an elapsed task's links don't say so (H-096 Task 3,
+  H-545 Task 10).
 - **A task without people** has a row for nobody (resource −65535) with the task's time as its
   work. One that was put on a day off begins on the next working day (H-309 Task 4).
 - **Someone with no work**, or a material without units, on a task that lasts has an empty

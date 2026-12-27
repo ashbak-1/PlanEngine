@@ -34,7 +34,7 @@ project/H-069 7
 project/H-072 13
 project/H-077 4
 project/H-079 6
-project/H-082 2
+project/H-082 1
 project/H-084 1
 project/H-086 4
 project/H-091 1

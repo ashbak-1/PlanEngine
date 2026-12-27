@@ -43,23 +43,16 @@ public enum MSPDIWriter {
         owned.append(XMLItem.leaf("BaselineForEarnedValue", project.earnedValueBaseline))
         owned.append(XMLItem.leaf("DefaultTaskEVMethod", project.defaultEarnedValueMethod.rawValue))
         owned.append(XMLItem("Calendars", children: project.calendars.map(calendar)))
-        let lookup = Lookup(project), clocks = ClockFactory(project: project), assigned = Dictionary(grouping: project.assignments, by: \.taskUID)
-        var assignments: [XMLItem], reached: [Int: WorkProgress.Reached] = [:], kept = project.passThrough
-        if project.tasks.contains(where: { $0.percentComplete > 0 || $0.actualStart != nil }) {
-            // Project drops what is done unless the file says that no other program has changed it, and then takes it as each assignment has it (SPEC 4.7).
-            let progress = WorkProgress.of(project)
-            assignments = underWay(project, progress, lookup: lookup, clocks: clocks, assigned)
-            reached = WorkProgress.reached(project.tasks, assigned.mapValues { $0.map(\.uid) }, progress)
-            owned.append(XMLItem.leaf("ProjectExternallyEdited", false))
-        } else {
-            assignments = project.assignments.map { assignment($0, lookup: lookup, clocks: clocks, others: assigned[$0.taskUID] ?? []) }
-            for task in project.tasks where !task.splits.isEmpty && assigned[task.uid] == nil {
-                if let item = TimephasedWork.unassigned(task, uid: project.nextAssignmentUID + assignments.count, clocks: clocks) { assignments.append(item) }
-            }
-        }
-        owned.append(XMLItem("Tasks", children: tasks(project, reached: reached)))
+        let lookup = Lookup(project), assigned = Dictionary(grouping: project.assignments, by: \.taskUID)
+        // Without this Project drops what is done, adds overtime to the work and counts some costs twice. With it, it takes the work as each
+        // assignment has it (SPEC 4.7).
+        owned.append(XMLItem.leaf("ProjectExternallyEdited", false))
+        let progress = WorkProgress.of(project)
+        let reached = WorkProgress.reached(project.tasks, assigned.mapValues { $0.map(\.uid) }, progress), resuming = WorkProgress.resumingByDate(project, progress)
+        owned.append(XMLItem("Tasks", children: tasks(project, reached: reached, resuming: resuming)))
         owned.append(XMLItem("Resources", children: project.resources.enumerated().map { resource($0.element, id: $0.offset + 1) }))
-        owned.append(XMLItem("Assignments", children: assignments))
+        owned.append(XMLItem("Assignments", children: assignments(project, progress, lookup: lookup, assigned)))
+        var kept = project.passThrough
         customFields(project, into: &kept)
         var root = XMLItem("Project", children: SchemaOrder.merge(owned, kept, order: MSPDISchema.projectOrder))
         root.attributes = [XMLItemAttribute(name: "xmlns", value: namespace)]
@@ -206,8 +199,8 @@ public enum MSPDIWriter {
 
     // MARK: Tasks (SPEC 4.4 to 4.6)
 
-    /// `reached`: how far the tasks that have begun are, and where they go on.
-    static func tasks(_ project: Project, reached: [Int: WorkProgress.Reached]) -> [XMLItem] {
+    /// `reached`: how far the tasks that have begun are, and where they go on; `resuming`, those that wait for that date.
+    static func tasks(_ project: Project, reached: [Int: WorkProgress.Reached], resuming: Set<Int>) -> [XMLItem] {
         let sizes = project.unitSizes
         let calendarTime = WorkingTime(calendarUID: project.calendarUID, calendars: project.calendars)
         let span = calendarTime.workingMinutes(from: project.startDate, to: project.finishDate)
@@ -231,7 +224,7 @@ public enum MSPDIWriter {
         for (index, task) in project.tasks.enumerated() {
             // A summary task's duration is its subtasks'; the one a manual one was given is its dates'.
             let given = task.isSummary && task.isManual ? task.manualStart.flatMap { start in task.manualFinish.map { calendarTime.workingMinutes(from: start, to: $0) } } : nil
-            out.append(self.task(task, id: index + 1, outlineNumber: numbers[index], sizes: sizes, manualMinutes: given, reached: reached[task.uid]))
+            out.append(self.task(task, id: index + 1, outlineNumber: numbers[index], sizes: sizes, manualMinutes: given, reached: reached[task.uid], resumesByDate: resuming.contains(task.uid)))
         }
         return out
     }
@@ -247,7 +240,8 @@ public enum MSPDIWriter {
         return total > 0 ? Int(rounding: weighted / total) : 0
     }
 
-    static func task(_ task: PlanTask, id: Int, outlineNumber: String, sizes: UnitSizes, manualMinutes: Int? = nil, reached: WorkProgress.Reached? = nil) -> XMLItem {
+    static func task(_ task: PlanTask, id: Int, outlineNumber: String, sizes: UnitSizes, manualMinutes: Int? = nil, reached: WorkProgress.Reached? = nil,
+                     resumesByDate: Bool = false) -> XMLItem {
         let duration = task.duration
         let actual = Int(rounding: Double(duration.minutes) * task.doneShare)
         var owned: [XMLItem] = [
@@ -266,6 +260,8 @@ public enum MSPDIWriter {
             XMLItem.leaf("Work", XSDDuration.text(minutes: task.work)),
         ]
         if let reached { owned += [XMLItem.leaf("Stop", reached.stop), XMLItem.leaf("Resume", reached.resume)] }
+        // Without this Project lets the rest go on as soon as it can.
+        if resumesByDate { owned.append(XMLItem.leaf("ResumeValid", true)) }
         owned += [
             XMLItem.leaf("EffortDriven", task.isEffortDriven),
             XMLItem.leaf("Estimated", duration.isEstimated),
@@ -459,28 +455,28 @@ public enum MSPDIWriter {
         return XMLItem("Rates", children: items)
     }
 
-    /// The assignments of a plan in which something has begun, and the rows Project has for tasks nobody is on.
-    private static func underWay(_ project: Project, _ progress: (assignments: [Int: WorkProgress], unassigned: [Int: WorkProgress]), lookup: Lookup, clocks: ClockFactory,
-                                 _ assigned: [Int: [Assignment]]) -> [XMLItem] {
+    /// The assignments, and the rows Project has for the tasks nobody is on.
+    private static func assignments(_ project: Project, _ progress: (assignments: [Int: WorkProgress], unassigned: [Int: WorkProgress]), lookup: Lookup,
+                                    _ assigned: [Int: [Assignment]]) -> [XMLItem] {
         var out = project.assignments.map { assignment in
-            let everyone = assigned[assignment.taskUID] ?? []
-            return self.assignment(assignment, lookup: lookup, clocks: clocks, others: everyone, progress: progress.assignments[assignment.uid], everyone.compactMap { progress.assignments[$0.uid] })
+            self.assignment(assignment, lookup: lookup, progress: progress.assignments[assignment.uid], assigned[assignment.taskUID]?.compactMap { progress.assignments[$0.uid] } ?? [])
         }
+        // Also for those that have not begun and for milestones, or Project gives short tasks a whole day (H-054 Task 29).
         for task in project.tasks {
-            guard let own = progress.unassigned[task.uid], !task.splits.isEmpty || task.percentComplete > 0 || task.actualStart != nil else { continue }
+            guard let own = progress.unassigned[task.uid] else { continue }
             // A wait that its duration has taken in isn't work.
             var row = Assignment(uid: project.nextAssignmentUID + out.count, taskUID: task.uid, resourceUID: -65535, work: Int(rounding: own.spread.work))
             row.start = own.spread.work > 0 && !task.isManual ? own.clock.nextWorkingStart(task.start) : task.start
             row.finish = task.finish
-            out.append(assignment(row, lookup: lookup, clocks: clocks, others: [], progress: own, [own]))
+            out.append(assignment(row, lookup: lookup, progress: own, [own]))
         }
         return out
     }
 
-    /// `progress`: how far it is, in a plan in which something has begun, and `everyone`'s on the task.
-    static func assignment(_ assignment: Assignment, lookup: Lookup, clocks: ClockFactory, others: [Assignment], progress: WorkProgress? = nil,
-                           _ everyone: @autoclosure () -> [WorkProgress] = []) -> XMLItem {
+    /// `progress`: how far it is, and `everyone`'s on the task.
+    static func assignment(_ assignment: Assignment, lookup: Lookup, progress: WorkProgress?, _ everyone: @autoclosure () -> [WorkProgress]) -> XMLItem {
         let task = lookup.task(assignment.taskUID), resource = lookup.resource(assignment.resourceUID), isMoney = resource?.type == .cost
+        let hasBegun = task.map { $0.percentComplete > 0 || $0.actualStart != nil } ?? false
         var owned: [XMLItem] = [
             XMLItem.leaf("UID", assignment.uid),
             XMLItem.leaf("TaskUID", assignment.taskUID),
@@ -489,11 +485,7 @@ public enum MSPDIWriter {
             XMLItem.leaf("Start", assignment.start),
         ]
         var amounts = WorkAmounts(assignment, resource?.type ?? .work, progress), state = (isStarted: false, isFinished: false), share = 0.0
-        if isMoney, assignment.costAmount > 0 {
-            // Reading XML, Project takes 2,000 for an hour of a cost resource's, though in its own files an hour is 10,000 (CONFORMANCE 3.13).
-            amounts.work *= 5
-            amounts.worked *= 5
-        }
+        amounts.round()
         if let progress, let task {
             state = progress.state(of: assignment, resource?.type, on: task, everyone())
             // An amount is spent, and work is done.
@@ -502,34 +494,28 @@ public enum MSPDIWriter {
             if !isMoney, state.isStarted { owned += [XMLItem.leaf("Stop", progress.stop), XMLItem.leaf("Resume", progress.resume)] }
         }
         owned.append(XMLItem.leaf("PercentWorkComplete", min(100, max(0, Int(rounding: share * 100)))))
-        func length(_ thousandths: Double) -> String { XSDDuration.text(exactMinutes: thousandths / 1000) }
-        var kept = assignment.passThrough
-        // A cost resource's assignment is an amount. Project writes no units for it, and an internal value in Work, which PlanEngine
-        // leaves out where Project doesn't need it (SPEC 4.7).
-        if !isMoney || progress != nil {
+        if !isMoney {
+            func length(_ thousandths: Double) -> String { XSDDuration.text(exactMinutes: thousandths / 1000) }
             owned += [
                 XMLItem.leaf("ActualWork", length(amounts.worked)),
                 XMLItem.leaf("RemainingWork", length(amounts.work - amounts.worked)),
                 XMLItem.leaf("Work", length(amounts.work)),
+                XMLItem.leaf("Units", assignment.units),
             ]
-        }
-        if !isMoney {
-            owned.append(XMLItem.leaf("Units", assignment.units))
             if assignment.overtimeWork > 0 { owned.append(XMLItem.leaf("OvertimeWork", XSDDuration.text(minutes: assignment.overtimeWork))) }
-            var spread: [XMLItem] = [], contour = assignment.customShape != nil ? 8 : assignment.contour.rawValue
-            if let progress {
-                if progress.spread.stopsWithin { contour = 8 }
-                // Someone whose work is level and goes on at once needs no more than how much of it is done. A material does, or it loses that.
-                if contour != 0 || progress.waits || resource?.type != .work { spread = TimephasedWork.elements(progress, of: assignment.uid, from: assignment.start, amounts) }
-            } else if let task {
-                spread = TimephasedWork.elements(assignment, of: task, clocks: clocks, others: others)
-                if !spread.isEmpty { contour = 8 }
-            }
+            let contour = assignment.customShape != nil || progress?.spread.stopsWithin == true ? 8 : assignment.contour.rawValue
             if contour != 0 { owned.append(XMLItem.leaf("WorkContour", contour)) }
-            owned += spread
+            // Work that is level and goes on at once needs no more than how much of it is done. A material that is under way or used up does,
+            // or it loses that, and so does a task nobody is on while it is under way (H-195 Task 25).
+            let isLevel = contour == 0 && progress?.waits != true, isPart = amounts.worked > 0 && amounts.worked < amounts.work
+            if let progress, !isLevel || (resource == nil ? isPart : resource?.type == .material && state.isStarted) {
+                owned += TimephasedWork.elements(progress, of: assignment.uid, from: assignment.start, amounts)
+            }
         } else if let progress {
-            kept.set("HasFixedRateUnits", "1", in: .assignment)
-            owned += TimephasedWork.elements(progress, of: assignment.uid, from: progress.dates?.start ?? assignment.start, amounts)
+            // An assignment of a cost resource is an amount. Project writes no units for it, and reads the amount from its work (SPEC 4.7).
+            let work = TimephasedWork.elements(ofAmount: assignment.costAmount, spent: assignment.actualCost, hasBegun: hasBegun, progress, of: assignment.uid,
+                                               from: progress.dates?.start ?? assignment.start)
+            owned += [XMLItem.leaf("ActualWork", work.done), XMLItem.leaf("RemainingWork", work.left), XMLItem.leaf("Work", work.all)] + work.elements
         }
         if assignment.delay > 0 { owned.append(XMLItem.leaf("Delay", assignment.delay * 10)) }
         if assignment.levelingDelay > 0 {
@@ -543,13 +529,15 @@ public enum MSPDIWriter {
             XMLItem.leaf("RemainingCost", money(max(0, assignment.cost - assignment.actualCost))),
         ]
         owned += assignment.hyperlink?.elements ?? []
-        if state.isStarted || state.isFinished { owned.append(XMLItem.leaf("ActualStart", progress?.dates?.start ?? assignment.start)) }
+        if state.isStarted || state.isFinished || isMoney && hasBegun && assignment.costAmount > 0 {
+            owned.append(XMLItem.leaf("ActualStart", progress?.dates?.start ?? assignment.start))
+        }
         if state.isFinished { owned.append(XMLItem.leaf("ActualFinish", progress?.dates?.finish ?? assignment.finish)) }
         owned += earnedValue(assignment.earnedValue, variances: [.sv, .cv, .vac])
         for number in assignment.baselines.keys.sorted() {
             if let baseline = assignment.baselines[number] { owned.append(self.baseline(baseline, number: number)) }
         }
-        return XMLItem("Assignment", children: SchemaOrder.merge(owned, kept, order: MSPDISchema.assignmentOrder))
+        return XMLItem("Assignment", children: SchemaOrder.merge(owned, assignment.passThrough, order: MSPDISchema.assignmentOrder))
     }
 }
 

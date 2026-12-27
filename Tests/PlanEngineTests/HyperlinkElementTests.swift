@@ -17,7 +17,7 @@ final class HyperlinkElementTests: XCTestCase {
         project.reschedule()
         let root = try XMLItem.parse(MSPDIWriter.data(project)), back = MSPDIReader.read(root).project
         func values(_ list: String, _ row: String) -> [[String?]] {
-            (root.child(list)?.children(named: row) ?? []).filter { $0.int("UID") ?? 0 > 0 }.map { node in Hyperlink.elements.map { node.text($0) } }
+            (root.child(list)?.children(named: row) ?? []).filter { $0.int("UID") ?? 0 > 0 && $0.int("ResourceUID") != -65535 }.map { node in Hyperlink.elements.map { node.text($0) } }
         }
         XCTAssertEqual(values("Tasks", "Task"), [["Photos & plans", "https://example.com/a?b=1&c=2", "north"], [nil, nil, nil]])
         XCTAssertEqual(values("Resources", "Resource"), [["example.com/ann", "https://example.com/ann", nil]])

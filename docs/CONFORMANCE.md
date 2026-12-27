@@ -1181,7 +1181,36 @@ SPEC 6.12 came from the K cases (3.9), where one inactive task at a time stands 
 
 **Counts.** No plan of the answer key and none of the 28 private ones (3.24) has such links, so every number stays as it was: 12,956 unexplained values in the results, 5,733 in the files Project wrote, recalculated, and 1,700 in plans as Project opened them.
 
-**Open:** whether an active phase leaves an inactive phase in it out of its dates. It does here.
+**Open:** one free slack. An As Soon As Possible inactive task with an active follower, in a plan scheduled from its finish, has all of its total slack free in Project (20 days in the one such task); PlanEngine says none.
+
+### 3.33 Progress in Project XML (27 December 2026)
+
+PlanEngine's XML of a plan under way lost much of its progress when Project opened it. Ten made-up plans with 123 tasks under way showed it: 71 of these went back to 0 %, and 37 kept their % complete. In seven rounds Project then opened plans written in different ways, with its own XML of the same plans beside them, and saved them again. In the last round it opened all 1,063 results of this repository, as Project had written them and as PlanEngine writes them.
+
+| | Plans | Tasks | As they were, from Project's own XML | From PlanEngine's |
+|---|---|---|---|---|
+| Something has begun | 828 | 23,178 | 22,840 | 22,676 |
+| Nothing has | 235 | 4,120 | 4,062 | 4,060 |
+
+A task is as it was when its start, finish, duration, % complete, stop, resume, actual start and finish, work, cost, actual cost and fixed cost are. Project works a plan out again when it opens one, so its own files don't all come back the same either.
+
+**Rules this round changed** (SPEC 4.7)
+
+- Project takes what assignments have done only if `ProjectExternallyEdited` is 0. Without that it also adds overtime on top of the work, drops levelling delays, and can count a task's cost as a fixed cost once more, in plans in which nothing has begun too.
+- Each assignment has its own progress, and materials have theirs by the day.
+- A task nobody is on needs a row for nobody. Without one a short task that hasn't begun became a day long.
+- The work of the days has to add up exactly, or a finished task ends at 99 %.
+- A rest that goes on at a later date than its links ask for needs `ResumeValid`.
+- In a plan scheduled from its finish, links don't say when the rest of an elapsed task goes on. Two tasks had been given a wait that they don't have.
+
+**Money.** An amount takes a form of its own (SPEC 4.7), found by trying more than forty. PlanEngine had written no work for it, and Project made 80,000 out of 500. Now all 68 amounts on tasks under way come back right, and what is spent of 44 of them. The other 24 are alone on tasks whose first day is done, and all of them counts as spent: no form kept the amount, what is spent and the task's % complete together. Two forms, with a `Stop` and `Resume` of the money's own, made Project crash. Project's own XML keeps less: the amounts on tasks that haven't begun are lost there too, and of 500 spread over five days it keeps the first day's 100.
+
+**Counts.** Files Project wrote, recalculated: 5,733 before, 5,732 now. The wait in which the rest of a task stands begins right after what is done, over days off of the people on it too (H-082 Task 13). The others stay at 12,956 unexplained values in the results and 1,700 in plans as Project opened them.
+
+**Open**
+
+- PlanEngine holds one progress for a task. Where someone's own differs from it (99 of 12,069 people's assignments, 23 of 1,250 materials), they get the task's.
+- A task can have taken the wait of its rest into its duration, and not into the work of its row (31 tasks nobody is on). The plan doesn't say how long that wait is, so all of the duration is written as work, and Project adds the wait to some of them once more.
 
 ## 4. Fields compared and tolerances
 

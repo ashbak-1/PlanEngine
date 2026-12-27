@@ -48,18 +48,18 @@ public struct WorkSpread: Hashable, Sendable {
         let clocks = ClockFactory(project: project), lookup = Lookup(project)
         func pieces(_ spread: WorkSpread, from start: WallTime, on clock: WorkingTime) -> [TimephasedWork.Piece] {
             var out: [TimephasedWork.Piece] = []
-            func add(_ steps: [Step], from start: WallTime) {
+            func add(_ steps: [Step], from start: WallTime, isDone: Bool = false) {
                 var time = 0.0, from = start
                 for step in steps {
                     time += step.minutes
                     let to = clock.addWorking(start, Int(rounding: time))
                     // A stop begins where work would have gone on, not the evening before, as in Project's XML.
                     if step.work == 0 { from = clock.nextWorkingStart(from) }
-                    if to > from { out.append(TimephasedWork.Piece(start: from, finish: to, work: step.work, isLeveling: step.isLeveling)) }
+                    if to > from { out.append(TimephasedWork.Piece(start: from, finish: to, work: step.work, isDone: isDone, isLeveling: step.isLeveling)) }
                     from = max(from, to)
                 }
             }
-            add(spread.done, from: start)
+            add(spread.done, from: start, isDone: true)
             let reached = out.last?.finish ?? start, resumes = max(reached, spread.resumes ?? reached)
             if spread.isRestLeveled, reached < resumes { out.append(TimephasedWork.Piece(start: reached, finish: resumes, work: 0, isLeveling: true)) }
             add(spread.left, from: resumes)
@@ -159,9 +159,10 @@ package struct WorkProgress {
         return ClockFactory.time(time, after: task.start, on: people)
     }
 
-    /// Where their links let the tasks go on that take a wait into their duration, by UID (SPEC 6.5).
+    /// Where their links let the tasks go on that take a wait into their duration, by UID (SPEC 6.5). In a plan scheduled from its finish
+    /// they don't say: there what follows a task places it (H-096 Task 3, H-545 Task 10).
     private static func floors(_ project: Project) -> [Int: WallTime] {
-        guard project.splitsInProgressTasks else { return [:] }
+        guard project.splitsInProgressTasks, project.scheduleFromStart else { return [:] }
         let run = SchedulingRun(project: project)
         var out: [Int: WallTime] = [:]
         for index in project.tasks.indices where project.tasks[index].takesWaitsIn && project.tasks[index].percentComplete > 0 { out[project.tasks[index].uid] = run.floorsBefore(of: index).start }
@@ -339,6 +340,30 @@ package struct WorkProgress {
         return out
     }
 
+    /// An amount of money by the day, for Project to read back. It takes the amount from the pieces of the first 24 hours, what is spent from
+    /// those that are done, and when it is spent from the first and the last that aren't empty. What is left before a piece that is done is lost
+    /// (CONFORMANCE 3.33). So all of it is in the first day, what is spent in front, and next to nothing in each of the others.
+    ///
+    /// Money by itself tells Project how far its task is too. That is right with what is spent as long as the first day isn't done. After that
+    /// all of it counts as spent there: that, or a task that isn't as far as it is.
+    func days(from start: WallTime, ofAmount amount: Int, spent: Int) -> [(piece: TimephasedWork.Piece, isDone: Bool)] {
+        let days = self.days(from: start), least = TimephasedWork.leastAmount
+        guard let last = days.last?.piece.finish, last > start else { return [] }
+        let first = clock.nextWorkingStart(start), end = min(first.adding(days: 1), max(last, first.adding(minutes: 1)))
+        let length = clock.workingMinutes(from: first, to: end), reached = days.last(where: \.isDone)?.piece.finish ?? first
+        let spent = !isAside && reached >= end ? amount : spent, share = amount > 0 ? min(1, Double(spent) / Double(amount)) : 0
+        // However little is spent or left, it takes a minute of the day.
+        let part = isAside ? Int(rounding: share * Double(length)) : clock.workingMinutes(from: first, to: min(reached, end))
+        let done = isAside && spent >= amount || !isAside && reached >= end ? length : spent > 0 || part > 0 ? min(length - 1, max(1, part)) : 0
+        var out: [(piece: TimephasedWork.Piece, isDone: Bool)] = []
+        if done > 0 { out.append((TimephasedWork.Piece(start: first, finish: done < length ? clock.addWorking(first, done) : end, work: Double(max(spent, isAside ? 0 : least))), true)) }
+        if done < length { out.append((TimephasedWork.Piece(start: done > 0 ? clock.nextWorkingStart(clock.addWorking(first, done)) : first, finish: end, work: Double(max(amount - spent, least))), false)) }
+        for (piece, isDone) in days where piece.finish > end {
+            out.append((TimephasedWork.Piece(start: max(piece.start, end), finish: piece.finish, work: piece.work > 0 ? Double(least) : 0), isAside ? spent >= amount && spread.left.isEmpty : isDone))
+        }
+        return out
+    }
+
     /// The tasks under way whose rest goes on later than their links ask for too, by UID: levelling moved it, or someone chose when.
     /// Project has to be told (docs/MPP.md 4.3), or it lets the rest go on as soon as it can. A manually scheduled fixed duration
     /// keeps its stop without that (twice H-143 Task 33).
@@ -397,6 +422,8 @@ enum TimephasedWork {
         var start: WallTime
         var finish: WallTime
         var work: Double
+        /// Whether it is behind them.
+        var isDone = false
         /// Whether levelling made it, for a stop.
         var isLeveling = false
     }
@@ -410,7 +437,7 @@ enum TimephasedWork {
             guard let type = item.int("Type"), (1...3).contains(type), let start = item.date("Start"),
                   let finish = item.date("Finish"), finish > start,
                   let work = item.string("Value").flatMap(XSDDuration.exactMinutes) else { continue }
-            if type == 3 { overtime[start.minutes, default: 0] += work } else { out.append(Piece(start: start, finish: finish, work: work)) }
+            if type == 3 { overtime[start.minutes, default: 0] += work } else { out.append(Piece(start: start, finish: finish, work: work, isDone: type == 2)) }
         }
         for index in out.indices {
             if let extra = overtime[out[index].start.minutes] { out[index].work -= extra }
@@ -513,16 +540,17 @@ enum TimephasedWork {
     /// Working time between the first and last piece when nothing is done.
     private static func idle(_ pieces: [Piece], from start: WallTime, on clock: WorkingTime) -> [(from: WallTime, to: WallTime)] {
         var out: [(from: WallTime, to: WallTime)] = []
-        var reached = start
+        var reached = start, done: WallTime?
         func add(_ from: WallTime, _ to: WallTime) {
             guard to > from else { return }
-            // A stop lasts until the work goes on, over their days off too: others may have time then (H-405 Task 6).
+            // A stop lasts until the work goes on, over their days off too: others may have time then (H-405 Task 6). The one that what is
+            // left of a task waits in begins right after what is done in the same way (H-082 Task 13).
             if let last = out.last, clock.workingMinutes(from: last.to, to: from) == 0 { out[out.count - 1].to = to }
-            else if clock.workingMinutes(from: from, to: to) > 0 { out.append((from, to)) }
+            else if clock.workingMinutes(from: from, to: to) > 0 { out.append((done.flatMap { clock.workingMinutes(from: $0, to: from) == 0 ? $0 : nil } ?? from, to)) }
         }
         for piece in pieces {
             add(reached, piece.start)
-            if piece.work == 0 { add(piece.start, piece.finish) }
+            if piece.work == 0 { add(piece.start, piece.finish) } else if piece.isDone { done = piece.finish }
             reached = max(reached, piece.finish)
         }
         return out
@@ -585,72 +613,47 @@ enum TimephasedWork {
 
     // MARK: Writing
 
-    /// The elements for an assignment whose work a contour does not describe.
-    /// `others`: everyone on the task.
-    static func elements(_ assignment: Assignment, of task: PlanTask, clocks: ClockFactory, others: @autoclosure () -> [Assignment]) -> [XMLItem] {
-        guard assignment.customShape != nil || !task.splits.isEmpty, assignment.finish > assignment.start,
-              clocks.isScheduled(assignment, of: task) else { return [] }
-        return elements(assignment, of: task, on: clocks.clock(for: assignment, of: task), people: task.splits.isEmpty ? [] : clocks.splitClocks(task, others()))
-    }
+    /// How many parts of a second the work of money is written in, how many of them a unit of money has (an hour for every 10,000), and what each
+    /// day after the first has.
+    static let amountParts = 10_000, partsPerUnit = 3_600.0, leastAmount = 36
 
-    /// The assignment with no resource that Project keeps for a task nobody is on; only
-    /// written where the task is split.
-    static func unassigned(_ task: PlanTask, uid: Int, clocks: ClockFactory) -> XMLItem? {
-        guard !task.splits.isEmpty, !task.isSummary, task.finish > task.start else { return nil }
-        var assignment = Assignment(uid: uid, taskUID: task.uid, resourceUID: -65535, work: task.duration.minutes)
-        assignment.start = task.start
-        assignment.finish = task.finish
-        let spread = elements(assignment, of: task, on: task.duration.isElapsed ? clocks.elapsed : clocks.base(task), people: clocks.splitClocks(task, []))
-        return XMLItem("Assignment", children: [
-            XMLItem.leaf("UID", uid), XMLItem.leaf("TaskUID", task.uid), XMLItem.leaf("ResourceUID", -65535),
-            XMLItem.leaf("Finish", task.finish), XMLItem.leaf("Start", task.start), XMLItem.leaf("Units", 1),
-            XMLItem.leaf("Work", XSDDuration.text(minutes: task.duration.minutes)), XMLItem.leaf("WorkContour", 8),
-        ] + spread)
-    }
-
-    /// The elements for an assignment in a plan under way: what is done, with its overtime apart as well, and what is left without its overtime.
+    /// The elements for an assignment: what is done, with its overtime apart as well, and what is left without its overtime.
     static func elements(_ progress: WorkProgress, of uid: Int, from start: WallTime, _ amounts: WorkAmounts) -> [XMLItem] {
-        let spread = progress.spread, done = spread.done.reduce(0) { $0 + $1.work }, all = spread.left.reduce(done) { $0 + $1.work }
-        let scale = all > 0 ? (amounts.work - amounts.overtime) / 1000 / all : 0, extra = done > 0 ? amounts.overtimeWorked / 1000 / done : 0
-        let days = progress.days(from: start), worked = days.filter(\.isDone).map(\.piece)
-        return worked.map { element(2, of: uid, $0, $0.work * (scale + extra)) } + (extra > 0 ? worked.map { element(3, of: uid, $0, $0.work * extra) } : [])
-            + days.filter { !$0.isDone }.map { element(1, of: uid, $0.piece, $0.piece.work * scale) }
+        let days = progress.days(from: start)
+        let worked = days.filter(\.isDone).map(\.piece), left = days.filter { !$0.isDone }.map(\.piece)
+        /// These together have so much of a type: what each is rounded by goes to the next.
+        func elements(_ type: Int, _ pieces: [Piece], _ thousandths: Double) -> [XMLItem] {
+            let all = pieces.reduce(0) { $0 + $1.work }, scale = all > 0 ? thousandths / 1000 / all : 0
+            var gone = 0.0, written = 0
+            return pieces.map { piece in
+                gone += piece.work * scale
+                let next = Int(rounding: gone * 6000)
+                defer { written = next }
+                return element(type, of: uid, piece, XSDDuration.text(exactMinutes: Double(next - written) / 6000))
+            }
+        }
+        return elements(2, worked, amounts.worked) + (amounts.overtimeWorked > 0 ? elements(3, worked, amounts.overtimeWorked) : [])
+            + elements(1, left, amounts.work - amounts.worked - (amounts.overtime - amounts.overtimeWorked))
     }
 
-    private static func element(_ type: Int, of uid: Int, _ piece: Piece, _ minutes: Double) -> XMLItem {
+    /// The elements for money, and what they add up to. Project drops an amount of which nothing is spent. On a task that has begun a cent of it
+    /// therefore counts as spent. On one that hasn't nothing helps, so there are none.
+    static func elements(ofAmount amount: Double, spent: Double, hasBegun: Bool, _ progress: WorkProgress, of uid: Int, from start: WallTime) -> (elements: [XMLItem], done: String, left: String, all: String) {
+        let whole = Int(rounding: amount * partsPerUnit), gone = max(Int(rounding: min(amount, max(0, spent)) * partsPerUnit), hasBegun ? min(whole, leastAmount) : 0)
+        func text(_ parts: Double) -> String { XSDDuration.text(exactMinutes: parts / Double(60 * amountParts), parts: amountParts) }
+        if gone == 0 && progress.spread.done.isEmpty {
+            let all = text(Double(max(whole, leastAmount)))
+            return ([], text(0), all, all)
+        }
+        let days = progress.days(from: start, ofAmount: whole, spent: gone)
+        let done = days.reduce(0) { $0 + ($1.isDone ? $1.piece.work : 0) }, all = days.reduce(0) { $0 + $1.piece.work }
+        return (days.map { element($0.isDone ? 2 : 1, of: uid, $0.piece, text($0.piece.work)) }, text(done), text(all - done), text(all))
+    }
+
+    private static func element(_ type: Int, of uid: Int, _ piece: Piece, _ value: String) -> XMLItem {
         XMLItem("TimephasedData", children: [
             XMLItem.leaf("Type", type), XMLItem.leaf("UID", uid), XMLItem.leaf("Start", piece.start), XMLItem.leaf("Finish", piece.finish),
-            XMLItem.leaf("Unit", 1), XMLItem.leaf("Value", XSDDuration.text(exactMinutes: minutes)),
+            XMLItem.leaf("Unit", 1), XMLItem.leaf("Value", value),
         ])
-    }
-
-    private static func elements(_ assignment: Assignment, of task: PlanTask, on clock: WorkingTime, people: [WorkingTime]) -> [XMLItem] {
-        let profile = WorkProfile(clock: clock, start: assignment.start, finish: assignment.finish, shape: assignment.shape,
-                                  stops: task.splits.isEmpty ? [] : ClockFactory.stops(of: task, from: task.start, on: people))
-        guard profile.length > 0 else { return [] }
-        var out: [XMLItem] = []
-        var from = assignment.start
-        var done = 0.0
-        // A stop in the middle of a day starts and ends a piece, or the day would hide it.
-        let edges = profile.gaps.flatMap { [clock.addWorking(assignment.start, $0.from), clock.addWorking(assignment.start, $0.to)] }
-        while from < assignment.finish && out.count < 4000 {
-            // A day at a time from the start, longer over days off, as Project writes them.
-            var to = from.adding(days: 1)
-            while to < assignment.finish && clock.workingMinutes(from: to, to: to.adding(days: 1)) == 0 { to = to.adding(days: 1) }
-            to = min(to, assignment.finish)
-            if let edge = edges.first(where: { $0 > from && $0 < to }) { to = edge }
-            let all = profile.done(Double(profile.position(to)))
-            // Overtime that is left isn't in it (O-002, O-005).
-            let seconds = Int(rounding: (all - done) * Double(max(0, assignment.work - assignment.overtimeWork)) * 60)
-            // What waits at the start begins where it goes on.
-            if out.isEmpty, seconds == 0, task.waitsAtStart {
-                from = to
-                continue
-            }
-            out.append(element(1, of: assignment.uid, Piece(start: from, finish: to, work: 0), Double(seconds) / 60))
-            done = all
-            from = to
-        }
-        return out
     }
 }

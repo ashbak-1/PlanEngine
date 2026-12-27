@@ -78,8 +78,12 @@ struct Flat {
     private static let usual: Set<String> = ["0", "PT0H0M0S", ""]
 
     private static func explained(_ path: String, _ before: String?, _ after: String?) -> Bool {
-        // A shape read from daily work is known again for the contour it is, and so has no days of its own.
-        if path.contains("/TimephasedData[") { return after == nil || (before ?? "").hasPrefix("PT2H0M") }
+        // A shape read from daily work is known again for the contour it is, whose days are a few seconds longer or shorter.
+        if path.contains("/TimephasedData[") {
+            guard let after else { return true }
+            guard let one = before.flatMap(XSDDuration.exactMinutes), let two = XSDDuration.exactMinutes(after) else { return false }
+            return abs(one - two) < 0.5
+        }
         if path.hasSuffix("/WorkContour") { return before == "8" }
         // Only people keep a calendar; theirs are compared by the test.
         if path.hasPrefix("/Resources/"), path.hasSuffix("/CalendarUID") { return after == nil }

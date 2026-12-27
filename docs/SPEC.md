@@ -193,7 +193,7 @@ millions of years of days.
 | `HonorConstraints` | the opposite of `honorConstraints`: 1 is false (6.4); missing is true |
 | `CriticalSlackLimit` | `criticalSlackLimit` in days (default 0) |
 | `CurrencySymbol` | `currencySymbol`, spaces and all (`kr ` is not `kr`); empty when missing |
-| `ProjectExternallyEdited` | not read. Written as 0 when something has begun (4.7) |
+| `ProjectExternallyEdited` | not read. Written as 0 (4.7) |
 | `SaveVersion` | written as 14. Microsoft documents 12 for Project 2007 and says later versions add values **[verify 14]** |
 
 ### 4.3 Calendars
@@ -242,6 +242,7 @@ dropped.
 | `ActualStart`, `ActualFinish` | `actualStart`, `actualFinish` |
 | `ActualDuration`, `RemainingDuration` | written, calculated |
 | `Stop`, `Resume` | written for a task that has begun: how far it has got, and where the rest goes on. Not read |
+| `ResumeValid` | written as 1 where the rest goes on later than anything in the plan asks for (4.7). Not read |
 | `ConstraintType`, `ConstraintDate` | `constraint` (see 6.4) |
 | `CalendarUID` | `calendarUID` (−1 or missing = none) |
 | `Deadline` | `deadline` |
@@ -284,7 +285,7 @@ Resource: `UID`, `ID`, `Name`, `Type` (0 material, 1 work), `IsCostResource`,
 and a link as a task has it (4.4).
 A cost resource is written as `Type` 0 with `IsCostResource` 1 and no
 `MaxUnits`, rates or work, the way Project writes one (CONFORMANCE 3.13); its
-assignments have no `Units`, and `Work` only when something has begun (below). `IsCostResource` 1 or `Type` 2 is read as
+assignments have no `Units`, and a `Work` that says how much money it is (below). `IsCostResource` 1 or `Type` 2 is read as
 a cost resource, and a cost assignment's `Work` (an internal value in Project's
 files) is ignored. Rates are read
 and written per hour for work resources (the format element only says how
@@ -310,29 +311,47 @@ are dropped with a warning; assignments to resource UID −65535 (Project's
 "unassigned") are skipped.
 
 **What is done.** Opening XML, Project works out how far a task is from its
-assignments, and it keeps what is done only if `ProjectExternallyEdited` is 0
-("Specifies whether the project XML data was externally edited"). Without the
-element, or with 1, it sets most tasks that have begun back to 0 % (CONFORMANCE
-3.33). So in a plan in which something has begun (a % complete or an actual
-start), the writer sets it to 0 and writes, as Project does:
+assignments, and it takes them as they are only if `ProjectExternallyEdited` is
+0 ("Specifies whether the project XML data was externally edited"). Without the
+element, or with 1, it sets most tasks that have begun back to 0 %, adds
+overtime on top of the work and can count a task's cost twice (CONFORMANCE
+3.33). So the writer sets it to 0 in every plan, and writes, as Project does:
 
 - each assignment's own `PercentWorkComplete`, `ActualWork` and
   `RemainingWork`; once it has begun, its `ActualStart`, and `Stop` and `Resume`
   unless it is money; and its `ActualFinish` when it is done.
-- its work by the day (`TimephasedData`): type 2 for what is done, overtime
-  included, 3 for the overtime in that, and 1 for what is left, without its
-  overtime. Materials and money always have it, or Project loses what is done of
-  them. People have it only where the amounts don't say everything: with a
-  contour, a stop or a wait.
-- an assignment to resource −65535 for every task nobody is on that has begun or
-  is split.
-- for money, `Work` of an hour for every 2,000 of its amount, which is what
-  Project works the amount out from again, and `HasFixedRateUnits` 1.
+- an assignment to resource −65535 for every task that isn't a summary and has
+  no assignment, milestones and inactive tasks too. Its work is the task's
+  duration. Without it Project makes a short task that hasn't begun a day long.
+- work by the day (`TimephasedData`) where the amounts don't say everything: with
+  a contour, a stop or a wait, for a material that has begun, and for a task
+  nobody is on that is partly done. Type 2 is what is done, overtime included, 3
+  the overtime in that, and 1 what is left, without its overtime. The days add up
+  to the amounts exactly, or Project ends at 99 %.
+- `ResumeValid` 1 on a task whose rest goes on later than its links ask for.
+  Without it Project lets the rest go on at once.
 
-A plan in which nothing has begun has none of this.
+**Money in XML.** Opening XML, Project works an amount out from its work by the
+day (CONFORMANCE 3.33):
 
-Dropped on save (calculated by Project, stale after an edit; `Stop`, `Resume` and
-`TimephasedData` are written anew where a plan needs them):
+- The amount is the work of its first 24 hours, an hour for every 10,000. What is
+  spent is all the work that is done, and never more than the amount.
+- It begins with the first piece of work and ends with the last. Next to nothing
+  is enough for that, nothing is not.
+- What is left before a piece that is done is lost.
+- An amount of which nothing is spent is dropped, from Project's own files too.
+- Where money is all a task has, the time of what is done says how far the task is.
+
+So the writer puts all of it into the first day, what is spent in front, and a
+cent into each of the other days, to a ten-thousandth of a second. On a task that
+has begun a cent counts as spent where nothing is. An amount on a task that hasn't
+begun gets no days: Project drops it all the same. Money by itself is spent up to
+where the task has got to. Once the first day is done, Project therefore takes all
+of it as spent: that, or a task that isn't as far as it is. An `.mpp` file has
+none of these limits (docs/MPP.md 4.3).
+
+Dropped on save (calculated by Project, stale after an edit; `Stop`, `Resume`,
+`ResumeValid` and `TimephasedData` are written anew where a plan needs them):
 
 - Task: `WBS` when it is the outline number, `WBSLevel`, `Stop`, `Resume`, `ResumeValid`, `OverAllocated`,
   `StartVariance`, `FinishVariance`, `WorkVariance`, `OvertimeCost`,
@@ -1395,7 +1414,8 @@ keeps its duration; its finish (and each assignment's) moves by the stop
 are spread over the working time outside the stop. Project's files
 have no element for a split. It is read from the timephased data as the working time in
 which every assignment that spans it does nothing (all 16 split plans in the answer key), until the work goes on:
-over days off of the only person at work then as well (H-405 Task 6). It is written the same way; a task nobody is on has it on the assignment without a resource
+over days off of the only person at work then as well (H-405 Task 6). The one that what is left of a task waits in begins right after what is done,
+over days off too (H-082 Task 13). It is written the same way; a task nobody is on has it on the assignment without a resource
 (`ResourceUID` −65535) that Project keeps for such tasks.
 
 A stop also keeps how much of it levelling made, which is the last of it (`levelingLength`), so that clearing levelling can take just

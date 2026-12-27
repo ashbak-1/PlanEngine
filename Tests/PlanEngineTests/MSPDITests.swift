@@ -174,7 +174,7 @@ final class MSPDIWriterTests: XCTestCase {
         XCTAssertTrue(xml.hasPrefix("<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n<Project xmlns=\"http://schemas.microsoft.com/project\">"))
         XCTAssertTrue(xml.contains("<Name>Survey &amp; measure</Name>"))
         XCTAssertTrue(xml.contains("<LinkLag>500</LinkLag>"), "the percentage lag is written back unchanged")
-        XCTAssertFalse(xml.contains("<ResourceUID>-65535</ResourceUID>"))
+        XCTAssertEqual(xml.components(separatedBy: "<ResourceUID>-65535</ResourceUID>").count - 1, p.tasks.filter { task in !task.isSummary && !p.assignments.contains { $0.taskUID == task.uid } }.count)
 
         // Inside the Survey task, elements follow the schema's order and kept elements sit where they were.
         let tasksStart = xml.range(of: "<Tasks>")!.upperBound
