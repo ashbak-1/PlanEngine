@@ -596,3 +596,45 @@ DF-55,open,,,,as DF-54 with links winning
 PL-111,level,priority,0,00,"where a moved task lands beside one that finishes part way through a day, by calendar and units; splitting 0"
 PL-112,level,priority,0,00,"where a moved task lands beside one that finishes part way through a day, by calendar and units; splitting 0"
 PL-113,level,priority,0,10,"where a moved task lands beside one that finishes part way through a day, by calendar and units; splitting 1"
+PZ-01,level,priority,0,00,two tasks both of priority 0
+PZ-02,level,standard,0,00,two tasks both of priority 0
+PZ-03,level,id,0,00,two tasks both of priority 0
+PZ-04,level,priority,0,00,priority 0 then 500
+PZ-05,level,standard,0,00,priority 0 then 500
+PZ-06,level,id,0,00,priority 0 then 500
+PZ-07,level,priority,0,00,priority 500 then 0
+PZ-08,level,standard,0,00,priority 500 then 0
+PZ-09,level,id,0,00,priority 500 then 0
+PZ-10,level,priority,0,00,two tasks both of priority 1
+PZ-11,level,priority,0,00,priority 1 then 500
+PZ-12,level,priority,0,00,priority 0 then 1
+PZ-13,level,priority,0,00,priority 1 then 0
+PZ-14,level,priority,0,00,priority 0 then 1000
+PZ-15,level,priority,0,00,priority 1000 then 0
+PZ-16,level,priority,0,00,priorities 0 500 500
+PZ-17,level,priority,0,00,priorities 500 0 500
+PZ-18,level,priority,0,00,priorities 0 0 500
+PZ-19,level,priority,0,00,priorities 0 1 500
+PZ-20,level,priority,0,10,two tasks both of priority 0; flags 10
+PZ-21,level,priority,0,10,priority 0 then 500; flags 10
+PZ-22,level,priority,0,01,two tasks both of priority 0; flags 01
+PZ-23,level,priority,0,01,priority 0 then 500; flags 01
+PZ-24,level,priority,0,11,two tasks both of priority 0; flags 11
+PZ-25,level,priority,0,11,priority 0 then 500; flags 11
+PZ-26,level,standard,0,11,priorities 0 0 500; standard; splits and assignments
+PZ-27,level,priority,1,00,both 0; only within slack; a long third task
+PZ-28,level,priority,1,00,0 and 500; only within slack; a long third task
+PZ-29,level,priority,0,00,a 500 task that follows a 0 one; against 500
+PZ-30,level,priority,0,00,a 0 task that follows a moved 500 one
+PZ-31,level,priority,0,00,phase of priority 0; tasks 500
+PZ-32,level,priority,0,00,phase of priority 500; tasks 0
+PZ-33,level,priority,0,00,phase and tasks of priority 0
+PZ-34,level,standard,0,00,phase and tasks of priority 0; standard
+PZ-35,level,priority,0,00,all 0; dates to hold (start no earlier than)
+PZ-36,level,priority,0,00,two people; 0 500 1 1000 0 500
+PZ-37,level,standard,0,00,two people; 0 500 1 1000 0 500; standard
+PZ-38,level,priority,0,00,from the finish; both 0
+PZ-39,level,priority,0,00,from the finish; 0 then 500
+PZ-40,level,priority,0,00,from the finish; 500 then 0
+PZ-41,level,standard,0,00,from the finish; both 0; standard
+PZ-42,level,priority,0,00,from the finish; both 1

@@ -553,7 +553,7 @@ as it stood before the edits. `Conformance/opened/` holds those plans, without t
 and a case with one starts from it, so that both programs calculate the same plan.
 
 `Conformance/probes/` holds the small plans: PS late dates and slack, PP progress, PM manual
-summaries and plans scheduled from their finish, PL levelling, PC cost resources. Each asks one
+summaries and plans scheduled from their finish, PL levelling, PZ levelling by priority, PC cost resources. Each asks one
 question whose possible answers were written down before Project gave its own. PM-09 is left out: it
 is typed in from nothing, which the comparison can't repeat.
 
@@ -1211,6 +1211,12 @@ A task is as it was when its start, finish, duration, % complete, stop, resume, 
 
 - PlanEngine holds one progress for a task. Where someone's own differs from it (99 of 12,069 people's assignments, 23 of 1,250 materials), they get the task's.
 - A task can have taken the wait of its rest into its duration, and not into the work of its row (31 tasks nobody is on). The plan doesn't say how long that wait is, so all of the duration is written as work, and Project adds the wait to some of them once more.
+
+### 3.34 Levelling and the lowest priorities (28 December 2026)
+
+No case had a task of priority below 100, so nothing showed whether Project treats priority 0 in a way of its own, as it does 1000. 42 small plans (PZ-01 to PZ-42, Project 16.0.20625) ask that: priorities 0, 1, 500 and 1000 beside one another, in the three orders, with and without splitting and individual assignments, within slack only, in phases that have priority 0 themselves, with links and dates, and in plans scheduled from their finish.
+
+It doesn't: priority 0 is levelled like any other, and is only the lowest. PlanEngine had every compared value of the 42 right before it was asked, so no rule changed. The other counts stay as they were in 3.33.
 
 ## 4. Fields compared and tolerances
 

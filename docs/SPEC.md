@@ -1553,6 +1553,7 @@ file's `CanLevel` and `LevelingCanSplit` **[verify]**.
     Dee, PL-80 Ida); higher priority; the earlier late start; the higher row. A deadline and a
     constraint count only through the slack they leave (PL-02, PL-20, PL-21, PL-31). Leaving a day off (7) is not being moved.
 14. *Priority, standard*: priority first (PL-19), then the same (PL-31, PL-32, PL-64, PL-65).
+    Priority 0 is only the lowest: it moves like any other (PZ-01 to PZ-42).
     A constraint does not go first by itself: No Earlier Than and No Later Than tasks lose
     where they have more slack left (PL-31, PL-32).
 15. *ID only*, splitting off: the two rules for tasks that have been moved, as in 13. Then a task under way since an earlier day, once its
